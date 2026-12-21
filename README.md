@@ -1,6 +1,6 @@
 # HireOnyx
 
-HireOnyx is a technical hiring demo built with React 19, Express 5 and PostgreSQL. Use a controlled test inbox and fictional profiles, jobs and résumés. A recruiter confirms their email and requests permission for a specific company. An administrator checks hiring authority and reviews each job separately. Applicants can compare skills, apply, report a listing and withdraw an application.
+HireOnyx is a technical hiring demo built with React 19, Express 5 and PostgreSQL. Use a controlled test inbox and fictional profiles, jobs and résumés. A recruiter confirms their email and requests permission for a specific company. An administrator checks hiring authority and reviews each job separately. Candidates confirm their own address before comparing skills, applying or reporting a listing. They can view and withdraw their own submissions even after a job closes.
 
 [Review findings and rollout checklist](REVIEW.md) · [Database schema](backend/src/db/schema.sql) · [Restricted database role](backend/src/db/runtime-grants.sql)
 
@@ -26,7 +26,7 @@ psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
 ```
 
-For interactive recruiter onboarding, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` on the backend. Use a private test inbox or mail sink, a fully qualified server hostname, authenticated SMTP and a trusted certificate. Port 465 uses implicit TLS. Port 587 requires STARTTLS. The server sends only to the account address. Missing configuration prevents delivery. The automated journey below runs without SMTP or admin secrets.
+Use the [transactional email setup](#transactional-email) below for interactive verification and recovery. The automated checks use an isolated mailbox and require no Resend credentials, SMTP account or admin secrets.
 
 Start each package in a separate terminal.
 
@@ -36,6 +36,35 @@ npm run dev --prefix frontend
 ```
 
 Open [localhost:5173](http://localhost:5173). The backend listens on port 5000 by default. The API uses a one-hour bearer session in tab memory. Refreshing clears the tab. Successful sign-out and password changes revoke all active logins for that account. Use **Account** to change a password with the current password. New passwords need at least 15 characters and at most 72 UTF-8 bytes.
+
+## Transactional email
+
+HireOnyx sends text-only account and application messages through the [Resend HTTPS API](https://resend.com/docs/api-reference/emails/send-email). No SMS service, browser SDK, public API key or separate OTP provider is needed.
+
+1. In [Resend Domains](https://resend.com/domains), add a domain or subdomain you control. Publish the exact DNS records provided by Resend, then wait for verification. The [resend.dev test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) is restricted to your own account address.
+2. In [API Keys](https://resend.com/api-keys), create a sending-only key restricted to the verified domain. Use separate keys per environment. Never commit the key or put it in a Vite variable.
+3. Configure the backend secrets below. Use a single sender address such as `no-reply@mail.example.com` on your verified domain. Set `FRONTEND_URL` to the exact public app origin, since status messages link to its dashboard. Use HTTPS outside local development.
+
+```dotenv
+EMAIL_PROVIDER=resend
+RESEND_API_KEY=
+RESEND_FROM=
+```
+
+4. Apply the current schema and grants as above. Restart the API. The normal `npm start --prefix backend` command includes the notification worker. Keep at least one API process running. No extra service or scheduled task is required. Test against controlled staging inboxes using the [release checklist](REVIEW.md#email-acceptance-checks).
+5. **Existing SMTP deployments** can instead set `EMAIL_PROVIDER=smtp` and supply `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. Use a qualified hostname and a valid certificate. Port 465 uses implicit TLS and 587 requires STARTTLS. With no explicit provider, an existing SMTP setup remains supported when both Resend settings are empty. A Resend error never triggers a fallback to a different provider.
+
+### Verification and account recovery
+
+- Recruiters and candidates request an eight-digit verification code from their signed-in tab. Enter it in the same tab within ten minutes. A code allows five attempts. Wait at least 60 seconds between sends, with at most five requests per rolling hour per account and purpose. A new code replaces the previous one.
+- A candidate can browse before verification. Applying, reporting, PDF uploads and matching require a verified address. A candidate who started from a job returns there after verification. Users with older accounts must confirm their address if no matching verification exists. Existing applications remain accessible.
+- From **Sign in → Forgot password?**, request a separate reset code. The response does not disclose whether a mailbox has an eligible account. Enter the latest code and choose a different password. The same code lifetime and quotas apply. A reset ends all active sessions, requests a security email and requires a fresh login. It does not confirm the address, restore suspended access or replace an administrator’s authenticator.
+
+### Application receipts and updates
+
+PostgreSQL queues a receipt in the same transaction as the application and queues the latest decision when its status changes. Repeating the same status does not send another email. Rapid changes may be combined. Messages contain the submission timestamp, a dashboard link and, for updates, the status. They omit résumé text, cover letters, recruiter-supplied text and attachments. Check **My Applications** for current information even when email is delayed.
+
+A mail outage does not undo an application or hiring decision. Each event is attempted at most five times within twelve hours. Retries use the same [Resend idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Withdrawing an application cancels pending notices. A message already handed to a provider cannot be recalled.
 
 ## Set up the separate admin panel
 
@@ -51,7 +80,7 @@ Open [localhost:5173](http://localhost:5173). The backend listens on port 5000 b
 2. Request a company using its name, your position, an HTTPS website and fictional supporting text. Never upload identity documents. The recruiter can see the pending request. The API and database refuse job creation for an unapproved company.
 3. In **Admin → Recruiters**, independently check hiring authority with a known company contact. Treat the submitted URL and explanation as untrusted claims. The code confirms access to the inbox only. Approve, or reject with a reason and allow resubmission. Verification applies only to this account and company.
 4. As the recruiter, submit a job for that approved company. Check **My jobs** for the private preview. In **Admin → Jobs**, read the full listing and approve or reject it. The recruiter cannot approve their own work. Only approved, open listings with valid employer access appear to seekers. Resubmitted content starts a fresh review. A role with existing applications cannot be repurposed.
-5. As a separate seeker, compare skills if desired, import a fictional text PDF or paste text and review the application before submitting. The authorized recruiter can read that application and update its status. Pause the role and confirm that it no longer accepts applications.
+5. As a separate seeker, verify the email address, compare skills if desired, import a fictional text PDF or paste text and review the application before submitting. The authorized recruiter can read that application and update its status. Pause the role and confirm that it no longer accepts applications.
 6. Resume the job and use **Report job** as a seeker. In **Admin → Reports**, investigate the concern, dismiss it with a private reason or remove the listing with a recruiter-visible reason. Never identify the reporter in a decision. Reporting alone cannot hide a listing. Use a different admin for conflicts of interest.
 7. Revoke a company or disable a recruiter under **Recruiters**. Public access to affected jobs and recruiter access to the associated applications end. Re-enabling sign-in leaves prior approvals revoked. Review **History** for decisions and recent access events.
 8. As the applicant, open **My Applications**, view the submission and confirm withdrawal. Withdrawal deletes the application from the active database even when the job has closed. A fresh application is possible if the listing is open again. Already-made copies and backups may remain.
@@ -78,4 +107,4 @@ npm audit --prefix backend
 npm audit --prefix frontend
 ```
 
-The journey test drives React in jsdom through HTTP against the local Express API and PostgreSQL. It captures an actual verification message in a temporary test inbox, uses temporary authenticator seeds and exercises company and job decisions, application review, reporting, removal and withdrawal. It contacts no production services or external AI providers. Pull requests run the checks with a disposable PostgreSQL service.
+The journey test drives React in jsdom through HTTP against the local Express API and PostgreSQL. It uses temporary authenticator seeds and an isolated mailbox to exercise recruiter and candidate verification, company and job decisions, submission and update emails, reporting, removal, withdrawal, password change and recovery. It contacts no production services or external AI providers. Pull requests run the checks with a disposable PostgreSQL service.

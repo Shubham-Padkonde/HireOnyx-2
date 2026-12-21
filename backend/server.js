@@ -43,7 +43,7 @@ function createApp() {
   app.use('/api/health', require('./src/routes/health.routes'));
   app.use(apiLimit);
   app.use(express.json({ limit: '256kb', inflate: false }));
-  app.use('/api/auth', require('./src/routes/auth.routes'));
+  app.use('/api/auth', require('./src/routes/auth.routes'), require('./src/routes/recovery.routes'));
   app.use('/api/ai', require('./src/routes/matching.routes'));
   app.use('/api/jobs', require('./src/routes/jobs.routes'));
   app.use('/api/applications', require('./src/routes/applications.routes'));
@@ -60,7 +60,11 @@ function createApp() {
 
 if (require.main === module) {
   const port = process.env.PORT || 5000;
-  const server = createApp().listen(port, () => console.log(`HireOnyx API listening on ${port}`));
+  const app = createApp();
+  const { startNotifications } = require('./src/services/notifications');
+  const server = app.listen(port, () => console.log(`HireOnyx API listening on ${port}`));
+  const stopNotifications = startNotifications(app);
+  server.once('close', stopNotifications);
   server.requestTimeout = 30_000;
   server.headersTimeout = 15_000;
 }

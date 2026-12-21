@@ -20,6 +20,7 @@ exports.create = async (req, res) => {
     );
     res.json({ success: true, status: 'pending' });
   } catch (error) {
+    if (error.code === 'HX006') return failure(res, 403, 'Confirm your email address to continue.');
     if (error.code === '23505') return failure(res, 409, 'You already reported this listing.');
     if (error.code === 'HX001') return failure(res, 404, 'Listing unavailable.');
     if (error.code === 'HX005') return failure(res, 429, 'Up to five reports per hour. Please try again later.');

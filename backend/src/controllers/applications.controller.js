@@ -31,6 +31,7 @@ exports.create = async (req, res) => {
     );
     res.json({ success: true, application: rows[0] });
   } catch (err) {
+    if (err.code === 'HX006') return failure(res, 403, 'Verify your email before applying.');
     if (err.code === 'HX001') return failure(res, 409, 'This job is no longer accepting applications.');
     if (err.code === 'HX002') return failure(res, 400, 'Invalid application text.');
     if (err.code === '23505') return failure(res, 409, "You've already applied to this job.");

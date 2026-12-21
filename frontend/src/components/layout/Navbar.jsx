@@ -38,6 +38,7 @@ export default function Navbar() {
   }, []);
 
   const isActive = (p) => location.pathname === p || location.pathname.startsWith(p + '/');
+  const verifyCandidate = profile?.role === 'seeker' && profile.email_verified === false && !profile.is_reviewer;
   const verify = profile?.role === 'recruiter' && !profile.email_verified;
   const postingPath = verify ? '/recruiter/onboarding' : '/post-job';
   const dashPath = profile?.role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard';
@@ -79,6 +80,7 @@ export default function Navbar() {
             {profile?.role === 'recruiter' && (
               <NavLink to={postingPath} isActive={isActive(postingPath)}>{verify ? 'Verify account' : 'Post Job'}</NavLink>
             )}
+            {verifyCandidate && <NavLink to="/verify-email" isActive={isActive('/verify-email')}>Verify email</NavLink>}
             {profile?.is_reviewer && <NavLink to="/admin" isActive={isActive('/admin')}>Admin</NavLink>}
           </div>
 
@@ -172,6 +174,7 @@ export default function Navbar() {
                   <span className="material-symbols-outlined text-[18px]">add_circle</span>{verify ? 'Verify account' : 'Post Job'}
                 </Link>
               )}
+              {verifyCandidate && <Link to="/verify-email" className="px-3 py-2.5 text-text-primary">Verify email</Link>}
               {profile?.is_reviewer && <Link to="/admin" className="px-3 py-2.5 text-text-primary">Admin</Link>}
               {user && (
                 <Link to="/account" aria-current={isActive('/account') ? 'page' : undefined}

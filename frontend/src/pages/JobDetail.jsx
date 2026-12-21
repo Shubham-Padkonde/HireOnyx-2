@@ -58,6 +58,7 @@ function Listing({ id }) {
   const [checkFailed, setCheckFailed] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const seeker = profile?.role === 'seeker';
+  const verifiedSeeker = seeker && profile.email_verified === true;
 
   useEffect(() => {
     let cancelled = false;
@@ -66,7 +67,7 @@ function Listing({ id }) {
         const { job } = await api.jobs.getOne(id);
         if (cancelled) return;
         setJob(job);
-        if (seeker) {
+        if (verifiedSeeker) {
           try {
             const { application } = await api.applications.check(id);
             if (!cancelled) setApplication(application);
@@ -82,7 +83,7 @@ function Listing({ id }) {
     }
     load();
     return () => { cancelled = true; };
-  }, [id, seeker]);
+  }, [id, verifiedSeeker]);
 
   if (loading) return <SkeletonDetail />;
 
@@ -107,6 +108,14 @@ function Listing({ id }) {
         <Link to="/login" state={{ from: `/jobs/${job.id}` }}
           className="block text-center h-10 px-5 border border-border-default rounded-lg text-[14px] font-semibold text-text-primary hover:bg-surface-container-low transition-colors leading-[40px]">
           Sign in to Apply
+        </Link>
+      );
+    }
+    if (!verifiedSeeker) {
+      return (
+        <Link to="/verify-email" state={{ from: `/jobs/${job.id}` }}
+          className="block text-center min-h-11 py-3 px-5 bg-primary-container text-white font-semibold text-body-base rounded-lg hover:opacity-90">
+          Verify email to apply or report this job
         </Link>
       );
     }
@@ -174,13 +183,13 @@ function Listing({ id }) {
 
         {(!profile || seeker) && (
           <div className="bg-surface-card border border-border-default rounded-xl p-4 md:p-5 mb-8 flex flex-col gap-4">
-            {seeker && skills && <WhyMatched skills={skills} jobId={job.id} />}
+            {verifiedSeeker && skills && <WhyMatched skills={skills} jobId={job.id} />}
             {renderApplication()}
             <aside aria-label="Applicant safety" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-text-secondary">
               <p className="flex-1 min-w-[12rem]">
                 Never pay for a job or share identity documents, bank details or login codes when applying.
               </p>
-              {seeker && <ReportJob job={job} />}
+              {verifiedSeeker && <ReportJob job={job} />}
             </aside>
           </div>
         )}
@@ -228,7 +237,7 @@ function Listing({ id }) {
         </div>
       </div>
 
-      {modalOpen && (
+      {verifiedSeeker && modalOpen && (
         <ApplyModal
           job={job}
           onClose={() => setModalOpen(false)}

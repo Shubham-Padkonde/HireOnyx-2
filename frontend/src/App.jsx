@@ -15,6 +15,8 @@ import Home from './pages/Home';
 import Account from './pages/Account';
 import Privacy from './pages/Privacy';
 import Login from './pages/Login';
+import VerifyEmail from './pages/VerifyEmail';
+import ForgotPassword from './pages/ForgotPassword';
 import Signup from './pages/Signup';
 import Jobs from './pages/Jobs';
 import JobDetail from './pages/JobDetail';
@@ -51,6 +53,7 @@ export default function App() {
 
 const titles = {
   '/': 'Hiring demo', '/jobs': 'Browse jobs', '/login': 'Sign in', '/signup': 'Create account',
+  '/verify-email': 'Verify email', '/forgot-password': 'Reset password',
   '/account': 'Account security', '/privacy': 'How data is used', '/post-job': 'Submit a role', '/dashboard': 'My applications',
   '/recruiter/dashboard': 'Recruiter dashboard', '/recruiter/candidates': 'Candidates',
   '/recruiter/reports': 'Reports', '/recruiter/jobs': 'My jobs', '/recruiter/onboarding': 'Recruiter verification',
@@ -74,6 +77,8 @@ function SessionContent() {
             <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/verify-email" element={<ProtectedRoute requiredRole="seeker"><VerifyEmail /></ProtectedRoute>} />
             <Route path="/signup" element={<Signup />} />
             <Route path="/jobs" element={<Jobs />} />
             <Route path="/jobs/:id" element={<JobDetail />} />

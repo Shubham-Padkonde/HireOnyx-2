@@ -88,11 +88,14 @@ GRANT SELECT, UPDATE (company_verified)
   ON recruitment_links TO hireonyx_runtime;
 GRANT EXECUTE ON FUNCTION revoke_recruiter_memberships(uuid, uuid, text, uuid) TO hireonyx_runtime;
 GRANT SELECT, INSERT, UPDATE (challenge_id, code_digest, expires_at, attempts_left, sent_at)
-  ON email_challenges TO hireonyx_runtime;
+  ON email_challenges, password_challenges TO hireonyx_runtime;
 
 GRANT SELECT, INSERT (user_id), UPDATE (last_counter, attempts, window_start, token_digest, login_id, expires_at)
   ON admin_sessions TO hireonyx_runtime;
 GRANT UPDATE (disabled_at, account_revision, verified_email) ON users TO hireonyx_runtime;
 GRANT SELECT, INSERT (actor_id, user_id, action, reason) ON account_events TO hireonyx_runtime;
 GRANT SELECT, INSERT (actor_id, action) ON admin_access_events TO hireonyx_runtime;
+GRANT SELECT, INSERT (application_id,kind,status,recipient_digest),
+      UPDATE (event_id,status,recipient_digest,created_at,attempts,last_attempt_at,due_at,outcome)
+  ON application_notices TO hireonyx_runtime;
 COMMIT;

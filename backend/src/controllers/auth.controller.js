@@ -4,7 +4,7 @@ const pool = require('../db/pool');
 const { issueToken, tokenLifetimeSeconds } = require('../middleware/auth.middleware');
 
 const { isText, onlyFields } = require('./review.validation');
-const { isMailbox } = require('../services/emailService');
+const { isMailbox } = require('../services/mailer');
 
 const rounds = 12;
 const dummyHash = bcrypt.hashSync(randomBytes(32).toString('hex'), rounds);
@@ -15,6 +15,10 @@ const validPassword = value => typeof value === 'string' && !value.includes('\0'
   value.trim().length > 0 && Buffer.byteLength(value) <= 72;
 const validNewPassword = value => validPassword(value) && value.isWellFormed() && [...value].length >= 15;
 const passwordPolicy = 'Use at least 15 characters and at most 72 UTF-8 bytes for your password.';
+
+exports.validNewPassword = validNewPassword;
+exports.passwordPolicy = passwordPolicy;
+exports.rounds = rounds;
 
 function session(res, profile, version) {
   return res.json({

@@ -6,6 +6,9 @@ import { api, request } from '../src/lib/api';
 import MatchingProvider from '../src/components/ai/MatchingProvider';
 import SeekerDashboard from '../src/pages/seeker/SeekerDashboard';
 
+vi.mock('../src/context/AuthContext', () => ({
+  useAuth: () => ({ profile: { role: 'seeker', email_verified: true } }),
+}));
 vi.mock('../src/lib/api', () => ({
   request: vi.fn(),
   api: { applications: { mine: vi.fn() } },

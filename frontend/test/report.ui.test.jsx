@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function renderListing(role) {
-  useAuth.mockReturnValue({ profile: role ? { role } : null });
+  useAuth.mockReturnValue({ profile: role ? { role, email_verified: true } : null });
   return render(
     <MemoryRouter initialEntries={['/jobs/job-1']}>
       <MatchingProvider>

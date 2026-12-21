@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { destination } from '../lib/destination';
+import { destination, verificationState } from '../lib/destination';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
@@ -12,7 +12,7 @@ export default function Login() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  if (profile) return <Navigate to={destination(profile, state?.from)} replace />;
+  if (profile) return <Navigate to={destination(profile, state?.from)} state={verificationState(state?.from)} replace />;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -20,7 +20,7 @@ export default function Login() {
     const res = await login(email, password);
     setLoading(false);
     if (res.error) { setError(res.error.message || 'Invalid credentials.'); return; }
-    navigate(destination(res.profile, state?.from), { replace: true });
+    navigate(destination(res.profile, state?.from), { replace: true, state: verificationState(state?.from) });
   }
 
   const inputCls = "w-full h-input-height px-3 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all";
@@ -51,6 +51,9 @@ export default function Login() {
                 <label htmlFor="password" className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em]">
                   Password
                 </label>
+                <Link to="/forgot-password" state={{ from: state?.from }} className="text-body-sm font-semibold text-primary hover:underline">
+                  Forgot password?
+                </Link>
               </div>
               <input type="password" id="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••" required className={inputCls} />

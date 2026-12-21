@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const { requireAuth, requireRole } = require('../middleware/auth.middleware');
+const { requireAuth, requireRole, requireVerifiedEmail } = require('../middleware/auth.middleware');
 const applications = require('../controllers/applications.controller');
 const { validateId } = require('../controllers/review.validation');
 
@@ -10,7 +10,7 @@ router.get('/mine', requireAuth, requireRole('seeker'), applications.mine);
 router.get('/check/:jobId', requireAuth, requireRole('seeker'), applications.checkOne);
 router.get('/recruiter', requireAuth, requireRole('recruiter'), applications.recruiterAll);
 router.get('/:id', requireAuth, requireRole('recruiter'), applications.getOne);
-router.post('/', requireAuth, requireRole('seeker'), applications.create);
+router.post('/', requireAuth, requireRole('seeker'), requireVerifiedEmail, applications.create);
 router.patch('/:id', requireAuth, requireRole('recruiter'), applications.updateStatus);
 
 module.exports = router;

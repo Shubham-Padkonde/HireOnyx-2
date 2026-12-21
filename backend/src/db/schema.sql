@@ -34,6 +34,17 @@ CREATE TABLE IF NOT EXISTS email_challenges (
   sent_at          timestamptz[] NOT NULL CHECK (cardinality(sent_at) BETWEEN 1 AND 5)
 );
 
+-- Recovery is a separate purpose. A verification request must never
+-- invalidate a recovery code, reuse it or share its attempt counter.
+CREATE TABLE IF NOT EXISTS password_challenges (
+  user_id          uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  challenge_id     uuid NOT NULL,
+  code_digest      bytea CHECK (octet_length(code_digest) = 32),
+  expires_at       timestamptz NOT NULL,
+  attempts_left    integer NOT NULL CHECK (attempts_left BETWEEN 0 AND 5),
+  sent_at          timestamptz[] NOT NULL CHECK (cardinality(sent_at) BETWEEN 1 AND 5)
+);
+
 -- Never silently merge existing identities or let a case-insensitive lookup
 -- choose an arbitrary account when upgrading a previously case-sensitive DB.
 DO $$
@@ -335,6 +346,10 @@ CREATE INDEX IF NOT EXISTS idx_job_reports_hour ON job_reports(seeker_id, create
 CREATE OR REPLACE FUNCTION require_open_listing(listing uuid, seeker uuid)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
+  PERFORM 1 FROM users WHERE id=seeker AND disabled_at IS NULL AND verified_email=email FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Email verification required' USING ERRCODE = 'HX006';
+  END IF;
   PERFORM 1 FROM users u JOIN jobs j ON j.recruiter_id=u.id
     WHERE j.id=listing FOR SHARE OF u;
   PERFORM 1 FROM company_memberships m JOIN jobs j USING (recruiter_id,company)
@@ -408,4 +423,43 @@ CREATE INDEX IF NOT EXISTS idx_jobs_recruiter ON jobs(recruiter_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_active ON jobs(is_active);
 CREATE INDEX IF NOT EXISTS idx_applications_job ON applications(job_id);
 CREATE INDEX IF NOT EXISTS idx_applications_seeker ON applications(seeker_id);
+
+-- Commit notification intent with the application, never with a remote mail
+-- request. Retain at most one receipt and the latest status per application.
+-- Withdrawal removes both. Do not copy contact details or applicant text here.
+CREATE TABLE IF NOT EXISTS application_notices (
+  application_id    uuid NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+  kind              text NOT NULL CHECK (kind IN ('submitted','status')),
+  event_id          uuid NOT NULL DEFAULT gen_random_uuid(),
+  status            text NOT NULL CHECK (status IN ('applied','reviewing','selected','rejected')),
+  recipient_digest  bytea NOT NULL CHECK (octet_length(recipient_digest)=32),
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  attempts          integer NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+  last_attempt_at   timestamptz,
+  due_at            timestamptz DEFAULT now(),
+  outcome           text CHECK (outcome IN ('sent','skipped','failed')),
+  PRIMARY KEY (application_id,kind),
+  CHECK ((due_at IS NULL) = (outcome IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_application_notices_due
+  ON application_notices(due_at) WHERE due_at IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION queue_application_notice() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP='UPDATE' AND OLD.status IS NOT DISTINCT FROM NEW.status THEN
+    RETURN NEW;
+  END IF;
+  INSERT INTO application_notices (application_id, kind, status, recipient_digest)
+    SELECT NEW.id, CASE WHEN TG_OP='INSERT' THEN 'submitted' ELSE 'status' END,
+           NEW.status, sha256(convert_to(email,'UTF8'))
+    FROM users WHERE id=NEW.seeker_id AND disabled_at IS NULL AND verified_email=email
+  ON CONFLICT (application_id, kind) DO UPDATE SET
+    event_id=gen_random_uuid(), status=EXCLUDED.status, recipient_digest=EXCLUDED.recipient_digest,
+    attempts=0, created_at=now(), outcome=NULL,
+    -- Coalesce rapid changes to limit repeated mail for this application.
+    due_at=greatest(now(),application_notices.last_attempt_at + interval '1 minute');
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER queue_application_notice AFTER INSERT OR UPDATE OF status ON applications
+  FOR EACH ROW EXECUTE FUNCTION queue_application_notice();
 COMMIT;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { destination } from '../lib/destination';
+import { destination, verificationState } from '../lib/destination';
 import { useAuth } from '../context/AuthContext';
 
 export default function Signup() {
@@ -14,7 +14,7 @@ export default function Signup() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  if (profile) return <Navigate to={destination(profile, state?.from)} replace />;
+  if (profile) return <Navigate to={destination(profile, state?.from)} state={verificationState(state?.from)} replace />;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -23,7 +23,7 @@ export default function Signup() {
     const res = await signup(email, password, fullName, role);
     if (res.error) { setLoading(false); setError(res.error.message || 'Signup failed.'); return; }
     setLoading(false);
-    navigate(destination(res.profile, state?.from), { replace: true });
+    navigate(destination(res.profile, state?.from), { replace: true, state: verificationState(state?.from) });
   }
 
   const inputCls = "w-full h-input-height px-3 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all";
@@ -39,7 +39,7 @@ export default function Signup() {
           </Link>
 
           <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">Create your account</h1>
-          <p className="text-body-sm text-text-secondary mb-7">Use a test inbox and a unique password. Recruiters must confirm their work email and receive approval for each company before submitting jobs.</p>
+          <p className="text-body-sm text-text-secondary mb-7">Use a test inbox you control and a unique password. Job seekers must confirm their email before applying or reporting a job. Recruiters must confirm their work email and get approval for each company before submitting jobs.</p>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>

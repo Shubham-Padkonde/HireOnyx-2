@@ -2,8 +2,6 @@ import { request } from '../../lib/api';
 
 export const onboarding = {
   load: () => request('/api/onboarding'),
-  sendCode: () => request('/api/email/request', { method: 'POST' }),
-  confirm: code => request('/api/email/confirm', { method: 'POST', body: { code } }),
   submit: body => request('/api/onboarding', { method: 'POST', body }),
   resubmitJob: (id, body) => request('/api/jobs/' + encodeURIComponent(id) + '/resubmit', { method: 'POST', body }),
 };

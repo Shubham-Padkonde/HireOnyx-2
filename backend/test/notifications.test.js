@@ -1,0 +1,166 @@
+const assert = require('node:assert/strict');
+const { app, integration, pool, request, signup, verifyMailbox } = require('./helpers');
+const { seedCompany } = require('./onboarding-fixtures');
+const { deliverNext } = require('../src/services/notifications');
+
+const processOne = () => deliverNext(app());
+const accepted = mail => ({ accepted: [mail.to] });
+
+let owner, reviewer;
+async function scenario(t) {
+  const company = 'Private employer';
+  if (!owner) {
+    owner = await signup('recruiter');
+    reviewer = await signup('recruiter');
+    await seedCompany(owner, reviewer, company);
+  }
+  const seeker = await signup();
+  await verifyMailbox(seeker);
+  const { rows: [job] } = await pool.query(
+    `INSERT INTO jobs (title, company, location, type, description, requirements, recruiter_id)
+     VALUES ('Private title', $1, 'Pune', 'internship', 'Private description', 'React', $2)
+     RETURNING id`, [company, owner.profile.id]
+  );
+  await pool.query(
+    "UPDATE jobs SET review_status='approved',reviewed_by=$1,reviewed_at=now() WHERE id=$2",
+    [reviewer.profile.id, job.id]
+  );
+  const inbox = [];
+  app().locals.verificationMailer = {
+    async sendMail(mail) {
+      inbox.push(mail);
+      return accepted(mail);
+    },
+  };
+  t.after(async () => {
+    delete app().locals.verificationMailer;
+    await pool.query('DELETE FROM applications WHERE job_id=$1', [job.id]);
+  });
+  const apply = () => request('/api/applications', {
+    token: seeker.token, method: 'POST',
+    body: { job_id: job.id, resume_text: 'Private résumé', cover_letter: 'Private letter' },
+  });
+  const submitted = await apply();
+  assert.equal(submitted.status, 200);
+  const id = submitted.body.application.id;
+  const change = async (status, actor = owner, expected = 200) => {
+    const res = await request('/api/applications/' + id, { token: actor.token, method: 'PATCH', body: { status } });
+    assert.equal(res.status, expected);
+  };
+  const notice = async kind => (await pool.query(
+    'SELECT *,due_at>now() AS delayed FROM application_notices WHERE application_id=$1 AND kind=$2', [id, kind]
+  )).rows[0];
+  const due = () => pool.query(
+    'UPDATE application_notices SET due_at=now() WHERE application_id=$1 AND outcome IS NULL', [id]
+  );
+  return { id, seeker, inbox, apply, change, notice, due };
+}
+
+integration('one receipt and one notice per status change go only to the candidate, without application content', async t => {
+  const { inbox, apply, notice, change, seeker } = await scenario(t);
+  const frontend = process.env.FRONTEND_URL;
+  process.env.FRONTEND_URL = 'http://Private@localhost:5173/Private?query=Private';
+  t.after(() => { process.env.FRONTEND_URL = frontend; });
+  assert.equal((await apply()).status, 409);
+  assert.equal(inbox.length, 0);
+  assert.equal((await notice('submitted')).attempts, 0);
+  const work = await Promise.all([processOne(), processOne(), processOne()]);
+  assert.equal(work.filter(Boolean).length, 1);
+  assert.equal((await notice('submitted')).outcome, 'sent');
+  assert.equal(inbox.length, 1);
+  assert.match(inbox[0].subject, /received/);
+  await change('reviewing', reviewer, 404);
+  await change('applied');
+  assert.equal(await processOne(), false);
+  await change('reviewing');
+  assert.equal(await processOne(), true);
+  await change('reviewing');
+  assert.equal(await processOne(), false);
+  assert.equal(inbox.length, 2);
+  assert.match(inbox[1].text, /Reviewing/);
+  for (const mail of inbox) {
+    assert.equal(mail.to, seeker.profile.email);
+    assert.match(mail.text, /http:\/\/localhost:5173\/dashboard/);
+    assert.doesNotMatch(JSON.stringify(mail), /Private|Demo User/);
+    assert(!JSON.stringify(mail).includes(owner.profile.email));
+    assert(!JSON.stringify(mail).includes(seeker.profile.id));
+  }
+  assert.notEqual(inbox[0].headers['Resend-Idempotency-Key'], inbox[1].headers['Resend-Idempotency-Key']);
+});
+
+integration('failed mail retries with one event key, stops after five attempts and never reverses committed data', async t => {
+  const { inbox, notice, due, id, change } = await scenario(t);
+  const success = app().locals.verificationMailer.sendMail;
+  app().locals.verificationMailer.sendMail = async mail => {
+    inbox.push(mail);
+    throw new Error('Private provider error');
+  };
+  assert.equal(await processOne(), true);
+  assert.equal((await notice('submitted')).delayed, true);
+  assert.equal(await processOne(), false);
+  app().locals.verificationMailer.sendMail = success;
+  await due();
+  await processOne();
+  assert.deepEqual(inbox[0], inbox[1]);
+  await change('selected');
+  app().locals.verificationMailer.sendMail = async () => { throw new Error('offline'); };
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    await due();
+    assert.equal(await processOne(), true);
+    assert.equal((await notice('status')).attempts, attempt);
+  }
+  const stopped = await notice('status');
+  assert.equal(stopped.outcome, 'failed');
+  assert.equal(stopped.due_at, null);
+  assert.equal(await processOne(), false);
+  assert.equal((await pool.query('SELECT status FROM applications WHERE id=$1', [id])).rows[0].status, 'selected');
+});
+
+integration('an in-flight result cannot erase a newer decision and rapid status changes collapse to the latest one', async t => {
+  const { inbox, notice, due, change } = await scenario(t);
+  await processOne();
+  await change('reviewing');
+  const success = app().locals.verificationMailer.sendMail;
+  app().locals.verificationMailer.sendMail = async mail => {
+    await change('selected');
+    await change('rejected');
+    return success(mail);
+  };
+  await processOne();
+  const current = await notice('status');
+  assert.equal(current.outcome, null);
+  assert.equal(current.delayed, true);
+  assert.equal(current.attempts, 0);
+  app().locals.verificationMailer.sendMail = success;
+  await due();
+  assert.equal(await processOne(), true);
+  assert.match(inbox.at(-1).text, /Rejected/);
+  assert.equal(inbox.length, 3);
+  assert.equal(await processOne(), false);
+});
+
+integration('withdrawal, lost verification, changed recipient and stale mail cannot leak a notice', async t => {
+  const { id, seeker, change, inbox, notice } = await scenario(t);
+  await change('reviewing');
+  await pool.query('UPDATE users SET verified_email=NULL WHERE id=$1', [seeker.profile.id]);
+  await processOne();
+  assert.equal((await notice('submitted')).outcome, 'skipped');
+  await pool.query("UPDATE users SET email='different@example.test',verified_email='different@example.test' WHERE id=$1",
+    [seeker.profile.id]);
+  await processOne();
+  assert.equal((await notice('status')).outcome, 'skipped');
+  await change('selected');
+  await pool.query(
+    "UPDATE application_notices SET created_at=now()-interval '13 hours',due_at=now() WHERE application_id=$1 AND kind='status'",
+    [id]
+  );
+  await processOne();
+  assert.equal((await notice('status')).outcome, 'failed');
+  await change('rejected');
+  const res = await request('/api/submissions/' + id, { token: seeker.token, method: 'DELETE' });
+  assert.equal(res.status, 200);
+  assert.equal(await notice('submitted'), undefined);
+  assert.equal(await notice('status'), undefined);
+  assert.equal(await processOne(), false);
+  assert.deepEqual(inbox, []);
+});

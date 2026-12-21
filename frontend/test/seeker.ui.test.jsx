@@ -15,7 +15,7 @@ vi.mock('../src/lib/api', () => ({
   api: { applications: { create: vi.fn(), check: vi.fn(), mine: vi.fn() }, jobs: { list: vi.fn(), getOne: vi.fn() } },
 }));
 vi.mock('../src/context/AuthContext', () => ({
-  useAuth: () => ({ profile: { role: 'seeker' } }),
+  useAuth: () => ({ profile: { role: 'seeker', email_verified: true } }),
 }));
 
 const job = {

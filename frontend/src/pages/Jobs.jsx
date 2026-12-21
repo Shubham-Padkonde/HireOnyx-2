@@ -1,4 +1,5 @@
 import { useState, useEffect, useContext } from 'react';
+import { Link } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -33,7 +34,10 @@ function SkeletonJobRow() {
 
 export default function Jobs() {
   const { profile: userProfile } = useAuth();
-  const { skills } = useContext(MatchingContext);
+  const { skills: detectedSkills } = useContext(MatchingContext);
+  const seeker = userProfile?.role === 'seeker';
+  const verified = seeker && userProfile.email_verified === true;
+  const skills = verified ? detectedSkills : null;
   const [response, setResponse] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
@@ -135,7 +139,13 @@ export default function Jobs() {
           </div>
         </div>
 
-        {userProfile?.role === 'seeker' && (
+        {seeker && !verified && (
+          <p className="text-body-base text-text-secondary bg-accent-light p-4 rounded-xl">
+            <Link to="/verify-email" state={{ from: '/jobs' }} className="text-primary font-semibold underline">Verify your email</Link>
+            {' '}to compare your skills, apply or report a job. You can still browse all open roles.
+          </p>
+        )}
+        {verified && (
           <>
             <ResumeUpload onClear={() => setMatches(null)} />
             {currentMatches && !currentMatches.scores && (

@@ -5,7 +5,7 @@ import RecruiterLayout from '../components/layout/RecruiterLayout';
 import { formatDate } from '../lib/utils';
 import CompanyRequest from './recruiter/CompanyRequest';
 import LoadState from './recruiter/LoadState';
-import WorkEmail from './recruiter/WorkEmail';
+import EmailVerification from '../components/auth/EmailVerification';
 import { approvedCompanies, onboarding } from './recruiter/onboarding';
 import useResource from './recruiter/useResource';
 
@@ -102,7 +102,7 @@ export default function Onboarding() {
         </header>
         {loading || error ? <LoadState label="verification status" reload={reload} error={error} /> : (
           <>
-            <WorkEmail verified={data.email_verified} reload={reload} />
+            <EmailVerification heading="Work email" verified={data.email_verified} reload={reload} />
             <Companies access={data} reload={reload} />
           </>
         )}

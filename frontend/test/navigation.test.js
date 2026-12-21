@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { destination } from '../src/lib/destination.js';
+import { destination, verificationState } from '../src/lib/destination.js';
 import { formatSalary } from '../src/lib/utils.js';
 
 test('sign-in returns only to allowed local routes', () => {
@@ -23,4 +23,18 @@ test('salary includes its period, exact rupee values and explicit zero', () => {
   assert.equal(formatSalary(0, 12001), '₹0 – ₹12,001 per month');
   assert.equal(formatSalary(0, null), 'From ₹0 per month');
   assert.equal(formatSalary(null, null), null);
+});
+
+test('candidate verification preserves safe job links without blocking independent admin access', () => {
+  const user = { role: 'seeker', email_verified: false };
+  const job = '/jobs/11111111-2222-3333-4444-555555555555';
+  assert.equal(destination(user, job), '/verify-email');
+  assert.equal(destination(user), '/verify-email');
+  assert.equal(destination({ ...user, email_verified: true }, job), job);
+  assert.equal(destination({ ...user, is_reviewer: true }, '/admin'), '/admin');
+  assert.deepEqual(verificationState(job), { from: job });
+  assert.deepEqual(verificationState('/jobs'), { from: '/jobs' });
+  for (const from of [null, '/review', '/dashboard', '/admin', '//example.test', '/jobs/' + '-'.repeat(36), job + '?x']) {
+    assert.equal(verificationState(from), undefined);
+  }
 });

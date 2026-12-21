@@ -50,4 +50,13 @@ function requireRole(role) {
   };
 }
 
-module.exports = { issueToken, requireAuth, requireRole, tokenLifetimeSeconds };
+function requireVerifiedEmail(req, res, next) {
+  if (req.user?.email_verified !== true) {
+    return res.status(403).json({
+      success: false, code: 'EMAIL_UNVERIFIED', error: 'Confirm your email address to continue.',
+    });
+  }
+  return next();
+}
+
+module.exports = { requireVerifiedEmail, issueToken, requireAuth, requireRole, tokenLifetimeSeconds };

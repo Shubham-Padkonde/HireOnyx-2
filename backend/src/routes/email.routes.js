@@ -1,9 +1,9 @@
 const router = require('express').Router();
-const { requireAuth, requireRole } = require('../middleware/auth.middleware');
+const { requireAuth } = require('../middleware/auth.middleware');
 const { failure, onlyFields } = require('../controllers/review.validation');
 const { requestCode, confirmCode } = require('../services/emailService');
 
-router.use(requireAuth, requireRole('recruiter'));
+router.use(requireAuth);
 
 function respond(res, result) {
   if (result.status) return failure(res, result.status, result.error);

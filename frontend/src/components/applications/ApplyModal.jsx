@@ -88,6 +88,9 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
               <p className="text-body-sm text-text-secondary">{resumeText.length} / 30,000</p>
             </div>
 
+            <p className="text-body-sm text-text-secondary">
+              We’ll email your verified address when you apply and when the recruiter changes your application status.
+            </p>
             {tooLong && <p role="alert" className="text-body-sm text-error">Shorten the text to fit the limits above.</p>}
             {error && <p role="alert" className="text-body-sm text-error">{error}</p>}
 

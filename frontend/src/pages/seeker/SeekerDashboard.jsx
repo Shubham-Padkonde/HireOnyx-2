@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
 import { daysAgo } from '../../lib/utils';
 import StatusBadge from '../../components/applications/StatusBadge';
@@ -33,6 +34,7 @@ const AVATAR_COLORS = [
 ];
 
 export default function SeekerDashboard() {
+  const { profile } = useAuth();
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -81,9 +83,17 @@ export default function SeekerDashboard() {
           </Link>
         </div>
 
-        <div className="mb-8">
-          <ResumeUpload />
-        </div>
+        {profile.email_verified !== true && (
+          <aside className="mb-6 bg-accent-light p-4 rounded-xl text-body-base">
+            <p className="text-text-primary">Confirm your email to compare skills, apply for jobs, report a listing and receive status updates.</p>
+            <Link to="/verify-email" className="inline-block text-primary font-semibold underline mt-2">Verify email</Link>
+          </aside>
+        )}
+        {profile.email_verified === true && (
+          <div className="mb-8">
+            <ResumeUpload />
+          </div>
+        )}
 
         {withdrawn && (
           <p key={withdrawn} role="status" className="mb-4 rounded-lg bg-score-high-bg text-score-high-text text-body-base px-4 py-3">

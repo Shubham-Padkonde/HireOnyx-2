@@ -40,11 +40,11 @@ test('SMTP requires credentials, a single mailbox and authenticated TLS', () => 
   }
 });
 
-integration('only recruiters may request codes and only for their current email', async t => {
+integration('verification requires a login and uses only the current unverified email', async t => {
   const inbox = fakeInbox(t);
   const seeker = await signup();
   const recruiter = await signup('recruiter');
-  for (const [user, status] of [[undefined, 401], [seeker, 403]]) {
+  for (const [user, status] of [[undefined, 401], [seeker, 409]]) {
     assert.equal((await send(user)).status, status);
     assert.equal((await confirm(user, '12345678')).status, status);
   }

@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const multer = require('multer');
-const { requireAuth, requireRole } = require('../middleware/auth.middleware');
+const { requireAuth, requireRole, requireVerifiedEmail } = require('../middleware/auth.middleware');
 const { aiLimit } = require('../middleware/limits');
 const { MAX_PDF_BYTES } = require('../services/resumeParserService');
 const { parseResumeHandler, matchJobsHandler, matchSingleHandler, healthHandler } =
@@ -13,7 +13,7 @@ const upload = multer({
 }).single('resume');
 
 // Check access and request quota before buffering any uploaded files.
-router.use(requireAuth, requireRole('seeker'), aiLimit);
+router.use(requireAuth, requireRole('seeker'), requireVerifiedEmail, aiLimit);
 router.get('/health', healthHandler);
 router.post('/match-jobs', matchJobsHandler);
 router.post('/match-single', matchSingleHandler);

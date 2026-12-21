@@ -11,6 +11,9 @@ process.env.JWT_SECRET = randomBytes(32).toString('hex');
 process.env.FRONTEND_URL = 'http://localhost:5173';
 delete process.env.OPENROUTER_API_KEY;
 delete process.env.ADMIN_TOTP_SECRETS;
+delete process.env.EMAIL_PROVIDER;
+delete process.env.RESEND_API_KEY;
+delete process.env.RESEND_FROM;
 for (const key of Object.keys(process.env)) if (key.startsWith('SMTP_')) delete process.env[key];
 const adminSessions = new Map();
 const OTPAuth = require('otpauth');
@@ -60,13 +63,19 @@ async function request(path, { token, method = 'GET', body, headers = {} } = {})
   return { status: response.status, headers: response.headers, body: await response.json() };
 }
 
-async function signup(role = 'seeker') {
+// Most fixtures represent an active candidate. Unverified and onboarding
+// tests explicitly start with a new mailbox or call the signup API directly.
+async function signup(role = 'seeker', { verified = role === 'seeker' } = {}) {
   const account = {
     fullName: 'Demo User', email: randomUUID() + '@example.test', role,
     password: randomBytes(20).toString('hex'),
   };
   const { status, body } = await request('/api/auth/signup', { method: 'POST', body: account });
   assert.equal(status, 200, body.error);
+  if (verified) {
+    await verifyMailbox(body);
+    body.profile.email_verified = true;
+  }
   return { ...body, password: account.password };
 }
 
