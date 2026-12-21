@@ -121,8 +121,11 @@
 
 .ap-tools { display: flex; gap: 10px; padding: 12px var(--ap-pad); justify-content: space-between; }
 .ap-tools label { display: flex; align-items: center; position: relative; }
-.ap-tools .material-symbols-outlined { position: absolute; pointer-events: none; color: var(--c-text-muted); }
-.ap-search { width: min(280px, 100%); min-width: 0; }
+.ap-tools label .material-symbols-outlined { position: absolute; pointer-events: none; color: var(--c-text-muted); }
+.ap-search { width: min(280px, 100%); min-width: 0; margin-right: auto; }
+.ap-dashboard .ap-refresh { flex-shrink: 0; width: 38px; padding: 0; }
+.ap-refresh:disabled { cursor: progress; opacity: .6; }
+.ap-refresh-error { padding: 12px var(--ap-pad) 0; font-size: 13px; }
 .ap-filter { flex-shrink: 0; }
 .ap-search span { left: 11px; }
 .ap-filter span { right: 11px; }
@@ -365,6 +368,7 @@
   }
   .ap-counts { grid-column: 1 / -1; grid-row: 2; padding: 0; border: 0; }
   .ap-dashboard .ap-btn { min-height: 44px; }
+  .ap-dashboard .ap-refresh { width: 44px; }
   .ap-tools input, .ap-tools select, .ap-field textarea { font-size: 16px; }
   .ap-tools input, .ap-tools select, .ap-view, .ap-close { min-height: 44px; }
 }
@@ -381,6 +385,11 @@
   .ap-row time { grid-column: 1 / -1; grid-row: 2; padding-left: 46px; }
   .ap-role p, .ap-row time { font-size: 12px; }
   .ap-role .hx-mark { align-self: flex-start; }
+}
+@container inbox (max-width: 335px) {
+  .ap-tools { flex-wrap: wrap; }
+  .ap-tools .ap-search { width: 100%; }
+  .ap-tools .ap-filter { flex: 1; }
 }
 @media (max-width: 560px) {
   .ap-dashboard { padding-block: 14px 28px; }

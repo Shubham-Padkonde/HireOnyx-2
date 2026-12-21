@@ -227,6 +227,46 @@ describe('skill matching', () => {
 });
 
 describe('listing visibility and application status', () => {
+  it('refreshes statuses on demand without resetting search or filters or submitting again', async () => {
+    const application = { id: 'app-1', jobs: job, job_id: job.id, status: 'applied' };
+    const pending = Promise.withResolvers();
+    api.applications.mine.mockResolvedValueOnce({ applications: [application] })
+      .mockReturnValueOnce(pending.promise);
+    render(<MemoryRouter><MatchingProvider><SeekerDashboard /></MatchingProvider></MemoryRouter>);
+    await screen.findByText('Engineer');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Pune' } });
+    fireEvent.change(screen.getByLabelText('Filter by status'), { target: { value: 'reviewing' } });
+    expect(screen.getByText('No matching applications')).toBeTruthy();
+    expect(api.applications.mine).toHaveBeenCalledTimes(1);
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    fireEvent.click(refresh);
+    expect(refresh.disabled).toBe(true);
+    fireEvent.click(refresh);
+    await act(async () => pending.resolve({ applications: [{ ...application, status: 'reviewing' }] }));
+    expect(screen.getByText('Reviewing')).toBeTruthy();
+    expect(screen.getByRole('searchbox').value).toBe('Pune');
+    expect(screen.getByLabelText('Filter by status').value).toBe('reviewing');
+    expect(refresh.disabled).toBe(false);
+    expect(api.applications.mine).toHaveBeenCalledTimes(2);
+    expect(api.applications.create).not.toHaveBeenCalled();
+  });
+
+  it('retains the previous list after a failed refresh and retries without reloading the page', async () => {
+    const application = { id: 'app-1', jobs: job, job_id: job.id, status: 'reviewing' };
+    api.applications.mine.mockResolvedValueOnce({ applications: [application] })
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ applications: [{ ...application, status: 'selected' }] });
+    render(<MemoryRouter><MatchingProvider><SeekerDashboard /></MatchingProvider></MemoryRouter>);
+    await screen.findByText('Reviewing');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Offline');
+    expect(screen.getByText('Reviewing')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Selected');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(api.applications.mine).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps closed applications in history without a dead public link', async () => {
     api.applications.mine.mockResolvedValueOnce({
       applications: [{ ...job, id: 'app-1', jobs: { ...job, available: false }, job_id: job.id, status: 'selected' }],

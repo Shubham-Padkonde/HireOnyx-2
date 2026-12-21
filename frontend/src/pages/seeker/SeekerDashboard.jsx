@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
@@ -24,7 +24,7 @@ function BrowseJobs() {
   );
 }
 
-function EmptyInbox() {
+function EmptyInbox({ refresh }) {
   return (
     <div className="ap-state">
       <svg viewBox="0 0 140 104" width="140" height="104" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
@@ -41,6 +41,7 @@ function EmptyInbox() {
       <h2>No applications yet</h2>
       <p>Track each application here and review a copy of what you sent.</p>
       <BrowseJobs />
+      {refresh}
     </div>
   );
 }
@@ -71,9 +72,16 @@ function ApplicationRow({ application, onWithdraw }) {
   );
 }
 
-function Inbox({ applications, onWithdraw }) {
+function Inbox({ applications, onWithdraw, loading, onRefresh }) {
   const [query, setQuery] = useState('');
   const [stage, setStage] = useState('');
+  const refresh = (
+    <button type="button" className="ap-btn ap-refresh" aria-label="Refresh" title="Refresh applications"
+      onClick={onRefresh} disabled={loading}>
+      <span aria-hidden="true" className="material-symbols-outlined">refresh</span>
+    </button>
+  );
+  if (!applications.length) return <EmptyInbox refresh={refresh} />;
   const search = query.trim().toLowerCase();
   const visible = applications.filter(({ status, jobs }) =>
     (!stage || stage === status) &&
@@ -97,6 +105,7 @@ function Inbox({ applications, onWithdraw }) {
           </select>
           <span aria-hidden="true" className="material-symbols-outlined">expand_more</span>
         </label>
+        {refresh}
       </div>
       <p className="sr-only" role="status">{visible.length} results</p>
       {visible.length > 0 ? (
@@ -125,18 +134,22 @@ function Inbox({ applications, onWithdraw }) {
 
 export default function SeekerDashboard() {
   const { profile } = useAuth();
-  const [apps, setApps] = useState([]);
+  const [applications, setApplications] = useState(null);
+  const apps = applications ?? [];
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [withdrawn, setWithdrawn] = useState(null);
+  const withdrawnIds = useRef(new Set());
 
   function handleWithdraw(id) {
-    setApps(current => current.filter(app => app.id !== id));
+    // Ignore old snapshots returned by a refresh started before withdrawal.
+    withdrawnIds.current.add(id);
+    setApplications(current => current.filter(app => app.id !== id));
     setWithdrawn(id);
   }
 
-  function retry() {
+  function refresh() {
     setError('');
     setLoading(true);
     setAttempt(n => n + 1);
@@ -145,7 +158,9 @@ export default function SeekerDashboard() {
   useEffect(() => {
     let cancelled = false;
     api.applications.mine()
-      .then(({ applications }) => { if (!cancelled) setApps(applications); })
+      .then(({ applications }) => {
+        if (!cancelled) setApplications(applications.filter(app => !withdrawnIds.current.has(app.id)));
+      })
       .catch(err => { if (!cancelled) setError(err.message || 'Could not load applications.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -182,19 +197,25 @@ export default function SeekerDashboard() {
               </p>
             )}
             <div className="ap-inbox">
-              {loading ? (
+              {applications !== null ? (
+                <>
+                  <span className="sr-only" role="status">
+                    {loading ? 'Refreshing applications…' : attempt > 0 && !error ? 'Applications refreshed.' : ''}
+                  </span>
+                  {error && <p className="ap-refresh-error" role="alert">Showing previous results. {error}</p>}
+                  <Inbox applications={apps} onWithdraw={handleWithdraw} loading={loading} onRefresh={refresh} />
+                </>
+              ) : loading ? (
                 <div role="status">
                   <span className="sr-only">Loading applications…</span>
                   {[1, 2, 3, 4].map(i => <div key={i} className="ap-loading" />)}
                 </div>
-              ) : error ? (
+              ) : (
                 <div className="ap-state">
                   <p role="alert">{error}</p>
-                  <button type="button" className="ap-btn" onClick={retry}>Try again</button>
+                  <button type="button" className="ap-btn" onClick={refresh}>Try again</button>
                 </div>
-              ) : apps.length ? (
-                <Inbox applications={apps} onWithdraw={handleWithdraw} />
-              ) : <EmptyInbox />}
+              )}
             </div>
           </div>
           {profile.email_verified === true && <ResumeUpload />}
