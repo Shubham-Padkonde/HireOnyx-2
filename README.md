@@ -27,6 +27,8 @@ psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
 ```
 
+A running API also requires a dedicated private Railway bucket. Copy the five S3 values into the backend `RESUME_` variables as described in the [hosting checklist](LAUNCH.md#2-configure-the-server). Use a separate development bucket for manual development. The test suite uses disposable in-memory storage and a loopback S3 fixture without any cloud keys.
+
 Use the [transactional email setup](#transactional-email) below for interactive verification and recovery. The automated checks use an isolated mailbox and require no Resend credentials, SMTP account or admin secrets.
 
 Start each package in a separate terminal.
@@ -52,7 +54,7 @@ RESEND_API_KEY=
 RESEND_FROM=
 ```
 
-4. Apply the current schema and grants as above. Restart the API. The normal `npm start --prefix backend` command includes the notification worker. Keep at least one API process running. No extra service or scheduled task is required. Test against controlled staging inboxes using the [release checklist](REVIEW.md#email-acceptance-checks).
+4. Apply the current schema and grants as above. Restart the API. The normal `npm start --prefix backend` command includes the notification worker. A commit wakes the worker. It schedules only pending deadlines and releases idle connections. Sleeping hosts can delay retries and deletion. Startup and resumed traffic recover due work. No additional process or scheduled task is required. Test against controlled staging inboxes using the [release checklist](REVIEW.md#email-acceptance-checks).
 5. **Existing SMTP deployments** can instead set `EMAIL_PROVIDER=smtp` and supply `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. Use a qualified hostname and a valid certificate. Port 465 uses implicit TLS and 587 requires STARTTLS. With no explicit provider, an existing SMTP setup remains supported when both Resend settings are empty. A Resend error never triggers a fallback to a different provider.
 
 ### Verification and account recovery
@@ -84,13 +86,13 @@ A mail outage does not undo an application or hiring decision. Each event is att
 5. As a separate seeker, verify the email address, compare skills if desired, attach a fictional résumé PDF and check the file name before submitting. Download the processed copy from **My Applications**. The authorized recruiter can read that application and update its status. Pause the role and confirm that it no longer accepts applications.
 6. Resume the job and use **Report job** as a seeker. In **Admin → Reports**, investigate the concern, dismiss it with a private reason or remove the listing with a recruiter-visible reason. Never identify the reporter in a decision. Reporting alone cannot hide a listing. Use a different admin for conflicts of interest.
 7. Revoke a company or disable a recruiter under **Recruiters**. Public access to affected jobs and recruiter access to the associated applications end. Re-enabling sign-in leaves prior approvals revoked. Review **History** for decisions and recent access events.
-8. As the applicant, open **My Applications**, view the submission and confirm withdrawal. Withdrawal deletes the application from the active database even when the job has closed. A fresh application is possible if the listing is open again. Already-made copies and backups may remain.
+8. As the applicant, open **My Applications**, view the submission and confirm withdrawal. Withdrawal removes the application, cuts off new downloads and queues private file deletion, even when the job has closed. A fresh application is possible if the listing is open again. Already-made copies and backups may remain.
 
 ## Résumé PDFs
 
 New applications require a single unlocked PDF, up to 5 MiB and five pages. Scans are supported. The optional cover letter remains separate. The browser sends multipart form data with `job_id`, `resume` and optionally `cover_letter` only on submission. The server rejects text-only and mixed résumé submissions.
 
-The renderer creates a fresh PDF of page images, discarding the source, metadata, embedded files, active content and links. The resulting copy has no selectable text or accessibility tags. Put working contact details in the account and check the copy for rendering problems. PostgreSQL stores the copy encrypted with AES-256-GCM, bound to the application, applicant and job. The application encrypts only the résumé PDF. Previously submitted text remains readable on its original application. Withdrawal removes that row.
+The renderer creates a fresh PDF of page images, discarding the source, metadata, embedded files, active content and links. The resulting copy has no selectable text or accessibility tags. Put working contact details in the account and check the copy for rendering problems. The API encrypts the copy with AES-256-GCM, bound to the application, applicant and job. A private Railway bucket holds the encrypted bytes under a random name. PostgreSQL tracks access, an opaque reference, size and cleanup state. Existing inline PDFs can be [migrated with verification](LAUNCH.md#3-apply-database-changes-and-grant-access). The application encrypts only the résumé PDF. Previously submitted text remains readable on its original application. Withdrawal removes that row.
 
 The bearer-authenticated route `GET /api/applications/:id/resume` returns an attachment to the applicant or to the authorized recruiter for that approved listing. The owner can still download their submission if the listing closes. A pause retains recruiter access to prior applicants. Revoking the listing or employer approval ends that access. Reviewer status grants no special file access. Never expose this route through a public cache.
 

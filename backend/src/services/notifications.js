@@ -85,23 +85,128 @@ async function deliverNext(app) {
   return true;
 }
 
-function startNotifications(app) {
-  let stopped = false;
-  let timer;
-  async function poll() {
-    let processed = false;
-    try {
-      processed = await deliverNext(app);
-    } catch {
-      console.error('Application notification worker unavailable.');
-    }
-    if (!stopped) timer = setTimeout(poll, processed ? 1000 : 5000).unref();
-  }
-  poll();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-  };
+// Only the next deadline matters. Compute relative delays on PostgreSQL's
+// clock to avoid skew between the application host and the database.
+async function deadlines() {
+  const { rows: [next] } = await pool.query(
+    `SELECT
+       ceil(1000 * extract(epoch FROM (
+         (SELECT min(due_at) FROM application_notices WHERE due_at IS NOT NULL)
+           - statement_timestamp())))::float8 AS mail,
+       ceil(1000 * extract(epoch FROM (
+         (SELECT min(due_at) FROM resume_objects WHERE due_at IS NOT NULL)
+           - statement_timestamp())))::float8 AS cleanup`
+  );
+  return next;
 }
 
-module.exports = { deliverNext, startNotifications };
+const workers = new WeakMap();
+const outageDelays = [5000, 30000, 120000];
+const recoveryGap = 5 * 60_000;
+
+function wakeNotifications(app) {
+  workers.get(app)?.wake();
+}
+
+function wakeOnTraffic(app) {
+  const worker = workers.get(app);
+  if (!worker) return;
+  const now = Date.now();
+  const gap = now - worker.lastRequest;
+  worker.lastRequest = now;
+  if (gap >= recoveryGap || now >= worker.recoverAt) worker.wake();
+}
+
+// The database is the durable queue. A wake is a hint to re-read it after a
+// commit, not permission to send mail or delete an object. Claims still check
+// the current state and acquire their own leases.
+function startNotifications(app, {
+  readDeadlines = deadlines,
+  mail = deliverNext,
+  cleanup = app => require('./resumeObjects').cleanupNext(app),
+} = {}) {
+  if (workers.has(app)) return workers.get(app).stop;
+
+  const queues = { mail, cleanup };
+  let stopped = false;
+  let running = false;
+  let changed = false;
+  let failures = 0;
+  let timer;
+
+  function wake() {
+    if (stopped) return;
+    worker.recoverAt = Infinity;
+    if (running) {
+      changed = true;
+      return;
+    }
+    clearTimeout(timer);
+    running = true;
+    queueMicrotask(run);
+  }
+
+  async function run() {
+    if (stopped) return;
+    let delay;
+    try {
+      changed = false;
+      let next = await readDeadlines();
+      const ready = Object.keys(queues).filter(key => next[key] !== null && next[key] <= 0);
+      let progressed = false;
+      // Handle at most one item from each ready queue per turn. A failed
+      // cleanup must not block a receipt, and vice versa.
+      for (const key of ready) {
+        if (stopped) return;
+        try {
+          if (await queues[key](app)) progressed = true;
+        } catch {
+          console.error('Background queue operation failed.');
+        }
+      }
+      if (stopped) return;
+      if (ready.length) {
+        // All prior wakes are visible to this new read. Concurrent commits
+        // during the read set changed again and get another turn.
+        changed = false;
+        next = await readDeadlines();
+      }
+      const times = Object.values(next).filter(ms => ms !== null);
+      // A locked row in one queue must not hide a future deadline in the
+      // other, even if we have exhausted our automatic recovery attempts.
+      const future = Math.min(...times.filter(ms => ms > 0));
+      const overdue = times.some(ms => ms <= 0);
+      if (!overdue || progressed) failures = 0;
+      const retry = overdue ? (progressed ? 1000 : outageDelays[failures++]) : undefined;
+      delay = Math.min(future, retry ?? Infinity);
+    } catch {
+      console.error('Background queues unavailable.');
+      // Bound retries during an outage. A later write, restart or request
+      // can still recover the durable work.
+      delay = outageDelays[failures++];
+    } finally {
+      running = false;
+      if (!stopped) {
+        // Let a future request retry stranded work even under steady traffic.
+        // This costs no idle queries and preserves the other queue's timer.
+        if (failures > outageDelays.length) worker.recoverAt = Date.now() + recoveryGap;
+        if (changed) wake();
+        else if (Number.isFinite(delay)) timer = setTimeout(wake, Math.min(delay, 2_147_483_647)).unref();
+      }
+    }
+  }
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearTimeout(timer);
+    workers.delete(app);
+  }
+
+  const worker = { wake, stop, lastRequest: Date.now(), recoverAt: Infinity };
+  workers.set(app, worker);
+  wake();
+  return stop;
+}
+
+module.exports = { deliverNext, startNotifications, wakeNotifications, wakeOnTraffic };

@@ -2,7 +2,7 @@ const multer = require('multer');
 const { MAX_PDF_BYTES, ResumeError } = require('../services/resumeParserService');
 const { failure } = require('../controllers/review.validation');
 
-// Share slots between matching and applying, from the first byte through
+// Share one slot between matching and applying, from the first byte through
 // processing. Route-level authentication and account quotas run first.
 let active = 0;
 function pdfUpload(handler, fields = 0) {
@@ -21,7 +21,7 @@ function pdfUpload(handler, fields = 0) {
     if (Number(req.get('content-length')) > MAX_PDF_BYTES + 64 * 1024) {
       return failure(res, 413, 'The PDF upload is too large. Choose a PDF up to 5 MB.');
     }
-    if (active >= 2) return failure(res, 429, 'PDF processing is busy. Please try again shortly.');
+    if (active >= 1) return failure(res, 429, 'PDF processing is busy. Please try again shortly.');
     active++;
     const controller = new AbortController();
     const cancel = () => controller.abort();

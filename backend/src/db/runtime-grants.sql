@@ -76,8 +76,10 @@ GRANT SELECT, INSERT (title, company, location, type, description, requirements,
   ON jobs TO hireonyx_runtime;
 GRANT SELECT, INSERT (job_id, seeker_id, category, details), UPDATE (status, reason, reviewed_by, reviewed_at)
   ON job_reports TO hireonyx_runtime;
-REVOKE INSERT (resume_text) ON applications FROM hireonyx_runtime;
-GRANT SELECT, DELETE, INSERT (id, job_id, seeker_id, cover_letter, resume_pdf), UPDATE (status)
+REVOKE INSERT (resume_text, resume_pdf) ON applications FROM hireonyx_runtime;
+GRANT SELECT, DELETE, INSERT (id, application_id, byte_count), UPDATE (phase, due_at, attempts)
+  ON resume_objects TO hireonyx_runtime;
+GRANT SELECT, DELETE, INSERT (id, job_id, seeker_id, cover_letter, resume_object_id), UPDATE (status)
   ON applications TO hireonyx_runtime;
 GRANT SELECT, INSERT (reviewer_id, membership_id, job_id, action, mailbox_verified, authority_verified, reason)
   ON review_events TO hireonyx_runtime;

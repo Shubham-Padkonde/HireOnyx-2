@@ -34,7 +34,7 @@ async function processPdf(buffer, signal, mode) {
   const paths = render ? [renderer, canvas] : [renderer, canvas, parser];
   const readable = render ? paths : [renderer, canvas, dirname(parser)];
   if (signal?.aborted) throw new ResumeError('invalid');
-  if (running >= 2) throw new ResumeError('busy');
+  if (running >= 1) throw new ResumeError('busy');
   running++;
   try {
     return await new Promise((resolve, reject) => {

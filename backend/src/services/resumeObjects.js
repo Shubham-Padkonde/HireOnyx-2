@@ -1,0 +1,99 @@
+const { randomUUID } = require('node:crypto');
+const pool = require('../db/pool');
+const { wakeNotifications } = require('./notifications');
+
+// A dedicated bucket has a 10 GB plan limit. Count encrypted bytes including
+// unfinished writes and pending deletions, leaving room for reconciliation.
+const STORAGE_BUDGET = 9_000_000_000;
+class StorageUnavailable extends Error {
+  constructor() { super('Private résumé storage is temporarily unavailable.'); }
+}
+
+async function reserve(applicationId, size) {
+  const id = randomUUID();
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    // Serialize just the quota calculation + reservation across API processes.
+    // Use a fresh statement snapshot after the lock. No network calls to S3
+    // inside this transaction.
+    await db.query('SELECT pg_advisory_xact_lock(712381, 1)');
+    const result = await db.query(
+      `INSERT INTO resume_objects (id, application_id, byte_count)
+       SELECT $1, $2, $3::int WHERE (SELECT coalesce(sum(byte_count),0) FROM resume_objects)
+         + $3::int <= $4::bigint`, [id, applicationId, size, STORAGE_BUDGET]
+    );
+    if (!result.rowCount) throw new StorageUnavailable();
+    await db.query('COMMIT');
+    return id;
+  } catch (error) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    db.release();
+  }
+}
+
+// The application's insert/upgrade trigger consumes a reservation atomically.
+// If PUT times out, a short grace period lets a late remote write settle.
+// An ambiguous database commit must never delete an already attached file.
+async function withResumeObject(app, applicationId, sealed, attach) {
+  const objectId = await reserve(applicationId, sealed.length);
+  try {
+    await app.locals.resumeBucket.put(objectId, sealed);
+  } catch {
+    wakeNotifications(app);
+    throw new StorageUnavailable();
+  }
+  try {
+    return await attach(objectId);
+  } catch (error) {
+    await pool.query(
+      "UPDATE resume_objects SET phase='deleting', due_at=now() WHERE id=$1 AND phase='staging'",
+      [objectId]
+    ).catch(() => console.error('Deferred cleanup of an unfinished upload.'));
+    throw error;
+  } finally {
+    wakeNotifications(app);
+  }
+}
+
+async function readObject(app, id) {
+  try {
+    return await app.locals.resumeBucket.get(id);
+  } catch {
+    throw new StorageUnavailable();
+  }
+}
+
+async function cleanupNext(app) {
+  // Expired uploads and withdrawals compete for one leased job. An already
+  // linked object is protected even if an operator changed its due time.
+  const { rows: [item] } = await pool.query(
+    `WITH candidate AS (
+       SELECT r.id FROM resume_objects r WHERE r.due_at <= now() AND r.phase <> 'live'
+         AND NOT EXISTS (SELECT FROM applications a WHERE a.resume_object_id=r.id)
+       ORDER BY r.due_at, r.id LIMIT 1 FOR UPDATE SKIP LOCKED
+     )
+     UPDATE resume_objects r SET phase='deleting', attempts=least(attempts+1,10),
+       due_at=now()+interval '2 minutes'
+     FROM candidate WHERE candidate.id=r.id RETURNING r.id, r.attempts`
+  );
+  if (!item) return false;
+  try {
+    await app.locals.resumeBucket.remove(item.id);
+  } catch {
+    const minutes = [1, 5, 15, 60, 360][item.attempts - 1] ?? 1440;
+    await pool.query(
+      `UPDATE resume_objects SET due_at=now()+$3::int * interval '1 minute'
+       WHERE id=$1 AND phase='deleting' AND attempts=$2`,
+      [item.id, item.attempts, minutes]
+    );
+    console.error('Private file deletion deferred.');
+    return true;
+  }
+  await pool.query("DELETE FROM resume_objects WHERE id=$1 AND phase='deleting'", [item.id]);
+  return true;
+}
+
+module.exports = { withResumeObject, readObject, cleanupNext, StorageUnavailable, STORAGE_BUDGET };

@@ -4,6 +4,7 @@ const helmet = require('helmet');
 if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
 const { requireAuth } = require('./src/middleware/auth.middleware');
 const { requireAdmin } = require('./src/middleware/admin.middleware');
+const { wakeOnTraffic } = require('./src/services/notifications');
 const { apiLimit } = require('./src/middleware/limits');
 
 function createApp() {
@@ -13,8 +14,13 @@ function createApp() {
   }
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
   const production = process.env.NODE_ENV === 'production';
+  if (production && process.env.ADMIN_DATABASE_URL) throw new Error('Remove owner credentials from the API.');
+  if (production && !require('./src/services/mailer').transport(process.env)) {
+    throw new Error('Configure the transactional email sender.');
+  }
   const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
   if (process.env.FRONTEND_URL) {
+    if (!URL.canParse(process.env.FRONTEND_URL)) throw new Error('Invalid frontend origin.');
     const url = new URL(process.env.FRONTEND_URL);
     if (!['http:', 'https:'].includes(url.protocol) || (production && url.protocol !== 'https:')) {
       throw new Error('Invalid frontend origin.');
@@ -26,6 +32,9 @@ function createApp() {
 
   const app = express();
   app.locals.resumeKey = require('./src/services/resumeStorage').loadResumeKey();
+  app.locals.resumeBucket = process.env.NODE_ENV === 'test' && require.main !== module
+    ? require('./test/memory-bucket')()
+    : require('./src/services/resumeBucket').createResumeBucket();
   // Configure only for a known, fixed-length proxy chain with no direct access.
   if (process.env.TRUST_PROXY_HOPS) {
     if (!/^[0-5]$/.test(process.env.TRUST_PROXY_HOPS)) throw new Error('Invalid TRUST_PROXY_HOPS.');
@@ -43,6 +52,10 @@ function createApp() {
   app.use(cors({ origin: [...origins], methods: ['GET', 'POST', 'PATCH', 'DELETE'], allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] }));
   app.use('/api/health', require('./src/routes/health.routes'));
   app.use(apiLimit);
+  app.use('/api', (req, res, next) => {
+    wakeOnTraffic(app);
+    next();
+  });
   app.use(express.json({ limit: '256kb', inflate: false }));
   app.use('/api/auth', require('./src/routes/auth.routes'), require('./src/routes/recovery.routes'));
   app.use('/api/ai', require('./src/routes/matching.routes'));
@@ -59,15 +72,24 @@ function createApp() {
   return app;
 }
 
-if (require.main === module) {
+async function start() {
   const port = process.env.PORT || 5000;
   const app = createApp();
+  if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').checkRuntime();
   const { startNotifications } = require('./src/services/notifications');
   const server = app.listen(port, () => console.log(`HireOnyx API listening on ${port}`));
   const stopNotifications = startNotifications(app);
   server.once('close', stopNotifications);
   server.requestTimeout = 30_000;
   server.headersTimeout = 15_000;
+}
+
+if (require.main === module) {
+  start().catch(() => {
+    console.error('Startup failed. Verify backend settings, database connectivity and runtime grants in LAUNCH.md.');
+    process.exitCode = 1;
+    require('./src/db/pool').end().catch(() => {});
+  });
 }
 
 module.exports = { createApp };

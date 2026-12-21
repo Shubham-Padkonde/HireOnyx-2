@@ -1,6 +1,8 @@
-# HireOnyx launch checklist
+# HireOnyx on Railway Free and Neon PostgreSQL
 
 Use a private staging deployment with fictional data first. The review branch is a demo. Keep the public application closed to real résumés until the following checks pass. A passing local suite does not verify your hosting, backups, DNS or inbox delivery.
+
+Use one Railway API replica, one dedicated private Railway bucket, Neon Free for PostgreSQL, Resend Free for transactional mail and the existing static frontend. Leave paid add-ons, external AI, overages and always-on services disabled. This setup suits a low-traffic demo. A sender domain may cost money and no provider guarantees permanent free capacity.
 
 ## 1. Protect existing accounts and data
 
@@ -10,13 +12,13 @@ Use a private staging deployment with fictional data first. The review branch is
 
 ## 2. Configure the server
 
-Use Node.js 24, the **backend** root, `npm ci --include=optional` and `npm start`. The native PDF renderer needs the platform package. Keep at least one API instance running for delivery retries. Use the backend host's secret manager. Never paste secret values in chat, a support ticket, a Vite variable or a build log.
+Use Node.js 24, the **backend** root, `npm ci --include=optional` and `npm start`. The native PDF renderer needs the platform package. Keep a single replica in serverless mode. Let Railway assign `PORT`. Generate a Railway HTTPS service domain. For deployment health use `/api/health`. Avoid external keep-alive checks, scheduled requests and separate workers. Check the [plan](https://railway.com/account/plans) after the trial and explicitly select Free, then redeploy if needed. A limited trial can restrict outbound connectivity. Use the backend host's secret manager. Never paste secret values in chat, a support ticket, a Vite variable or a build log.
 
 | Backend variable | Required setting |
 | --- | --- |
 | `NODE_ENV` | `production` |
 | `FRONTEND_URL` | Exact HTTPS origin. Use `https://hireonyx-frontend.vercel.app` only if it stays the public address. |
-| `DATABASE_URL` | Private PostgreSQL 14+ connection as the restricted API login. Remote TLS must validate. URL query parameters cannot disable validation. Configure trusted roots separately if needed. |
+| `DATABASE_URL` | Use the **direct** Neon connection as `hireonyx_api`. Turn off pooling in Connect and use the hostname without `-pooler`. URL-encode credentials. The API maintains a four-connection maximum, per-session timeouts and a ten-second idle timeout. Remote TLS must validate. URL query parameters cannot disable validation. Configure trusted roots separately if needed. |
 | `JWT_SECRET` | Fresh random signing secret per environment. Rotating it invalidates existing sessions and outstanding challenges. |
 | `RESUME_ENCRYPTION_KEY` | A different 32-byte secret encoded as 64 hex characters. Keep it stable across restarts and replicas. The API refuses to start without it. |
 | `EMAIL_PROVIDER` | `resend` |
@@ -26,7 +28,19 @@ Use Node.js 24, the **backend** root, `npm ci --include=optional` and `npm start
 | `TRUST_PROXY_HOPS` | Default 0. Only increase after verifying a fixed trusted proxy chain and blocking direct connections. Confirm rate limits work for separate real clients. |
 | `OPENROUTER_DAILY_CALL_LIMIT` | Leave at 0. Keep `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` unset for local keyword matching only. |
 
-Generate each of the two secrets separately, in a private terminal. Run the command twice and save each result to its own setting.
+Create a [Railway bucket](https://docs.railway.com/storage-buckets) named `Resumes` for this environment only. Keep it private. Set these **reference variables on the API service** using the bucket's read/write credentials. Substitute the actual service name if different. For local tools use the resolved values from Credentials. Do not put credential values or object links in the frontend.
+
+```dotenv
+RESUME_BUCKET=${{Resumes.BUCKET}}
+RESUME_REGION=${{Resumes.REGION}}
+RESUME_ENDPOINT=${{Resumes.ENDPOINT}}
+RESUME_ACCESS_KEY_ID=${{Resumes.ACCESS_KEY_ID}}
+RESUME_SECRET_ACCESS_KEY=${{Resumes.SECRET_ACCESS_KEY}}
+```
+
+Use `BUCKET` as the S3 identifier. The display name in `RAILWAY_BUCKET_NAME` is different. Use the base HTTPS storage endpoint without a bucket prefix. New buckets use virtual hosting. Only legacy path-style buckets require `RESUME_FORCE_PATH_STYLE=true`. No public URL, frontend CORS permissions or filesystem volume is needed. Do not set a lifecycle rule that removes live résumés.
+
+For a fresh install generate the two secrets separately in a private terminal. Run the command twice and save each result to its own setting. **Keep the original PDF key when migrating existing files.**
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -36,13 +50,45 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 ## 3. Apply database changes and grant access
 
-In staging first, stop the previous API before cutover. Run the following as the database owner from the repository root. Keep migrations and reviewer administration out of the application's login.
+Choose a dedicated [Neon Free project](https://neon.com/docs/introduction/plans) and a database with a direct connection. Enable scale-to-zero. Use a private shell and set `ADMIN_DATABASE_URL` to its owner connection for setup only. Verify the server certificate in your migration client. Never set this variable on the API. Stop the old API and other writers before the final snapshot. Rehearse the procedure on staging first.
+
+**Moving the database itself** is a separate step from applying the schema. Skip the copy for an empty installation. For existing Node/pg data, check that the snapshot, indexes and migration overhead fit the destination. Use a trusted private machine, compatible PostgreSQL tools, an encrypted disk and a fresh empty target. Verify row counts, permissions, sequences, history and sample downloads before retiring the source. Never connect a staging mail worker to copied real recipients.
+
+```sh
+umask 077
+pg_dump --format=custom --no-acl --no-owner --file=hireonyx.dump "$SOURCE_DATABASE_URL"
+pg_restore --exit-on-error --single-transaction --no-acl --no-owner --dbname="$ADMIN_DATABASE_URL" hireonyx.dump
+```
+
+On first setup create the roles **through SQL** in an owner `psql` session. [Neon's default Console-created roles](https://neon.com/docs/manage/roles) can have administrator privileges. Use a new strong password when prompted. Confirm the restricted role lacks schema creation privileges, especially on a database upgraded from PostgreSQL 14.
+
+```sql
+CREATE ROLE hireonyx_runtime NOLOGIN;
+CREATE ROLE hireonyx_api LOGIN;
+GRANT hireonyx_runtime TO hireonyx_api;
+\password hireonyx_api
+```
+
+From the repository root, run both scripts as owner on fresh installs and upgrades. If any step fails, stop. Inspect the cause and restore or reconcile before reopening intake.
 
 ```sh
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
-# On first install, provision hireonyx_runtime and hireonyx_api using the grants file comments.
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
 ```
+
+**Existing PDF files** require the original encryption key, the five resolved bucket settings and an owner connection. Install the backend dependencies locally. Run the read-only count first. Run the second command only after confirming backups and capacity. Repeat the first command to verify zero pending files.
+
+```sh
+npm ci --prefix backend --include=optional
+npm run migrate:resumes --prefix backend
+npm run migrate:resumes --prefix backend -- --apply
+npm run migrate:resumes --prefix backend
+unset ADMIN_DATABASE_URL SOURCE_DATABASE_URL
+```
+
+The migration authenticates each document, uploads the original encrypted bytes and reads them back before clearing the database copy. Each verified row commits separately. If a step fails, the current row keeps its inline data. Check settings and repeat the dry run before resuming. Existing text submissions remain readable. Migration never reconstructs a PDF from text. Database backups and old row versions may retain earlier data. Allow space for those, and back up the bucket too. When restoring, keep the API stopped until object IDs, outstanding deletion records, the matching encrypted files and key are reconciled.
+
+**Before opening traffic**, run `npm run check:hosting --prefix backend` once in a private environment with the actual API settings, including `NODE_ENV=production`, the restricted `DATABASE_URL` and resolved bucket secrets. Inside the Railway backend root use `npm run check:hosting`. It checks role restrictions and the schema, then writes, reads and deletes a small encrypted probe. An interrupted probe can be cleaned up on the next API start. The command sends no email. Test real delivery and historical downloads separately.
 
 - [ ] Verify the restricted login cannot create tables, add reviewers, change audit history or insert résumé text. Reapply grants after upgrades. New submissions require the new API and frontend together.
 - [ ] Review existing listings, historical access and company approvals before reopening intake. Prior text applications remain readable. No original PDF can be recovered for them.
@@ -53,9 +99,32 @@ psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.s
 - [ ] Use **frontend** as the Vercel root, `npm run build` and `dist`. Set `VITE_BACKEND_URL` to the HTTPS API origin. The checked-in [Vercel policy](frontend/vercel.json) allows `https://hireonyx-backend-production.up.railway.app`. If the API changes, update `connect-src` and rebuild. An address in source control does not confirm that a service is live.
 - [ ] Verify a domain you control in [Resend](https://resend.com/domains). Publish its exact DNS records and check verification. Create the [sending key](https://resend.com/api-keys) on the server. Test recruiter and candidate codes, password reset, password-change alert, application receipt and status updates in controlled inboxes. Check delivery, bounces, complaints, expiry and duplicate suppression. No separate SMS service is required. See [email checks](REVIEW.md#email-acceptance-checks).
 
-## 5. Approve the release
+## 5. Check costs and background work
 
-- [ ] Place the API behind HTTPS. Block caching of private responses. Enforce shared request limits across replicas, upload timeouts and body limits allowing a 5 MiB file plus bounded multipart overhead. Limit concurrent downloads. Keep authorization headers, codes, application bodies and PDF bytes out of proxy and application logs.
+| Service | Operational checks |
+| --- | --- |
+| [Railway Free](https://docs.railway.com/pricing/free-plan) | Current monthly usage credit is $5. One service is limited to 0.5 GB RAM and 1 vCPU. Check usage after normal traffic and after idling. When the credit runs out the service stops until reset or upgrade. |
+| [Railway bucket](https://docs.railway.com/storage-buckets/billing) | The 10 GB-month allowance draws on the same credit. Service egress also uses credit. The API stops reserving new uploads at 9,000,000,000 tracked bytes including staging and pending deletion. It never evicts live files to make space. This guard cannot see unrelated objects or cap traffic charges. |
+| [Neon Free](https://neon.com/docs/introduction/plans) | Monitor 1 GB database storage per project, 100 CU-hours and 5 GB public transfer per project per month. Check disk usage, backups, active hours and network transfer. A busy or frequently woken database can use up the allowance. |
+| [Resend Free](https://resend.com/docs/knowledge-base/account-quotas-and-limits) | Monitor 100 emails per UTC day and 3,000 per month across all verification, recovery and application traffic. Leave paid overages disabled. If blocked, verification and password resets require a new request after service returns. |
+
+The worker has no repeating idle query. Committed applications, status updates and withdrawals wake it. It schedules due work while running and checks on restart or resumed activity. Railway Free can sleep after 5–10 idle minutes. Retries and physical file deletion may wait for the next request. Status remains available in the dashboard. Mail expires after twelve hours or five attempts. A withdrawal immediately ends access through HireOnyx. Storage deletion retries with increasing delays up to daily. Review failed or overdue work after outages. Never assume a green health endpoint proves delivery or deletion.
+
+```sql
+SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size;
+SELECT phase, count(*), sum(byte_count) AS tracked_bytes,
+       count(*) FILTER (WHERE due_at < now() - interval '5 minutes') AS overdue
+FROM resume_objects GROUP BY phase;
+SELECT kind, outcome, count(*),
+       count(*) FILTER (WHERE due_at < now() - interval '5 minutes') AS overdue
+FROM application_notices GROUP BY kind, outcome;
+```
+
+Compare tracked bytes with the private bucket dashboard. Investigate discrepancies before deleting anything. Check the providers' current limits and local data-handling requirements before launch. If demand exceeds a free plan, pause intake or make a separate hosting decision.
+
+## 6. Approve the release
+
+- [ ] Place the API behind HTTPS. Block caching of private responses. Enforce shared request limits across replicas, upload timeouts and body limits allowing a 5 MiB file plus bounded multipart overhead. The API permits one PDF upload or parsing operation and two downloads at once. Test a five-page scan under the actual memory limit. Keep authorization headers, codes, application bodies and PDF bytes out of proxy and application logs.
 - [ ] Run PDF processing with OS-level CPU, memory, file and network restrictions. The current forked processes have deadlines, limited filesystem access and a bounded JS heap. The native graphics library still needs resource isolation. Validate the hosting environment or move rendering to a dedicated isolated service. Review [OWASP's upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
 - [ ] Set alerts for unusual downloads, access denials, privileged actions, failed mail, resource usage and database growth. Review dependencies and arrange an independent security assessment before collecting applicant data.
 - [ ] Replace fictional-data and demo notices with accurate operator contact information, processing and retention terms, deletion and backup procedures, and an incident response process. There is no automated retention schedule. Decide how to provide an accessible alternative to image-only documents. Staff the recruiter, listing and safety queues.

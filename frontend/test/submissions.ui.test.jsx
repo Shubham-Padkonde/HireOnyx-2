@@ -49,6 +49,7 @@ it('loads private text only on demand and can keep an application after starting
   expect(request).toHaveBeenCalledWith(path, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   await user.click(await button('Withdraw application'));
   expect(screen.getByText(/You cannot undo this/)).toBeTruthy();
+  expect(screen.getByText(/queue any privately stored PDF for deletion/)).toBeTruthy();
   await user.click(await button('Keep application'));
   expect(await screen.findByText(submission.resume_text)).toBeTruthy();
   await user.click(await button('Close'));

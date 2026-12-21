@@ -2,6 +2,8 @@ const { randomUUID } = require('node:crypto');
 const { flattenResume } = require('../services/flattenResume');
 const { encryptResume, decryptResume } = require('../services/resumeStorage');
 const pool = require('../db/pool');
+const { wakeNotifications } = require('../services/notifications');
+const { withResumeObject, readObject, StorageUnavailable } = require('../services/resumeObjects');
 const { onlyFields, isUuid, isText, failure } = require('./review.validation');
 
 const applicationFields = 'id, job_id, status, applied_at';
@@ -35,13 +37,21 @@ exports.create = async (req, res, signal) => {
   const sealed = encryptResume(req.app.locals.resumeKey, row, rendered);
   rendered.fill(0);
   try {
-    const { rows } = await pool.query(
-      `INSERT INTO applications (id, job_id, seeker_id, cover_letter, resume_pdf)
-       VALUES ($1, $2, $3, $4, $5) RETURNING ${applicationFields}`,
-      [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, sealed]
-    );
+    const { rows } = await withResumeObject(req.app, row.id, sealed, async objectId => {
+      if (signal.aborted) throw new StorageUnavailable();
+      const inserted = await pool.query(
+        `INSERT INTO applications (id, job_id, seeker_id, cover_letter, resume_object_id)
+         SELECT $1, $2, $3, $4, $5 FROM users
+         WHERE id=$3 AND session_version=$6 AND disabled_at IS NULL RETURNING ${applicationFields}`,
+        [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, objectId, req.sessionVersion]
+      );
+      if (!inserted.rowCount) throw Object.assign(new Error('Session ended.'), { code: 'SESSION_ENDED' });
+      return inserted;
+    });
     res.json({ success: true, application: rows[0] });
   } catch (err) {
+    if (err instanceof StorageUnavailable) return failure(res, 503, err.message);
+    if (err.code === 'SESSION_ENDED') return failure(res, 401, 'Please sign in again.');
     if (err.code === 'HX006') return failure(res, 403, 'Verify your email before applying.');
     if (err.code === 'HX001') return failure(res, 409, 'This job is no longer accepting applications.');
     if (err.code === 'HX002') return failure(res, 400, 'Invalid application.');
@@ -52,24 +62,57 @@ exports.create = async (req, res, signal) => {
 
 // Access follows the same live approval boundary as application details.
 // No reviewer privilege, signed URL, original filename or public storage path.
-exports.download = async (req, res) => {
-  const { rows } = await pool.query(
-    `SELECT a.id, a.job_id, a.seeker_id, a.resume_pdf
-     FROM applications a WHERE a.id = $1 AND a.resume_pdf IS NOT NULL AND (
+const canRead = `FROM applications a WHERE a.id = $1
+       AND EXISTS (SELECT FROM users WHERE id=$2 AND session_version=$4 AND disabled_at IS NULL)
+       AND (a.resume_object_id IS NOT NULL OR a.resume_pdf IS NOT NULL) AND (
        ($3 = 'seeker' AND a.seeker_id = $2) OR
        ($3 = 'recruiter' AND EXISTS (
          SELECT FROM approved_jobs j WHERE j.id = a.job_id AND j.recruiter_id = $2
        ))
-     )`, [req.params.id, req.user.id, req.user.role]
+     )`;
+
+// Cap simultaneous in-memory downloads, including slow connections.
+let downloading = 0;
+exports.download = async (req, res) => {
+  if (downloading >= 2) return failure(res, 429, 'Downloads busy. Try again shortly.');
+  downloading++;
+  try {
+    return await serveDownload(req, res);
+  } finally {
+    // Retain the slot during an aborted remote read and while flushing a
+    // slow response. Closing the browser must not free a slot prematurely.
+    if (res.destroyed || res.writableFinished) downloading--;
+    else res.once('close', () => { downloading--; });
+  }
+};
+
+async function serveDownload(req, res) {
+  const params = [req.params.id, req.user.id, req.user.role, req.sessionVersion];
+  const { rows: [row] } = await pool.query(
+    `SELECT a.id, a.job_id, a.seeker_id, a.resume_pdf, a.resume_object_id ${canRead}`, params
   );
-  if (!rows.length) return failure(res, 404, 'Application unavailable.');
-  const bytes = decryptResume(req.app.locals.resumeKey, rows[0]);
+  if (!row) return failure(res, 404, 'Application unavailable.');
+  if (res.destroyed) return;
+  if (row.resume_object_id) {
+    try {
+      row.resume_pdf = await readObject(req.app, row.resume_object_id);
+    } catch (error) {
+      if (error instanceof StorageUnavailable) return failure(res, 503, error.message);
+      throw error;
+    }
+    // Authority may have been revoked while fetching from the bucket.
+    const check = await pool.query(`SELECT 1 ${canRead} AND a.resume_object_id=$5`,
+      [...params, row.resume_object_id]);
+    if (!check.rowCount || Date.now() >= req.expiresAt * 1000) return failure(res, 404, 'Application unavailable.');
+  }
+  if (res.destroyed) return;
+  const bytes = decryptResume(req.app.locals.resumeKey, row);
   res.set({
     'Content-Disposition': 'attachment; filename="resume.pdf"',
     'Content-Type': 'application/pdf',
     'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
   }).send(bytes);
-};
+}
 
 exports.mine = async (req, res) => {
   const { rows } = await pool.query(
@@ -106,7 +149,7 @@ exports.recruiterAll = async (req, res) => {
 
 exports.getOne = async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT ${candidateFields}, a.resume_text, a.resume_pdf IS NOT NULL AS has_resume_pdf, a.cover_letter ${candidateTables}
+    `SELECT ${candidateFields}, a.resume_text, (a.resume_object_id IS NOT NULL OR a.resume_pdf IS NOT NULL) AS has_resume_pdf, a.cover_letter ${candidateTables}
      WHERE a.id = $1 AND j.recruiter_id = $2`, [req.params.id, req.user.id]
   );
   if (!rows.length) return failure(res, 404, 'Application unavailable.');
@@ -126,5 +169,6 @@ exports.updateStatus = async (req, res) => {
     [req.body.status, req.params.id, req.user.id]
   );
   if (!rows.length) return failure(res, 404, 'Application unavailable.');
+  wakeNotifications(req.app);
   res.json({ success: true, application: rows[0] });
 };

@@ -105,7 +105,7 @@ export default function SubmissionDialog({ application, onWithdraw }) {
             <>
               <div className="ap-body">
                 <p>
-                  This permanently deletes the application, résumé and cover letter from HireOnyx.
+                  This immediately deletes the application and cover letter. We queue any privately stored PDF for deletion.
                   The recruiter loses access to this submission and its contact details.
                   Copies already viewed or saved cannot be recalled. Backups may still contain the data.
                 </p>

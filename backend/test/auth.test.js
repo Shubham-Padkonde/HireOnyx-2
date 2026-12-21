@@ -13,6 +13,14 @@ test('remote database connections verify certificates even with conflicting URL 
   assert.deepEqual(remote.ssl, { rejectUnauthorized: true });
   assert.equal(remote.host, 'db.example.test');
   assert.equal(pool.connectionOptions('postgres://postgres@127.0.0.1/db').ssl, false);
+  const neon = pool.connectionOptions('postgres://app:example@ep-app.aws.neon.tech/db?sslmode=disable');
+  assert.deepEqual(neon.ssl, { rejectUnauthorized: true });
+  assert.equal(neon.enableChannelBinding, true);
+  assert.equal(neon.max, 4);
+  assert.equal(neon.idleTimeoutMillis, 10000);
+  assert.throws(() => pool.connectionOptions('postgres://app@ep-app-pooler.aws.neon.tech/db'), /direct Neon/);
+  assert.throws(() => pool.connectionOptions('postgres://app:secret@host name/db'),
+    err => !('input' in err) && !err.message.includes('secret'));
 });
 
 test('startup rejects missing or sample JWT secrets', () => {

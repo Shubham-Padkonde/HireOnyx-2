@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { integration, pool, request, schemaSql } = require('./helpers');
+const { app, integration, pool, request, schemaSql } = require('./helpers');
+const { migrateResumes } = require('../src/db/migrate-resumes');
+const { encryptResume } = require('../src/services/resumeStorage');
+const { cleanupNext, withResumeObject, StorageUnavailable } = require('../src/services/resumeObjects');
 const { issueToken } = require('../src/middleware/auth.middleware');
 
 integration('Upgrading preserves existing applications and quarantines old listings without merging users', async t => {
@@ -81,6 +84,16 @@ integration('Upgrading preserves existing applications and quarantines old listi
         assert.equal(result.body[field].has_resume_pdf, false);
         assert.equal((await request('/api/applications/' + existing.id + '/resume', { token })).status, 404);
       }
+      // Model an installation that already had encrypted inline résumés.
+      // Keep the reservation transaction on this isolated schema too.
+      const scopedConnect = t.mock.method(pool, 'connect', async () => ({
+        query: client.query.bind(client), release() {},
+      }));
+      try {
+        await checkMigration(t, existing);
+      } finally {
+        scopedConnect.mock.restore();
+      }
     } finally {
       scoped.mock.restore();
     }
@@ -95,4 +108,44 @@ integration('Upgrading preserves existing applications and quarantines old listi
     await client.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
     client.release();
   }
+});
+
+async function checkMigration(t, existing) {
+  const bytes = Buffer.from('%PDF-1.7\nFictional rendered file\n%%EOF');
+  const sealed = encryptResume(app().locals.resumeKey, existing, bytes);
+  await pool.query('UPDATE applications SET resume_text=NULL, resume_pdf=$1', [sealed]);
+  const read = () => request('/api/applications/' + existing.id + '/resume', {
+    token: issueToken(existing.seeker_id, 0),
+  });
+  assert.deepEqual((await read()).body, bytes);
+  const plan = { files: 1, bytes: String(sealed.length), migrated: 0 };
+  assert.deepEqual(await migrateResumes(app()), plan);
+  assert.equal((await pool.query('SELECT FROM resume_objects')).rowCount, 0);
+  const bucket = app().locals.resumeBucket;
+  const get = t.mock.method(bucket, 'get');
+  get.mock.mockImplementationOnce(async () => Buffer.from('incomplete'));
+  await assert.rejects(migrateResumes(app(), { apply: true }), /verification failed/);
+  assert.deepEqual((await read()).body, bytes);
+  assert.equal(await cleanupNext(app()), true);
+  assert.deepEqual(await migrateResumes(app(), { apply: true }), { ...plan, migrated: 1 });
+  const { rows: [row] } = await pool.query('SELECT * FROM applications');
+  assert.equal(row.resume_pdf, null);
+  assert.equal(row.status, existing.status);
+  assert.deepEqual(await bucket.get(row.resume_object_id), sealed);
+  assert.deepEqual((await read()).body, bytes);
+  assert.deepEqual(await migrateResumes(app(), { apply: true }), { files: 0, bytes: '0', migrated: 0 });
+  assert.equal((await pool.query('SELECT FROM application_notices')).rowCount, 0);
+}
+
+integration('concurrent reservations cannot overfill private storage, even with pending cleanup', async t => {
+  // Leave room for just one more 100-byte object. No large test payloads.
+  await pool.query(`INSERT INTO resume_objects(id,application_id,byte_count,phase)
+    SELECT gen_random_uuid(),gen_random_uuid(),8000000, 'deleting' FROM generate_series(1,1124);
+    INSERT INTO resume_objects(id,application_id,byte_count) VALUES (gen_random_uuid(),gen_random_uuid(),7999900)`);
+  const put = t.mock.method(app().locals.resumeBucket, 'put');
+  const upload = () => withResumeObject(app(), randomUUID(), Buffer.alloc(100), async () => {});
+  const results = await Promise.allSettled([upload(), upload()]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert(results.find(result => result.status === 'rejected').reason instanceof StorageUnavailable);
+  assert.equal(put.mock.callCount(), 1);
 });

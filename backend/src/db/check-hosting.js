@@ -1,0 +1,56 @@
+if (require.main === module) require('dotenv').config({ quiet: true });
+const { randomUUID } = require('node:crypto');
+const { encryptResume } = require('../services/resumeStorage');
+const { withResumeObject, readObject } = require('../services/resumeObjects');
+const pool = require('./pool');
+
+// Refuse to serve traffic with an owner, the default Neon admin role, stale
+// application grants or an unmigrated database. Never log the connection URL.
+async function checkRuntime(db = pool) {
+  const { rows: [role] } = await db.query(`
+    SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication)
+      AND NOT EXISTS (SELECT FROM pg_roles r WHERE r.rolname='neon_superuser'
+                        AND pg_has_role(current_user, r.oid, 'MEMBER'))
+      AND NOT has_schema_privilege(current_user, current_schema(), 'CREATE')
+      AND NOT has_any_column_privilege(current_user, 'reviewers', 'INSERT')
+      AND NOT has_table_privilege(current_user, 'reviewers', 'DELETE,TRUNCATE')
+      AND NOT has_any_column_privilege(current_user, 'review_events', 'UPDATE')
+      AND NOT has_column_privilege(current_user, 'applications', 'resume_pdf', 'INSERT,UPDATE')
+      AND NOT has_column_privilege(current_user, 'applications', 'resume_text', 'INSERT,UPDATE')
+      AND has_column_privilege(current_user, 'applications', 'resume_object_id', 'INSERT')
+      AND has_column_privilege(current_user, 'resume_objects', 'phase', 'UPDATE')
+      AND has_table_privilege(current_user, 'resume_objects', 'DELETE')
+      AND has_column_privilege(current_user, 'application_notices', 'due_at', 'UPDATE') AS ready
+    FROM pg_roles WHERE rolname=current_user
+  `);
+  if (!role?.ready) throw new Error('Check the restricted API login and reapply runtime grants.');
+}
+
+// Explicit operator check only. No real document, account, email or listing.
+// A failed verification leaves a durable cleanup intent for the server.
+async function checkBucket(app) {
+  const row = { id: randomUUID(), job_id: randomUUID(), seeker_id: randomUUID() };
+  const sealed = encryptResume(app.locals.resumeKey, row, Buffer.from('HireOnyx storage check'));
+  await withResumeObject(app, row.id, sealed, async id => {
+    if (!(await readObject(app, id)).equals(sealed)) throw new Error('Unexpected storage response.');
+    await app.locals.resumeBucket.remove(id);
+    await pool.query("DELETE FROM resume_objects WHERE id=$1 AND phase='staging'", [id]);
+  });
+}
+
+if (require.main === module) {
+  (async () => {
+    if (process.env.NODE_ENV !== 'production') throw new Error();
+    const app = require('../../server').createApp();
+    console.log('Checking the runtime login and schema.');
+    await checkRuntime();
+    console.log('Checking private storage with one temporary encrypted object.');
+    await checkBucket(app);
+    console.log('Checks passed. Provider delivery and existing file keys require separate verification.');
+  })().catch(() => {
+    console.error('Hosting check failed. Verify production settings, grants and bucket access in LAUNCH.md.');
+    process.exitCode = 1;
+  }).finally(() => pool.end());
+}
+
+module.exports = { checkRuntime, checkBucket };

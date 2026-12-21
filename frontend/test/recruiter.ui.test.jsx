@@ -40,11 +40,13 @@ test('new postings include final pasted skills and go to review', async () => {
   const select = await screen.findByLabelText(/Approved company/);
   expect(screen.queryByRole('option', { name: 'Unapproved' })).toBeNull();
   await user.selectOptions(select, job.company);
+  await user.type(screen.getByLabelText(/Role title/), job.title);
+  await user.type(screen.getByLabelText(/Location/), job.location);
   for (const [label, text] of [
-    [/Role title/, job.title], [/Location/, job.location],
     [/Job description/, 'Lead the art team.'], [/Requirements/, 'Portfolio.'], [/Skills/, 'Figma, SVG, figma'],
   ]) {
-    await user.type(screen.getByLabelText(label), text);
+    await user.click(screen.getByLabelText(label));
+    await user.paste(text);
   }
   await user.click(screen.getByRole('button', { name: /Submit for review/ }));
   expect(api.jobs.create).toHaveBeenCalledWith(expect.objectContaining({ company: job.company, skills_required: ['Figma', 'SVG'] }));

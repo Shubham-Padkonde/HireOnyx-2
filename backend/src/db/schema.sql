@@ -320,9 +320,54 @@ CREATE TABLE IF NOT EXISTS applications (
   UNIQUE (job_id, seeker_id)
 );
 
--- Preserve legacy text for prior applicants. The trigger below and restricted
--- column grants accept only an encrypted PDF for new submissions.
+-- Legacy text and version 1 encrypted inline files stay readable. All new
+-- PDFs live in the private bucket. A reservation precedes every remote PUT.
+-- Expired reservations and withdrawn files are handled by the same outbox.
+CREATE TABLE IF NOT EXISTS resume_objects (
+  id uuid PRIMARY KEY,
+  application_id uuid NOT NULL,
+  byte_count integer NOT NULL CHECK (byte_count BETWEEN 30 AND 8388637),
+  phase text NOT NULL DEFAULT 'staging' CHECK (phase IN ('staging', 'live', 'deleting')),
+  due_at timestamptz DEFAULT now() + interval '10 minutes',
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 10),
+  CHECK ((phase = 'live') = (due_at IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_resume_objects_due ON resume_objects(due_at) WHERE due_at IS NOT NULL;
 ALTER TABLE applications ADD COLUMN IF NOT EXISTS resume_pdf bytea;
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS resume_object_id uuid REFERENCES resume_objects(id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_applications_object ON applications(resume_object_id)
+  WHERE resume_object_id IS NOT NULL;
+
+-- The same transition applies to a new submission or an owner migrating an
+-- old PDF. Claiming under a row lock makes it impossible to attach an object
+-- concurrently with a cleanup lease. Triggers run in the caller's transaction.
+CREATE OR REPLACE FUNCTION attach_resume_object() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.resume_object_id IS NOT NULL THEN
+    RAISE EXCEPTION 'Cannot reassign an application file' USING ERRCODE = 'HX002';
+  END IF;
+  IF NEW.resume_pdf IS NOT NULL OR NEW.resume_text IS NOT NULL THEN
+    RAISE EXCEPTION 'Invalid file reference' USING ERRCODE = 'HX002';
+  END IF;
+  UPDATE resume_objects SET phase='live', due_at=NULL
+   WHERE id=NEW.resume_object_id AND application_id=NEW.id AND phase='staging' AND due_at > now();
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Invalid file reference' USING ERRCODE = 'HX002';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER link_resume_object BEFORE INSERT OR UPDATE OF resume_object_id ON applications
+  FOR EACH ROW EXECUTE FUNCTION attach_resume_object();
+
+-- Account/job cascades use the same deletion path as candidate withdrawal.
+CREATE OR REPLACE FUNCTION release_resume_object() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE resume_objects SET phase='deleting', due_at=now()
+   WHERE id=OLD.resume_object_id AND phase='live';
+  RETURN OLD;
+END $$;
+CREATE OR REPLACE TRIGGER unlink_resume_object AFTER DELETE ON applications
+  FOR EACH ROW WHEN (OLD.resume_object_id IS NOT NULL) EXECUTE FUNCTION release_resume_object();
 
 -- A report never changes publication on its own. Keep the reporter ID for
 -- deduplication and conflict checks only, separate from the admin projection.
@@ -406,10 +451,7 @@ CREATE OR REPLACE TRIGGER close_job_reports AFTER UPDATE OF review_status ON job
 CREATE OR REPLACE FUNCTION check_open_application() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM require_open_listing(NEW.job_id, NEW.seeker_id);
-  -- The versioned envelope adds 29 bytes to the 8 MiB output limit.
-  IF NEW.resume_text IS NOT NULL OR NEW.resume_pdf IS NULL
-      OR octet_length(NEW.resume_pdf) NOT BETWEEN 30 AND 8388637
-      OR substring(NEW.resume_pdf FROM 1 FOR 1) <> decode('01','hex')
+  IF NEW.resume_text IS NOT NULL OR NEW.resume_pdf IS NOT NULL OR NEW.resume_object_id IS NULL
       OR length(NEW.cover_letter) > 5000 THEN
     RAISE EXCEPTION 'Invalid application' USING ERRCODE = 'HX002';
   END IF;

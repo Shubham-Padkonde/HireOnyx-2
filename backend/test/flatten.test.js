@@ -63,9 +63,10 @@ test('invalid, oversized, empty and excessive-page uploads produce safe errors',
 test('a burst of uploads is bounded and aborts terminate the workers', async () => {
   const controller = new AbortController();
   const a = flattenResume(resume, controller.signal);
-  const b = flattenResume(resume, controller.signal);
+  await assert.rejects(flattenResume(resume, controller.signal), { code: 'busy' });
   await assert.rejects(flattenResume(resume), { code: 'busy' });
   controller.abort();
-  await Promise.all([a, b].map(p => assert.rejects(p, { code: 'invalid' })));
+  await assert.rejects(a, { code: 'invalid' });
   await assert.rejects(flattenResume(resume, controller.signal), { code: 'invalid' });
+  assert((await flattenResume(resume)).length > 0, 'an exited worker releases the slot');
 });
