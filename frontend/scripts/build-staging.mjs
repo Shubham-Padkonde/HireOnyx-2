@@ -20,7 +20,7 @@ const index = await readFile('dist/index.html', 'utf8');
 const meta = csp.value.replace(/; frame-ancestors [^;]+/, '').replaceAll('"', '&quot;');
 const html = index.replace('<head>', '<head>\n    <meta name="robots" content="noindex,nofollow,noarchive">' +
   '<meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="' + meta + '">')
-  .replace('<body>', '<body><aside aria-label="Staging" style="background:#182431;color:white;font:500 13px/1.45 system-ui;text-align:center;padding:7px 14px">HireOnyx staging &nbsp;·&nbsp; Invited testers only. Use fictional details and sample PDFs.</aside>');
+  .replace('<body>', '<body><aside aria-label="Staging" style="background:#182431;color:white;font:500 13px/1.45 system-ui;padding:5px var(--gutter,16px)">HireOnyx staging &nbsp;·&nbsp; Invited testers only. Use fictional details and sample PDFs.</aside>');
 await Promise.all([
   writeFile('dist/index.html', html),
   writeFile('dist/vercel.json', JSON.stringify({ headers, rewrites })),

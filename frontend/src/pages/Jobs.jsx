@@ -140,7 +140,7 @@ export default function Jobs() {
             <Link to="/locations"><span className="material-symbols-outlined" aria-hidden="true">location_on</span> Locations</Link>
           </div>
         </div>
-        {location && <CityPicture city={place} />}
+        {location && <div className="hx-resultPhoto"><CityPicture city={place} /></div>}
       </div>
       <aside className="hx-desktopFilters">{filterControls}</aside>
       <section className="hx-results">

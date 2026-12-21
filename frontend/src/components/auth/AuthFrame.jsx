@@ -1,20 +1,26 @@
 import { useState } from 'react';
 import '../../styles/auth.css';
 
-export default function AuthFrame({ title, description, children }) {
+export function AuthLayout({ labelledBy, contentClassName = '', children }) {
   return (
-    <section className="auth-entry" aria-labelledby="entry-heading">
-      <div className="auth-entry-content">
-        <header>
-          <h1 id="entry-heading" className="auth-title">{title}</h1>
-          <p className="auth-description">{description}</p>
-        </header>
-        {children}
-      </div>
+    <section className="auth-entry" aria-labelledby={labelledBy}>
+      <div className={`auth-entry-content ${contentClassName}`}>{children}</div>
       <div className="auth-photo">
         <img alt="" loading="lazy" src="/images/team.webp" />
       </div>
     </section>
+  );
+}
+
+export default function AuthFrame({ title, description, children }) {
+  return (
+    <AuthLayout labelledBy="entry-heading">
+      <header>
+        <h1 id="entry-heading" className="auth-title">{title}</h1>
+        <p className="auth-description">{description}</p>
+      </header>
+      {children}
+    </AuthLayout>
   );
 }
 

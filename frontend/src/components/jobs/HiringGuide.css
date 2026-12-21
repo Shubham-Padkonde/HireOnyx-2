@@ -1,5 +1,5 @@
 .hg-section {
-  padding-block: clamp(44px, 6vw, 96px);
+  padding-block: clamp(24px, 3vw, 52px);
   color: var(--c-text);
   --hg-ink: #1d1b17;
   --hg-indent: clamp(36px, 4vw, 60px);
@@ -7,11 +7,11 @@
 .hg-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(36px, 7vw, 105px);
+  gap: clamp(24px, 3vw, 52px);
   align-items: center;
 }
 .hg-details h2 {
-  font-size: clamp(34px, 4vw, 62px);
+  font-size: clamp(30px, 3vw, 46px);
   line-height: 1.03;
   margin: 0 0 .67em;
   letter-spacing: -.063em;
@@ -27,7 +27,7 @@
   width: 100%;
   align-items: center;
   text-align: left;
-  padding-block: 19px;
+  padding-block: 15px;
   font-size: clamp(17px, 1.5vw, 22px);
   letter-spacing: -.035em;
   line-height: 1.3;

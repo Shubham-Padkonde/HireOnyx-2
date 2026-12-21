@@ -40,8 +40,10 @@ function EmptyInbox({ refresh }) {
       </svg>
       <h2>No applications yet</h2>
       <p>Track each application here and review a copy of what you sent.</p>
-      <BrowseJobs />
-      {refresh}
+      <div className="ap-empty-actions">
+        <BrowseJobs />
+        {refresh}
+      </div>
     </div>
   );
 }

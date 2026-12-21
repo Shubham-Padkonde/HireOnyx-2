@@ -75,3 +75,45 @@ it('restores keywords, city, job types and page when returning from a job', asyn
     location: 'Bengaluru', search: 'Design', types: 'full-time,contract', page: 2,
   });
 });
+
+it('links job skills and locations to safe searches and keeps other roles separate', async () => {
+  api.jobs.getOne.mockResolvedValue({ job: {
+    ...job, location: 'Mysuru & Coorg', skills_required: ['C++', 'C++', 'R&D'],
+  } });
+  api.jobs.list.mockResolvedValue({ jobs: [job, { ...job, id: 'two', title: 'UX Engineer' }] });
+  visit('/jobs/opening');
+  const other = await screen.findByRole('link', { name: /UX Engineer/ });
+  expect(other.getAttribute('href')).toBe('/jobs/two');
+  expect(screen.getAllByText(job.title)).toHaveLength(1);
+  expect(screen.getByText('Not listed')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'C++' }).getAttribute('href')).toBe('/jobs?q=C%2B%2B');
+  expect(screen.getByRole('link', { name: 'R&D' }).getAttribute('href')).toBe('/jobs?q=R%26D');
+  const location = screen.getByRole('link', { name: /Jobs in Mysuru/ });
+  expect(location.getAttribute('href')).toBe('/jobs?location=Mysuru+%26+Coorg');
+  expect(location.querySelector('img').getAttribute('src')).toBe('/images/team.webp');
+});
+
+it('does not block the application when additional roles are unavailable', async () => {
+  api.jobs.getOne.mockResolvedValue({ job: { ...job, location: 'Remote', salary_min: 35000 } });
+  api.jobs.list.mockRejectedValue(new Error('Listings unavailable'));
+  visit('/jobs/opening');
+  expect((await screen.findByRole('link', { name: 'Sign in to Apply' })).getAttribute('href')).toBe('/login');
+  expect(screen.getByText('From ₹35,000')).toBeTruthy();
+  expect(screen.queryByText('More open roles')).toBeNull();
+  expect(screen.getByRole('link', { name: 'Remote jobs' }).getAttribute('href')).toBe('/jobs?location=Remote');
+});
+
+it('copies the public job URL without query parameters or fragments', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  try {
+    api.jobs.getOne.mockResolvedValue({ job });
+    api.jobs.list.mockResolvedValue({ jobs: [job] });
+    visit('/jobs/opening?source=personal#private');
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy link' }));
+    expect(writeText).toHaveBeenCalledWith(window.location.origin + '/jobs/opening');
+    expect(screen.queryByText('More open roles')).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

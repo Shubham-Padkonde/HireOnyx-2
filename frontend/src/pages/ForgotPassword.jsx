@@ -1,4 +1,4 @@
-import { PasswordField } from '../components/auth/AuthFrame';
+import { AuthLayout, PasswordField } from '../components/auth/AuthFrame';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -101,7 +101,7 @@ export default function ForgotPassword() {
   }
 
   return (
-    <section aria-labelledby="reset-heading" className="auth-recovery">
+    <AuthLayout labelledBy="reset-heading" contentClassName="auth-recovery">
       <h1 id="reset-heading" ref={heading} tabIndex={-1} className="auth-title">{(setup ? setupTitles : titles)[step]}</h1>
       {step === 'request' && (
         <form method="post" onSubmit={begin} className="auth-form">
@@ -159,6 +159,6 @@ export default function ForgotPassword() {
       <Link to="/login" state={{ from: state?.from }} className={step === 'complete' ? 'auth-primary' : 'auth-link'}>
         {step === 'complete' ? 'Sign in' : 'Back to sign in'}
       </Link>
-    </section>
+    </AuthLayout>
   );
 }

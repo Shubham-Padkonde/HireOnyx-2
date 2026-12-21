@@ -3,16 +3,73 @@ import { useParams, useLocation, Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatSalary, formatType } from '../lib/utils';
+import { jobsUrl, knownPlace } from '../lib/places';
+import CityPicture from '../components/jobs/CityPicture';
 import CompanyMark from '../components/jobs/CompanyMark';
 import ReportJob from '../components/jobs/ReportJob';
 import ApplyModal from '../components/applications/ApplyModal';
 import { MatchingContext } from '../components/ai/matchingContext';
 import WhyMatched from '../components/ai/WhyMatched';
 import toast from 'react-hot-toast';
+import '../styles/job-detail.css';
+
+function Icon({ name }) {
+  return <span className="material-symbols-outlined" aria-hidden="true">{name}</span>;
+}
+
+async function copyJobLink(id) {
+  try {
+    const url = new URL('/jobs/' + encodeURIComponent(id), window.location.origin);
+    await navigator.clipboard.writeText(url.href);
+    toast.success('Job link copied');
+  } catch {
+    toast.error('Copy the link from your address bar instead.');
+  }
+}
+
+function MoreOpenings({ currentId, backSearch }) {
+  const [openings, setOpenings] = useState([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const { jobs } = await api.jobs.list({ limit: 4 }, controller.signal);
+        if (!controller.signal.aborted) {
+          setOpenings(jobs.filter(item => item.id !== currentId).slice(0, 3));
+        }
+      } catch {
+        // Additional listings are optional. Keep the current application available.
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [currentId]);
+
+  if (!openings.length) return null;
+  return (
+    <section className="hx-more" aria-labelledby="other-openings">
+      <h2 id="other-openings">More open roles</h2>
+      <ul>
+        {openings.map(item => (
+          <li key={item.id}>
+            <Link to={'/jobs/' + item.id} state={{ results: backSearch }}>
+              <CompanyMark name={item.company} />
+              <span>
+                <strong>{item.title}</strong>
+                <span>{[item.company, item.location, formatType(item.type)].filter(Boolean).join(' · ')}</span>
+              </span>
+              <Icon name="north_east" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function SkeletonDetail() {
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-margin-page py-10 animate-pulse">
+    <div className="hx-wrap py-6 animate-pulse">
       <div className="h-4 bg-surface-container-high rounded w-40 mb-8" />
       <div className="flex items-center gap-4 mb-6">
         <div className="w-11 h-11 rounded-lg bg-surface-container-high flex-shrink-0" />
@@ -81,7 +138,7 @@ function Listing({ id }) {
   if (loading) return <SkeletonDetail />;
 
   if (!job) return (
-    <div className="max-w-3xl mx-auto px-4 md:px-margin-page py-20 text-center">
+    <div className="hx-wrap py-8">
       <h2 className="font-bold text-[22px] text-text-primary mb-2">Job unavailable</h2>
       <p className="text-text-secondary mb-8" role="alert">{error}</p>
       <Link to="/jobs"
@@ -93,22 +150,21 @@ function Listing({ id }) {
 
   const required = [...new Set((job.skills_required ?? []).filter(skill => typeof skill === 'string' && skill.trim()))];
   const salary = formatSalary(job.salary_min, job.salary_max);
-
+  const location = job.location?.trim();
+  const remote = knownPlace(location) === 'Remote';
 
   function renderApplication() {
     if (!profile) {
       return (
-        <Link to="/login" state={{ from: `/jobs/${job.id}` }}
-          className="block text-center h-10 px-5 border border-border-default rounded-lg text-[14px] font-semibold text-text-primary hover:bg-surface-container-low transition-colors leading-[40px]">
-          Sign in to Apply
+        <Link to="/login" state={{ from: `/jobs/${job.id}` }} className="hx-action">
+          Sign in to Apply <Icon name="arrow_forward" />
         </Link>
       );
     }
     if (!verifiedSeeker) {
       return (
-        <Link to="/verify-email" state={{ from: `/jobs/${job.id}` }}
-          className="block text-center min-h-11 py-3 px-5 bg-primary-container text-white font-semibold text-body-base rounded-lg hover:opacity-90">
-          Verify email to apply or report this job
+        <Link to="/verify-email" state={{ from: `/jobs/${job.id}` }} className="hx-action">
+          Verify email to apply or report this job <Icon name="arrow_forward" />
         </Link>
       );
     }
@@ -121,51 +177,80 @@ function Listing({ id }) {
     }
     if (application) {
       return (
-        <div className="px-4 py-3 bg-score-high-bg border border-score-high-text/20 rounded-lg text-center">
+        <div className="px-4 py-3 bg-score-high-bg border border-score-high-text/20 rounded-lg">
           <div className="text-score-high-text font-semibold text-body-base mb-1">Application Submitted</div>
           <div className="text-text-secondary text-body-sm">{formatDate(application.applied_at)}</div>
         </div>
       );
     }
     return (
-      <button onClick={() => setModalOpen(true)}
-        className="w-full h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all">
-        Apply Now
+      <button type="button" onClick={() => setModalOpen(true)} className="hx-action">
+        Apply Now <Icon name="arrow_forward" />
       </button>
     );
   }
 
   return (
-    <>
-      <article className="hx-detail hx-wrap">
-        <Link to={{pathname:'/jobs',search:backSearch}} className="hx-back"><span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>All jobs</Link>
-        <header>
-          <div><CompanyMark name={job.company}/>{job.company}</div>
-          <h1>{job.title}</h1>
-          <p>{job.location} · {formatType(job.type)} · Posted {formatDate(job.created_at)}</p>
-        </header>
-        <div className="hx-description">
-          <h2>About the role</h2>
-          <p>{job.description}</p>
-          {job.requirements && <><h2>Requirements</h2><p>{job.requirements}</p></>}
-          {required.length > 0 && <>
-            <h2>Required skills</h2>
-            <ul>{required.map(skill => <li key={skill}>{skill}</li>)}</ul>
-          </>}
+    <div className="hx-wrap hx-jobPage">
+      <article className="hx-detail">
+        <div className="hx-detailTools">
+          <Link to={{ pathname: '/jobs', search: backSearch }}><Icon name="arrow_back" />All jobs</Link>
+          <button type="button" onClick={() => copyJobLink(job.id)}><Icon name="link" />Copy link</button>
         </div>
+        <header className="hx-detailHead">
+          <div><CompanyMark name={job.company} />{job.company}</div>
+          <h1>{job.title}</h1>
+          <ul>
+            {location && <li><Icon name="location_on" />{location}</li>}
+            <li><Icon name="work_outline" />{formatType(job.type)}</li>
+            {job.created_at && <li><Icon name="calendar_today" />Posted {formatDate(job.created_at)}</li>}
+          </ul>
+        </header>
         <div className="hx-application">
-          <div><h2>Monthly pay</h2><strong>{salary?.replace(' per month','') || 'Not listed'}</strong></div>
-          {(!profile || seeker) && <>
+          <div className="hx-offer">
+            <div>
+              <h2>Monthly pay</h2>
+              <strong>{salary?.replace(' per month', '') || 'Not listed'}</strong>
+            </div>
+            {(!profile || seeker) && renderApplication()}
             {verifiedSeeker && skills && <WhyMatched skills={skills} jobId={job.id} />}
-            {renderApplication()}
+          </div>
+          {(!profile || seeker) && (
             <aside aria-label="Applicant safety">
-              <h3><span aria-hidden="true" className="material-symbols-outlined">shield</span>Apply safely</h3>
+              <h3><Icon name="shield" />Apply safely</h3>
               <p>Never pay for a job or share identity documents, bank details or login codes when applying.</p>
               {verifiedSeeker && <ReportJob job={job} />}
             </aside>
-          </>}
+          )}
+          {location && (
+            <Link className="hx-locationCover" to={jobsUrl('', location)}>
+              <CityPicture city={location} />
+              <span>{remote ? 'Remote jobs' : 'Jobs in ' + location}<Icon name="north_east" /></span>
+            </Link>
+          )}
+        </div>
+        <div className="hx-description">
+          <section>
+            <h2>About the role</h2>
+            <p>{job.description}</p>
+          </section>
+          {job.requirements && (
+            <section>
+              <h2>Requirements</h2>
+              <p>{job.requirements}</p>
+            </section>
+          )}
+          {required.length > 0 && (
+            <section>
+              <h2>Required skills</h2>
+              <ul>{required.map(skill => (
+                <li key={skill}><Link to={jobsUrl(skill, '')}>{skill}</Link></li>
+              ))}</ul>
+            </section>
+          )}
         </div>
       </article>
+      <MoreOpenings currentId={job.id} backSearch={backSearch} />
 
       {verifiedSeeker && modalOpen && (
         <ApplyModal
@@ -178,6 +263,6 @@ function Listing({ id }) {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
