@@ -99,7 +99,8 @@ integration('upgrading manual approvals requires new verification and preserves 
     const { rows: [again] } = await db.query('SELECT * FROM recruitment_links');
     assert.deepEqual(again, { ...link, email_verified: true });
     assert.deepEqual((await db.query(history)).rows, events);
-    assert.deepEqual((await db.query('SELECT * FROM applications')).rows, original);
+    assert.deepEqual((await db.query('SELECT * FROM applications')).rows,
+      original.map(row => ({ ...row, resume_pdf: null })));
   } finally {
     await db.query('ROLLBACK');
     await db.query('RESET search_path');

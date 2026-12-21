@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { applicationForm } = require('./pdf-fixtures');
 const { integration, pool, app, signup, request } = require('./helpers');
 const { seedCompany } = require('./onboarding-fixtures');
 
@@ -18,10 +19,11 @@ integration('the mailbox gate covers public API writes, processing and database 
   );
   await pool.query("UPDATE jobs SET review_status='approved', reviewed_by=$1, reviewed_at=now() WHERE id=$2",
     [admin.profile.id, job.id]);
-  const apply = () => post('applications', { job_id: job.id, resume_text: 'Sample candidate' });
+  const apply = () => post('applications', applicationForm({ job_id: job.id }));
   const report = () => post('reports', { job_id: job.id, category: 'other' });
   async function denied() {
-    for (const attempt of [apply(), report(), post('ai/parse-resume'), post('ai/match-single')]) {
+    for (const attempt of [apply(), post('applications', { job_id: job.id, resume_text: 'Sample candidate' }),
+      report(), post('ai/parse-resume'), post('ai/match-single')]) {
       const result = await attempt;
       assert.equal(result.status, 403);
       assert.equal(result.body.code, 'EMAIL_UNVERIFIED');

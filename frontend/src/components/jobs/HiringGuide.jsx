@@ -4,7 +4,7 @@ import './HiringGuide.css';
 const chapters = [
   ['How jobs get listed', 'A recruiter confirms their work email. An admin then checks their authority to hire for the company and reviews each job separately before publishing it.'],
   ['Compare your skills', 'Only you see the keyword comparison. It counts listed skills found in your résumé. The hiring team makes the decision.'],
-  ['Track your application', 'Open My applications to see the latest status and the text you submitted. A recruiter can select or decline an application without marking it as under review first.'],
+  ['Track your application', 'Open My applications to see the latest status and your submitted résumé. A recruiter can select or decline an application without marking it as under review first.'],
 ];
 const exampleSkills = ['React', 'CSS'];
 

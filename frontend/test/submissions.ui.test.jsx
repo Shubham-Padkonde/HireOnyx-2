@@ -11,7 +11,7 @@ vi.mock('../src/context/AuthContext', () => ({
 }));
 vi.mock('../src/lib/api', () => ({
   request: vi.fn(),
-  api: { applications: { mine: vi.fn() } },
+  api: { applications: { mine: vi.fn(), resume: vi.fn() } },
 }));
 
 const application = {
@@ -89,4 +89,24 @@ it('keeps the application listed if the server cannot confirm withdrawal', async
   await user.click(await button('Close'));
   expect(await button(/View submission for Designer/)).toBeTruthy();
   expect(screen.queryByText(/Application withdrawn/)).toBeNull();
+});
+
+it('fetches the PDF only on request and cancels a download if submission details close', async () => {
+  request.mockResolvedValue({ submission: { ...submission, has_resume_pdf: true } });
+  const pending = Promise.withResolvers();
+  api.applications.resume.mockReturnValueOnce(pending.promise);
+  const user = userEvent.setup();
+  renderPage();
+  await user.click(await button(/View submission/));
+  const download = await button('Download résumé (PDF)');
+  expect(screen.queryByText(submission.resume_text)).toBeNull();
+  expect(api.applications.resume).not.toHaveBeenCalled();
+  await user.click(download);
+  expect(api.applications.resume).toHaveBeenCalledWith(application.id, expect.any(AbortSignal));
+  const signal = api.applications.resume.mock.calls[0][1];
+  expect(signal.aborted).toBe(false);
+  expect(download.disabled).toBe(true);
+  await user.click(await button('Close'));
+  expect(signal.aborted).toBe(true);
+  await act(async () => pending.resolve(new Blob(['%PDF-1.7'], { type: 'application/pdf' })));
 });

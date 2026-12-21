@@ -2,29 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { integration, signup, request } = require('./helpers');
 const { parseResume } = require('../src/services/resumeParserService');
+const { pdf } = require('./pdf-fixtures');
 
-// Build a complete small PDF with an xref table entirely from fictional text.
-function pdf(lines, pageCount = 1) {
-  const stream = 'BT /F1 1 Tf 10 790 Td 1 TL ' + lines.map(line => '(' + line + ') Tj T*').join('\n') + ' ET';
-  const pages = Array.from({ length: pageCount }, (_, i) => (i + 5) + ' 0 R');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    `<< /Type /Pages /Kids [${pages.join(' ')}] /Count ${pageCount} >>`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
-    ...pages.map(() => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>'),
-  ];
-  const size = objects.length + 1;
-  let file = '%PDF-1.4\n';
-  let xref = 'xref\n0 ' + size + '\n0000000000 65535 f \n';
-  objects.forEach((object, index) => {
-    xref += String(file.length).padStart(10, '0') + ' 00000 n \n';
-    file += `${index + 1} 0 obj\n${object}\nendobj\n`;
-  });
-  return Buffer.from(file + xref + 'trailer\n<< /Size ' + size + ' /Root 1 0 R >>\nstartxref\n' + file.length + '\n%%EOF');
-}
-
-test('PDF text beyond 6,000 characters remains editable without silent truncation', async () => {
+test('PDF text beyond 6,000 characters is processed for skills without silent truncation', async () => {
   const parsed = await parseResume(pdf([...Array(120).fill('Example text '.repeat(5)), 'End React']));
   assert(parsed.rawText.length > 6000);
   assert(parsed.rawText.endsWith('End React'));
@@ -46,16 +26,14 @@ test('aborting an import stops the child without leaking parser errors', async (
   await assert.rejects(pending, /Cannot read this PDF/);
 });
 
-integration('authenticated PDF upload returns editable text and extracted skills only', async () => {
+integration('authenticated PDF matching returns only recognized skills and keeps the full text private', async () => {
   const { token } = await signup('seeker');
   const contents = pdf(['Fictional developer React and CSS']);
   const body = new FormData();
   body.append('resume', new Blob([contents], { type: 'application/pdf' }), 'sample.pdf');
   const result = await request('/api/ai/parse-resume', { token, method: 'POST', body });
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.profile, {
-    rawText: 'Fictional developer React and CSS', skills: ['React', 'CSS'],
-  });
+  assert.deepEqual(result.body, { success: true, profile: { skills: ['React', 'CSS'] } });
   assert.equal(result.headers.get('cache-control'), 'no-store');
 });
 
@@ -70,7 +48,8 @@ integration('multipart limits and PDF content checks give safe, actionable error
     body.append('resume', new Blob([data], { type }), 'sample.pdf');
     const result = await request('/api/ai/parse-resume', { token, method: 'POST', body });
     assert.equal(result.status, status);
-    assert.match(result.body.error, /paste/i);
+    assert.match(result.body.error, /pdf/i);
+    assert.doesNotMatch(result.body.error, /paste/i);
     assert.doesNotMatch(result.body.error, /private example/);
   }
 });

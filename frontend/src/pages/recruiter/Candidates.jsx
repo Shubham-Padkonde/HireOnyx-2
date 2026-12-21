@@ -4,6 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/utils';
+import ResumeDocument from '../../components/applications/ResumeDocument';
 import StatusBadge from '../../components/applications/StatusBadge';
 import RecruiterLayout from '../../components/layout/RecruiterLayout';
 import LoadState from './LoadState';
@@ -62,8 +63,8 @@ function ApplicationDetails({ id, onUpdate, reloadList }) {
                 <p className="whitespace-pre-wrap">{app.cover_letter || 'No cover letter provided.'}</p>
               </section>
               <section>
-                <h3 className="font-semibold text-text-primary mb-2">Résumé text</h3>
-                <p className="bg-surface-container-low rounded-lg p-4 whitespace-pre-wrap">{app.resume_text || 'No résumé text provided.'}</p>
+                <h3 className="font-semibold text-text-primary mb-2">Résumé</h3>
+                <ResumeDocument application={app} />
               </section>
             </div>
             <div className="hr-decisions">

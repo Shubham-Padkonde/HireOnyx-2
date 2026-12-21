@@ -1,5 +1,5 @@
 import { request } from './api';
-import { fileError, MAX_RESUME } from './matching';
+import { fileError } from './matching';
 
 export async function parseResume(file, signal) {
   const error = fileError(file);
@@ -7,9 +7,8 @@ export async function parseResume(file, signal) {
   const body = new FormData();
   body.append('resume', file, 'resume.pdf');
   const { profile } = await request('/api/ai/parse-resume', { method: 'POST', body, signal });
-  if (!profile?.rawText?.trim()) throw new Error('No readable text found in the PDF.');
-  if (profile.rawText.length > MAX_RESUME) throw new Error('This PDF exceeds 30,000 characters.');
-  return profile;
+  if (!Array.isArray(profile?.skills)) throw new Error('Could not detect skills in this PDF.');
+  return { skills: profile.skills };
 }
 
 // Only recognized skills and listing IDs leave the browser for scoring.

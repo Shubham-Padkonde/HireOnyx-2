@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { request } from '../../lib/api';
 import { formatDate } from '../../lib/utils';
+import ResumeDocument from '../../components/applications/ResumeDocument';
 import StatusBadge from '../../components/applications/StatusBadge';
 import '../../styles/application.css';
 
@@ -34,8 +35,8 @@ function SubmissionDetails({ path, onConfirm }) {
             <dd>{submission.full_name} · {submission.email}</dd>
           </div>
           <div>
-            <dt>Résumé text</dt>
-            <dd>{submission.resume_text}</dd>
+            <dt>Résumé</dt>
+            <dd><ResumeDocument application={submission} /></dd>
           </div>
           <div>
             <dt>Cover letter</dt>
@@ -104,7 +105,7 @@ export default function SubmissionDialog({ application, onWithdraw }) {
             <>
               <div className="ap-body">
                 <p>
-                  This permanently deletes the application, résumé text and cover letter from HireOnyx.
+                  This permanently deletes the application, résumé and cover letter from HireOnyx.
                   The recruiter loses access to this submission and its contact details.
                   Copies already viewed or saved cannot be recalled. Backups may still contain the data.
                 </p>

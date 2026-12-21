@@ -31,7 +31,7 @@ export default function ResumeUpload({ onClear }) {
             <p>See how your résumé matches the requirements for each open role. Recruiters won’t see this comparison.</p>
           </div>
           <PdfImport label="Upload a PDF for keyword matching"
-            hint="You can still apply with pasted text."
+            hint="You can still apply with a PDF without comparing skills."
             onParsed={({ skills }) => {
               if (!skills?.length) throw new Error('No supported skills detected.');
               setSkills(skills);

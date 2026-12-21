@@ -17,9 +17,10 @@ test('the visible page stays within the matching limit', () => {
 });
 
 test('PDF upload checks size and type before making a request', () => {
-  const file = { type: 'application/pdf', size: 5 * 1024 * 1024 };
+  const file = { name: 'test.PDF', type: 'application/pdf', size: 5 * 1024 * 1024 };
   assert.equal(fileError(file), '');
   assert.match(fileError({ ...file, size: file.size + 1 }), /5 MB/);
   assert.match(fileError({ ...file, size: 0 }), /empty/);
+  assert.match(fileError({ ...file, name: 'report.pdf.txt' }), /PDF/);
   assert.match(fileError({ ...file, type: 'text/plain' }), /PDF/);
 });

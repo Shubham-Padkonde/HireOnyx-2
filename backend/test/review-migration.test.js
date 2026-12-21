@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { integration, pool, schemaSql } = require('./helpers');
+const { integration, pool, request, schemaSql } = require('./helpers');
+const { issueToken } = require('../src/middleware/auth.middleware');
 
-integration('Upgrading preserves existing applications and quarantines old listings without merging users', async () => {
+integration('Upgrading preserves existing applications and quarantines old listings without merging users', async t => {
   const schema = 'legacy_' + randomUUID().replaceAll('-', '');
   const client = await pool.connect();
   try {
@@ -15,7 +16,8 @@ integration('Upgrading preserves existing applications and quarantines old listi
         created_at timestamptz DEFAULT now()
       );
       CREATE TABLE profiles (
-        id uuid PRIMARY KEY REFERENCES users(id), full_name text, email text, role text
+        id uuid PRIMARY KEY REFERENCES users(id), full_name text, email text, role text,
+        avatar_url text, bio text, skills text[], location text, company_name text
       );
       CREATE TABLE jobs (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title text, company text, location text,
@@ -50,7 +52,9 @@ integration('Upgrading preserves existing applications and quarantines old listi
     assert.equal((await client.query('SELECT * FROM public_jobs')).rowCount, 0);
     assert.equal((await client.query('SELECT * FROM jobs')).rows[0].review_status, 'pending');
     assert.equal((await client.query('SELECT * FROM recruitment_links')).rows[0].company_verified, false);
-    assert.equal((await client.query('SELECT * FROM applications')).rows[0].resume_text, 'Existing text');
+    const { rows: [existing] } = await client.query('SELECT * FROM applications');
+    assert.equal(existing.resume_text, 'Existing text');
+    assert.equal(existing.resume_pdf, null);
 
     await client.query(`
       INSERT INTO reviewers (user_id) SELECT id FROM users WHERE email='reviewer@example.test';
@@ -61,6 +65,25 @@ integration('Upgrading preserves existing applications and quarantines old listi
     `);
     await client.query(schemaSql);
     assert.equal((await client.query('SELECT * FROM public_jobs')).rowCount, 1);
+    // Send the HTTP handlers' SQL to this same migrated schema. Every query
+    // still uses PostgreSQL, including authentication and approval checks.
+    const scoped = t.mock.method(pool, 'query', client.query.bind(client));
+    try {
+      const { rows: [job] } = await client.query('SELECT recruiter_id FROM jobs');
+      for (const [user, route, field] of [
+        [existing.seeker_id, 'submissions', 'submission'],
+        [job.recruiter_id, 'applications', 'application'],
+      ]) {
+        const token = issueToken(user, 0);
+        const result = await request('/api/' + route + '/' + existing.id, { token });
+        assert.equal(result.status, 200);
+        assert.equal(result.body[field].resume_text, existing.resume_text);
+        assert.equal(result.body[field].has_resume_pdf, false);
+        assert.equal((await request('/api/applications/' + existing.id + '/resume', { token })).status, 404);
+      }
+    } finally {
+      scoped.mock.restore();
+    }
     await client.query("UPDATE users SET email='changed@example.test' WHERE email='demo@example.test'");
     assert.equal((await client.query('SELECT * FROM approved_jobs')).rowCount, 0);
     await client.query("UPDATE users SET email='demo@example.test' WHERE email='changed@example.test'");

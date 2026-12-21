@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { applicationForm } = require('./pdf-fixtures');
 const { app, integration, pool, request, signup, verifyMailbox } = require('./helpers');
 const { seedCompany } = require('./onboarding-fixtures');
 const { deliverNext } = require('../src/services/notifications');
@@ -38,7 +39,7 @@ async function scenario(t) {
   });
   const apply = () => request('/api/applications', {
     token: seeker.token, method: 'POST',
-    body: { job_id: job.id, resume_text: 'Private résumé', cover_letter: 'Private letter' },
+    body: applicationForm({ job_id: job.id, cover_letter: 'Private letter' }),
   });
   const submitted = await apply();
   assert.equal(submitted.status, 200);
@@ -81,7 +82,7 @@ integration('one receipt and one notice per status change go only to the candida
   for (const mail of inbox) {
     assert.equal(mail.to, seeker.profile.email);
     assert.match(mail.text, /http:\/\/localhost:5173\/dashboard/);
-    assert.doesNotMatch(JSON.stringify(mail), /Private|Demo User/);
+    assert.doesNotMatch(JSON.stringify(mail), /private|Demo User|application\/pdf|attachment/i);
     assert(!JSON.stringify(mail).includes(owner.profile.email));
     assert(!JSON.stringify(mail).includes(seeker.profile.id));
   }

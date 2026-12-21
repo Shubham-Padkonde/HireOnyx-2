@@ -5,7 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import { MemoryRouter } from 'react-router-dom';
 import AuthProvider from '../src/context/AuthProvider';
 import { useAuth } from '../src/context/AuthContext';
-import { clearToken, getToken, getAdminToken, request, setToken, setAdminToken } from '../src/lib/api';
+import { api, clearToken, getToken, getAdminToken, request, setToken, setAdminToken } from '../src/lib/api';
 import Home from '../src/pages/Home';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -117,4 +117,33 @@ test('page exit clears admin access locally and sends a lock for the same login'
   expect(fetch.mock.calls[1][0]).toMatch(/\/api\/admin\/lock$/);
   expect(fetch.mock.calls[1][1].headers['X-Admin-Session']).toBe('elevation');
   expect(getToken()).toBe('session');
+});
+
+test('PDF requests use the tab session, discard stale responses and reject other content', async () => {
+  const pdf = () => new Response('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } });
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  setToken('first');
+  setAdminToken('privileged');
+  const old = api.applications.resume('job/1');
+  expect(fetch.mock.calls[0][0]).toBe('https://demo.example.test/api/applications/job%2F1/resume');
+  const options = fetch.mock.calls[0][1];
+  expect(options).toMatchObject({ credentials: 'omit', redirect: 'error', cache: 'no-store' });
+  expect(options.headers.Authorization).toBe('Bearer first');
+  expect(options.headers).not.toHaveProperty('X-Admin-Session');
+  setToken('second');
+  pending.resolve(pdf());
+  await expect(old).rejects.toHaveProperty('name', 'AbortError');
+  for (const res of [
+    new Response('not a PDF', { headers: { 'Content-Type': 'application/pdf' } }),
+    new Response('%PDF-1.7', { headers: { 'Content-Type': 'text/html' } }),
+    json({ success: true }),
+  ]) {
+    fetch.mockResolvedValueOnce(res);
+    await expect(api.applications.resume('app')).rejects.toThrow(/unavailable/);
+  }
+  fetch.mockResolvedValueOnce(json({ error: 'Application unavailable.' }, 404));
+  await expect(api.applications.resume('app')).rejects.toHaveProperty('status', 404);
+  fetch.mockResolvedValueOnce(pdf());
+  expect((await api.applications.resume('app')).type).toBe('application/pdf');
 });

@@ -1,5 +1,5 @@
 const pool = require('../db/pool');
-const { parseResume, ResumeError } = require('../services/resumeParserService');
+const { parseResume } = require('../services/resumeParserService');
 const { matchCandidateToJobs, matchCandidateToJob, aiEnabled } = require('../services/aiMatchingService');
 const { isUuid, isText, onlyFields, failure } = require('./review.validation');
 
@@ -9,27 +9,12 @@ function validProfile(profile) {
     && profile.skills.every(skill => isText(skill, 80));
 }
 
-async function parseResumeHandler(req, res) {
-  if (!req.file) {
-    return failure(res, 400, 'Upload one PDF or paste the text.');
+async function parseResumeHandler(req, res, signal) {
+  const { rawText, skills } = await parseResume(req.file.buffer, signal);
+  if (!isText(rawText, 30_000, { multiline: true })) {
+    return failure(res, 422, 'PDF contains unsupported control characters. Export a new copy.');
   }
-  if (res.destroyed) return;
-  const controller = new AbortController();
-  const cancel = () => controller.abort();
-  res.once('close', cancel);
-  try {
-    const profile = await parseResume(req.file.buffer, controller.signal);
-    if (!isText(profile.rawText, 30_000, { multiline: true })) {
-      return failure(res, 422, 'PDF contains unsupported control characters. Paste plain text instead.');
-    }
-    return res.json({ success: true, profile });
-  } catch (error) {
-    if (controller.signal.aborted) return;
-    if (!(error instanceof ResumeError)) throw error;
-    return failure(res, 422, error.message);
-  } finally {
-    res.off('close', cancel);
-  }
+  return res.json({ success: true, profile: { skills } });
 }
 
 function matchHandler(single) {

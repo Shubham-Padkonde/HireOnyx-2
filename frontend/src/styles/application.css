@@ -234,6 +234,7 @@
 }
 .ap-pdf { display: grid; gap: 8px; }
 .ap-drop {
+  width: 100%;
   min-height: 52px;
   border: 1px dashed var(--c-outline);
   background: var(--c-bg);
@@ -242,6 +243,14 @@
   font-size: 13px;
 }
 .ap-drop > * { pointer-events: none; }
+.ap-dialog .ap-drop .material-symbols-outlined { font-size: 22px; color: var(--signal-text); }
+.ap-file-row { display: flex; align-items: center; gap: 8px; }
+.ap-file-row .ap-drop { min-width: 0; border-style: solid; border-color: var(--c-border); }
+.ap-file-row .ap-drop bdi { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-file-row .ap-drop span:last-child { flex: none; color: var(--signal-text); }
+.ap-download { font-size: 13px; }
+.ap-download + [role="alert"] { margin-top: 6px; color: var(--c-error); }
+.ap-dialog .ap-label { flex-wrap: wrap; row-gap: 2px; }
 .ap-drop:hover:not(:disabled), .ap-dragging {
   background: color-mix(in srgb, var(--signal, #ff532a) 6%, var(--c-surface));
   border-color: var(--signal-text, var(--c-primary));

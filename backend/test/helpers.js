@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 // Never fall back to the application's database, .env or provider credentials.
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = randomBytes(32).toString('hex');
+process.env.RESUME_ENCRYPTION_KEY = randomBytes(32).toString('hex');
 process.env.FRONTEND_URL = 'http://localhost:5173';
 delete process.env.OPENROUTER_API_KEY;
 delete process.env.ADMIN_TOTP_SECRETS;
@@ -60,7 +61,10 @@ async function request(path, { token, method = 'GET', body, headers = {} } = {})
     },
     body: multipart || typeof body === 'string' ? body : JSON.stringify(body),
   });
-  return { status: response.status, headers: response.headers, body: await response.json() };
+  const data = response.headers.get('content-type') === 'application/pdf'
+    ? Buffer.from(await response.arrayBuffer())
+    : await response.json();
+  return { status: response.status, headers: response.headers, body: data };
 }
 
 // Most fixtures represent an active candidate. Unverified and onboarding

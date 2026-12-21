@@ -320,6 +320,10 @@ CREATE TABLE IF NOT EXISTS applications (
   UNIQUE (job_id, seeker_id)
 );
 
+-- Preserve legacy text for prior applicants. The trigger below and restricted
+-- column grants accept only an encrypted PDF for new submissions.
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS resume_pdf bytea;
+
 -- A report never changes publication on its own. Keep the reporter ID for
 -- deduplication and conflict checks only, separate from the admin projection.
 CREATE TABLE IF NOT EXISTS job_reports (
@@ -402,9 +406,12 @@ CREATE OR REPLACE TRIGGER close_job_reports AFTER UPDATE OF review_status ON job
 CREATE OR REPLACE FUNCTION check_open_application() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM require_open_listing(NEW.job_id, NEW.seeker_id);
-  IF NEW.resume_text IS NULL OR btrim(NEW.resume_text) = '' OR length(NEW.resume_text) > 30000
+  -- The versioned envelope adds 29 bytes to the 8 MiB output limit.
+  IF NEW.resume_text IS NOT NULL OR NEW.resume_pdf IS NULL
+      OR octet_length(NEW.resume_pdf) NOT BETWEEN 30 AND 8388637
+      OR substring(NEW.resume_pdf FROM 1 FOR 1) <> decode('01','hex')
       OR length(NEW.cover_letter) > 5000 THEN
-    RAISE EXCEPTION 'Invalid application text' USING ERRCODE = 'HX002';
+    RAISE EXCEPTION 'Invalid application' USING ERRCODE = 'HX002';
   END IF;
   NEW.status := 'applied';
   RETURN NEW;

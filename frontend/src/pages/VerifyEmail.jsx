@@ -17,7 +17,7 @@ export default function VerifyEmail() {
       <header>
         <h1 id="verify-heading" className="auth-title">Verify your email</h1>
         <p className="auth-description">
-          Confirm your email before importing a PDF, comparing skills, applying or reporting a job.
+          Confirm your email before comparing skills, applying or reporting a job.
           We use this address for application confirmations and status updates.
         </p>
         {previous?.startsWith('/jobs/') && (

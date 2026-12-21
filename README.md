@@ -2,7 +2,7 @@
 
 HireOnyx is a technical hiring demo built with React 19, Express 5 and PostgreSQL. Use a controlled test inbox and fictional profiles, jobs and résumés. A recruiter confirms their email and requests permission for a specific company. An administrator checks hiring authority and reviews each job separately. Candidates confirm their own address before comparing skills, applying or reporting a listing. They can view and withdraw their own submissions even after a job closes.
 
-[Review findings and rollout checklist](REVIEW.md) · [Database schema](backend/src/db/schema.sql) · [Restricted database role](backend/src/db/runtime-grants.sql)
+[Before going live](LAUNCH.md) · [Review findings and rollout checklist](REVIEW.md) · [Database schema](backend/src/db/schema.sql) · [Restricted database role](backend/src/db/runtime-grants.sql)
 
 ## Run locally
 
@@ -14,9 +14,10 @@ npm ci --prefix frontend
 cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 openssl rand -hex 32
+openssl rand -hex 32
 ```
 
-Set `JWT_SECRET` in `backend/.env` to the newly generated value. Set `DATABASE_URL` to the API login's PostgreSQL URL. Keep the signing secret, PostgreSQL credentials and any AI keys on the server. Only the public API origin belongs in `frontend/.env`.
+Use the first random value for `JWT_SECRET` and the second for `RESUME_ENCRYPTION_KEY` in `backend/.env`. Keep the PDF key stable and back it up securely outside the database. Losing it makes saved PDFs unreadable. Set `DATABASE_URL` to the API login's PostgreSQL URL. Keep the signing secret, PostgreSQL credentials and any AI keys on the server. Only the public API origin belongs in `frontend/.env`.
 
 Create the database with an owner account. Set the shell variable `ADMIN_DATABASE_URL` to its URL for setup. Apply the schema, provision the restricted roles following the comments in [runtime-grants.sql](backend/src/db/runtime-grants.sql), then grant access.
 
@@ -80,14 +81,22 @@ A mail outage does not undo an application or hiring decision. Each event is att
 2. Request a company using its name, your position, an HTTPS website and fictional supporting text. Never upload identity documents. The recruiter can see the pending request. The API and database refuse job creation for an unapproved company.
 3. In **Admin → Recruiters**, independently check hiring authority with a known company contact. Treat the submitted URL and explanation as untrusted claims. The code confirms access to the inbox only. Approve, or reject with a reason and allow resubmission. Verification applies only to this account and company.
 4. As the recruiter, submit a job for that approved company. Check **My jobs** for the private preview. In **Admin → Jobs**, read the full listing and approve or reject it. The recruiter cannot approve their own work. Only approved, open listings with valid employer access appear to seekers. Resubmitted content starts a fresh review. A role with existing applications cannot be repurposed.
-5. As a separate seeker, verify the email address, compare skills if desired, import a fictional text PDF or paste text and review the application before submitting. The authorized recruiter can read that application and update its status. Pause the role and confirm that it no longer accepts applications.
+5. As a separate seeker, verify the email address, compare skills if desired, attach a fictional résumé PDF and check the file name before submitting. Download the processed copy from **My Applications**. The authorized recruiter can read that application and update its status. Pause the role and confirm that it no longer accepts applications.
 6. Resume the job and use **Report job** as a seeker. In **Admin → Reports**, investigate the concern, dismiss it with a private reason or remove the listing with a recruiter-visible reason. Never identify the reporter in a decision. Reporting alone cannot hide a listing. Use a different admin for conflicts of interest.
 7. Revoke a company or disable a recruiter under **Recruiters**. Public access to affected jobs and recruiter access to the associated applications end. Re-enabling sign-in leaves prior approvals revoked. Review **History** for decisions and recent access events.
 8. As the applicant, open **My Applications**, view the submission and confirm withdrawal. Withdrawal deletes the application from the active database even when the job has closed. A fresh application is possible if the listing is open again. Already-made copies and backups may remain.
 
+## Résumé PDFs
+
+New applications require a single unlocked PDF, up to 5 MiB and five pages. Scans are supported. The optional cover letter remains separate. The browser sends multipart form data with `job_id`, `resume` and optionally `cover_letter` only on submission. The server rejects text-only and mixed résumé submissions.
+
+The renderer creates a fresh PDF of page images, discarding the source, metadata, embedded files, active content and links. The resulting copy has no selectable text or accessibility tags. Put working contact details in the account and check the copy for rendering problems. PostgreSQL stores the copy encrypted with AES-256-GCM, bound to the application, applicant and job. The application encrypts only the résumé PDF. Previously submitted text remains readable on its original application. Withdrawal removes that row.
+
+The bearer-authenticated route `GET /api/applications/:id/resume` returns an attachment to the applicant or to the authorized recruiter for that approved listing. The owner can still download their submission if the listing closes. A pause retains recruiter access to prior applicants. Revoking the listing or employer approval ends that access. Reviewer status grants no special file access. Never expose this route through a public cache.
+
 ## Matching and privacy
 
-Keyword match is the share of distinct required skill names detected in a résumé. A job requiring React and CSS scores 50% for React alone. A genuine zero is visible. Empty requirements have no score. The Jobs page compares only the visible page. This is a limited vocabulary comparison and cannot measure competence.
+Optional matching is independent of applying. Its searchable PDF parser returns only recognized skills and discards the document. Keyword match is the share of distinct required skill names detected in a résumé. A job requiring React and CSS scores 50% for React alone. A genuine zero is visible. Empty requirements have no score. The Jobs page compares only the visible page. This is a limited vocabulary comparison and cannot measure competence.
 
 External scoring is disabled by default. To enable it, configure a provider spending cap, review provider data handling, and set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and a positive integer `OPENROUTER_DAILY_CALL_LIMIT` (maximum 1,000). Use the same configuration across replicas. Each comparison requires the applicant to click **Share skills for this job only**. Only recognized skill names are sent in a data message. Free-form text stays out of the model request. Matching scores never set application status or appear in recruiter reports.
 

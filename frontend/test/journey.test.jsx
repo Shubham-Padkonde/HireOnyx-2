@@ -1,13 +1,38 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { existsSync, readFileSync } from 'node:fs';
+import { File as NodeFile, Blob as NodeBlob } from 'node:buffer';
 import { env } from 'node:process';
 import App from '../src/App';
 
 // The real API hashes passwords and the notification worker polls every 5 seconds.
 configure({ asyncUtilTimeout: 7000 });
-afterEach(cleanup);
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  cleanup();
+});
+
+// Complete, synthetic one-page résumé with byte-accurate cross references.
+function demoResume() {
+  const stream = 'BT /F1 14 Tf 36 740 Td (Fictional React developer) Tj ET';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream',
+  ];
+  let file = '%PDF-1.4\n';
+  let xref = 'xref\n0 6\n0000000000 65535 f \n';
+  objects.forEach((object, i) => {
+    xref += String(file.length).padStart(10, '0') + ' 00000 n \n';
+    file += (i + 1) + ' 0 obj\n' + object + '\nendobj\n';
+  });
+  file += xref + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + file.length + '\n%%EOF';
+  return new NodeFile([file], 'fictional.pdf', { type: 'application/pdf' });
+}
 
 test('onboard, approve, apply, investigate a report, revoke and withdraw in the same tab', async () => {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(import.meta.env.VITE_BACKEND_URL) || !env.TEST_REVIEWER) {
@@ -21,6 +46,23 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   const click = async name => user.click(await button(name));
   const link = async name => user.click(await screen.findByRole('link', { name }, { timeout: 5000 }));
   const fill = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  async function downloadResume() {
+    // jsdom cannot save a file. Exercise the real HTTP download up to the browser handoff.
+    vi.stubGlobal('Blob', NodeBlob);
+    const anchor = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const create = vi.spyOn(URL, 'createObjectURL');
+    await click('Download résumé (PDF)');
+    await waitFor(() => {
+      expect(document.querySelector('.ap-download + [role=alert]')?.textContent).toBeUndefined();
+      expect(anchor).toHaveBeenCalledOnce();
+    });
+    expect(anchor.mock.contexts[0].download).toBe('resume.pdf');
+    expect(create.mock.calls[0][0].type).toBe('application/pdf');
+    expect(await create.mock.calls[0][0].slice(0, 5).text()).toBe('%PDF-');
+    anchor.mockRestore();
+    create.mockRestore();
+    vi.unstubAllGlobals();
+  }
   async function letter(suffix) {
     const file = env.TEST_LETTER + suffix;
     await waitFor(() => expect(existsSync(file)).toBe(true), { timeout: 15000 });
@@ -115,9 +157,16 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   fill('Verification code', readFileSync(env.TEST_LETTER + '.candidate', 'utf8'));
   await click('Confirm email');
   await click('Apply Now');
-  fill(/Paste text or edit/, 'Fictional React developer');
+  // Node fetch must use its own Blob, File and FormData constructors together.
+  // Mixing jsdom and Node constructors breaks multipart lengths and filenames.
+  const form = await new Response('', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }).formData();
+  vi.stubGlobal('Blob', NodeBlob);
+  vi.stubGlobal('File', NodeFile);
+  vi.stubGlobal('FormData', form.constructor);
+  fireEvent.change(screen.getByLabelText('Choose a PDF résumé'), { target: { files: [demoResume()] } });
   await click('Submit Application');
-  await screen.findByText('Application Submitted');
+  await screen.findByText('Application Submitted', {}, { timeout: 20000 });
+  vi.unstubAllGlobals();
   expect(await letter('.receipt')).toContain('We received your application.');
   await click('Report job');
   await user.selectOptions(screen.getByLabelText('Category'), 'fee_request');
@@ -130,7 +179,7 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   await signIn(owner, password);
   await link('Applicants (1)');
   await click(/View application from Demo Applicant/);
-  await screen.findByText('Fictional React developer');
+  await downloadResume();
   await click('Mark reviewing');
   await screen.findByText('Status updated to Reviewing.');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Mark reviewing' }).disabled).toBe(true));
@@ -150,7 +199,7 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
 
   await signIn('applicant@example.test', password);
   await click(/View submission for Demo frontend engineer/);
-  await screen.findByText('Fictional React developer');
+  await downloadResume();
   await click('Withdraw application');
   await click('Withdraw permanently');
   await screen.findByText(/Application withdrawn/);

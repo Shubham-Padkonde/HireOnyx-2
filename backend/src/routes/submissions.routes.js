@@ -7,10 +7,10 @@ router.use(requireAuth, requireRole('seeker'));
 router.param('id', validateId);
 
 // Owners retain control even after the listing closes or its approval is revoked.
-// Load private text only when the owner opens this specific application.
+// Load legacy text only on open. PDFs use a separate authenticated download.
 router.get('/:id', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT id, job_id, status, applied_at, resume_text, cover_letter
+    `SELECT id, job_id, status, applied_at, resume_text, resume_pdf IS NOT NULL AS has_resume_pdf, cover_letter
      FROM applications WHERE id = $1 AND seeker_id = $2`,
     [req.params.id, req.user.id]
   );

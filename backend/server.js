@@ -25,6 +25,7 @@ function createApp() {
   }
 
   const app = express();
+  app.locals.resumeKey = require('./src/services/resumeStorage').loadResumeKey();
   // Configure only for a known, fixed-length proxy chain with no direct access.
   if (process.env.TRUST_PROXY_HOPS) {
     if (!/^[0-5]$/.test(process.env.TRUST_PROXY_HOPS)) throw new Error('Invalid TRUST_PROXY_HOPS.');

@@ -33,56 +33,82 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('application text preview', () => {
-  it('imports more than 6,000 characters and submits only the edited text and letter', async () => {
-    const text = 'Professional experience. '.repeat(350);
+describe('PDF applications', () => {
+  it('uploads a single PDF only on submission, with a generic filename and optional letter', async () => {
     const user = userEvent.setup();
     const onSuccess = vi.fn();
-    request.mockResolvedValueOnce({ profile: { rawText: text, skills: [] } });
     api.applications.create.mockResolvedValueOnce({ application: { id: 'app-1' } });
     render(<ApplyModal job={job} onClose={vi.fn()} onSuccess={onSuccess} />);
+    const submit = screen.getByRole('button', { name: 'Submit Application' });
+    expect(submit.disabled).toBe(true);
+    expect(screen.getAllByRole('textbox')).toEqual([screen.getByLabelText(/Cover Letter/)]);
     await user.type(screen.getByLabelText(/Cover Letter/), 'Example letter');
-    upload();
-    await screen.findByText(/Imported text/);
-    expect(request.mock.calls[0][1].body.get('resume').name).toBe('resume.pdf');
-    const preview = screen.getByLabelText(/Paste text/);
-    expect(preview.value).toBe(text);
-    fireEvent.change(preview, { target: { value: 'Edited demo' } });
-    await user.click(screen.getByRole('button', { name: 'Submit Application' }));
-    expect(api.applications.create).toHaveBeenCalledWith({
-      job_id: job.id, resume_text: 'Edited demo', cover_letter: 'Example letter',
-    });
+    const pdf = demoPDF();
+    await user.upload(screen.getByLabelText('Choose a PDF résumé'), pdf);
+    expect(screen.getByText('demo.pdf')).toBeTruthy();
+    expect(request).not.toHaveBeenCalled();
+    expect(api.applications.create).not.toHaveBeenCalled();
+    await user.click(submit);
+    const body = api.applications.create.mock.calls[0][0];
+    expect(body).toBeInstanceOf(FormData);
+    expect([...body.keys()].sort()).toEqual(['cover_letter', 'job_id', 'resume']);
+    expect(body.get('job_id')).toBe(job.id);
+    expect(body.get('cover_letter')).toBe('Example letter');
+    expect(body.get('resume')).toMatchObject({ name: 'resume.pdf', type: 'application/pdf', size: pdf.size });
     expect(onSuccess).toHaveBeenCalledWith({ id: 'app-1' });
   });
 
-  it('preserves the form on oversized, scanned, unreadable or overlong PDFs and a paused job', async () => {
+  it('clears invalid replacements and never submits a removed file or multiple PDFs', async () => {
+    const user = userEvent.setup();
+    render(<ApplyModal job={job} onClose={vi.fn()} onSuccess={vi.fn()} />);
+    const submit = screen.getByRole('button', { name: 'Submit Application' });
+    upload();
+    upload({ name: 'large.pdf', type: 'application/pdf', size: 5 * 1024 * 1024 + 1 });
+    expect(screen.getByRole('alert').textContent).toMatch(/exceeds the 5 MB/);
+    expect(screen.queryByText('demo.pdf')).toBeNull();
+    expect(submit.disabled).toBe(true);
+    for (const file of [
+      new File(['sample'], 'example.txt', { type: 'application/pdf' }),
+      new File(['sample'], 'example.pdf', { type: 'text/plain' }),
+      new File([], 'empty.pdf', { type: 'application/pdf' }),
+    ]) {
+      upload(file);
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(submit.disabled).toBe(true);
+    }
+    const picker = screen.getByRole('button', { name: 'Choose a PDF résumé' });
+    fireEvent.drop(picker, { dataTransfer: { files: [demoPDF(), demoPDF()] } });
+    expect(screen.getByRole('alert').textContent).toMatch(/one PDF/);
+    fireEvent.drop(picker, { dataTransfer: { files: [demoPDF()] } });
+    expect(submit.disabled).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Remove résumé' }));
+    expect(submit.disabled).toBe(true);
+    expect(screen.queryByText('demo.pdf')).toBeNull();
+    await user.click(submit);
+    expect(request).not.toHaveBeenCalled();
+    expect(api.applications.create).not.toHaveBeenCalled();
+  });
+
+  it('preserves the letter after an unreadable PDF or paused job and lets the applicant replace the file', async () => {
     const user = userEvent.setup();
     const onSuccess = vi.fn();
     render(<ApplyModal job={job} onClose={vi.fn()} onSuccess={onSuccess} />);
     const cover = screen.getByLabelText(/Cover Letter/);
-    const preview = screen.getByLabelText(/Paste text/);
     await user.type(cover, 'Keep my letter');
-    await user.type(preview, 'Keep my text');
-    upload({ type: 'application/pdf', size: 5 * 1024 * 1024 + 1 });
-    await screen.findByText(/exceeds the 5 MB/);
-    expect(request).not.toHaveBeenCalled();
-    request.mockResolvedValueOnce({ profile: { rawText: '  ' } });
     upload();
-    await screen.findByText(/No readable text/);
-    request.mockRejectedValueOnce(new Error('Cannot read this PDF.'));
-    upload();
+    api.applications.create.mockRejectedValueOnce(new Error('Cannot read this PDF.'))
+      .mockRejectedValueOnce(new Error('Job is no longer open.'));
+    const submit = screen.getByRole('button', { name: 'Submit Application' });
+    await user.click(submit);
     await screen.findByText(/Cannot read this PDF/);
-    request.mockRejectedValueOnce(new Error('The extracted text exceeds 30,000 characters.'));
-    upload();
-    await screen.findByText(/exceeds 30,000/);
-    expect(cover.value).toBe('Keep my letter');
-    expect(preview.value).toBe('Keep my text');
-    api.applications.create.mockRejectedValueOnce(new Error('Job is no longer open.'));
-    await user.click(screen.getByRole('button', { name: 'Submit Application' }));
+    upload(new File(['replacement file'], 'revised.pdf', { type: 'application/pdf' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('revised.pdf')).toBeTruthy();
+    await user.click(submit);
     await screen.findByText(/no longer open/);
     expect(onSuccess).not.toHaveBeenCalled();
     expect(cover.value).toBe('Keep my letter');
-    expect(preview.value).toBe('Keep my text');
+    expect(api.applications.create.mock.calls[1][0].get('resume').size).toBe('replacement file'.length);
   });
 });
 
@@ -103,7 +129,7 @@ describe('skill matching', () => {
       total: jobs.length, jobs: jobs.slice((page - 1) * limit, page * limit),
     }));
     localStorage.setItem('hireonyx_resume_profile', 'legacy');
-    request.mockResolvedValueOnce({ profile: { skills: ['React'], rawText: 'fictional private text' } });
+    request.mockResolvedValueOnce({ profile: { skills: ['React'] } });
     request.mockImplementation(async (url, { body }) => {
       expect(url).toBe('/api/ai/match-jobs');
       return { matches: body.jobIds.map(jobId => ({ jobId, matchScore: 0, aiAvailable: false })) };
@@ -127,6 +153,19 @@ describe('skill matching', () => {
     expect(screen.queryAllByText(/0%/)).toHaveLength(0);
     expect(screen.queryByText(/Clear skills/)).toBeNull();
     expect(request).toHaveBeenCalledTimes(3);
+  });
+
+  it('allows matching errors without suggesting a text application or submitting a résumé', async () => {
+    api.jobs.list.mockResolvedValue({ jobs: [job], total: 1 });
+    render(listings('account-a'));
+    await screen.findByText(job.title);
+    for (const message of ['No readable text found.', 'The extracted text exceeds 30,000 characters.']) {
+      request.mockRejectedValueOnce(new Error(message));
+      upload();
+      await screen.findByText(message, { exact: false });
+      expect(screen.queryByText(/paste/i)).toBeNull();
+    }
+    expect(api.applications.create).not.toHaveBeenCalled();
   });
 
   it('discards a late parse result if the user signs out during an upload', async () => {

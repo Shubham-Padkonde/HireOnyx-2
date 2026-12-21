@@ -1,9 +1,10 @@
 // One upload per short-lived child process. The API limits runtime and JS heap.
 // No PDF bytes, metadata, parser exceptions or console output go to the logs.
-const { PDFParse } = require('pdf-parse');
+const { PDFParse } = require(process.argv[4]);
 
 async function readDocument(buffer) {
-  const parser = new PDFParse({ data: buffer, isEvalSupported: false, stopAtErrors: true });
+  const parser = new PDFParse({ data: buffer, isEvalSupported: false, stopAtErrors: true, useWasm: false,
+    useWorkerFetch: false, enableXfa: false, useSystemFonts: false, maxImageSize: 10_000_000 });
   try {
     const { total } = await parser.getInfo();
     if (total > 10) return { error: 'pages' };

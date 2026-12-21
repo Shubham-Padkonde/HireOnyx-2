@@ -12,7 +12,7 @@ vi.mock('../src/lib/api', () => ({
   request: vi.fn(),
   api: {
     jobs: { create: vi.fn(), mine: vi.fn(), applicants: vi.fn(), update: vi.fn() },
-    applications: { getOne: vi.fn(), updateStatus: vi.fn(), summary: vi.fn(), recruiterAll: vi.fn() },
+    applications: { getOne: vi.fn(), resume: vi.fn(), updateStatus: vi.fn(), summary: vi.fn(), recruiterAll: vi.fn() },
   },
 }));
 
@@ -129,4 +129,23 @@ test('a rejected listing can be revised for the same employer only and returns t
     method: 'POST', body: expect.objectContaining({ title: 'Art director II', company: job.company }),
   });
   expect(api.jobs.create).not.toHaveBeenCalled();
+});
+
+test('rechecks access on PDF download and reports loss of access without exposing a file URL', async () => {
+  const user = userEvent.setup();
+  const app = {
+    id: 'application', job_title: job.title, status: 'applied',
+    profiles: { full_name: 'Example Applicant', email: 'applicant@example.test' },
+  };
+  api.jobs.applicants.mockResolvedValue({ job, applicants: [app] });
+  api.applications.getOne.mockResolvedValue({ application: { ...app, has_resume_pdf: true } });
+  api.applications.resume.mockRejectedValueOnce(new Error('Application unavailable.'));
+  render(<MemoryRouter><Candidates jobId={job.id} /></MemoryRouter>);
+  await user.click(await screen.findByRole('button', { name: /View application/ }));
+  const download = await screen.findByRole('button', { name: 'Download résumé (PDF)' });
+  expect(api.applications.resume).not.toHaveBeenCalled();
+  await user.click(download);
+  expect(api.applications.resume).toHaveBeenCalledWith(app.id, expect.any(AbortSignal));
+  expect((await screen.findByRole('alert')).textContent).toBe('Application unavailable.');
+  expect(document.querySelector('a[href^="blob:"]')).toBeNull();
 });

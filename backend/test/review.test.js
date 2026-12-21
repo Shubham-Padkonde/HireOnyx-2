@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { applicationForm } = require('./pdf-fixtures');
 const { integration, pool, request, signup, elevate, verifyMailbox } = require('./helpers');
 
 const listing = {
@@ -15,7 +16,7 @@ integration('Only open, independently approved listings for that exact employer 
 
   async function call(user, method, path, body, expected = 200) {
     const response = await request('/api' + path, { token: user?.token, method, body });
-    assert.equal(response.status, expected, method + ' ' + path + ' returned ' + response.status);
+    assert.equal(response.status, expected, method + ' ' + path + ' returned ' + response.status + ' ' + (response.body.error || ''));
     return response.body;
   }
   const post = (body, status) => call(owner, 'POST', '/jobs', body, status);
@@ -60,8 +61,8 @@ integration('Only open, independently approved listings for that exact employer 
   const path = '/jobs/' + job.id;
   const reviewPath = '/review' + path;
   const approve = { review_status: 'approved', revision: job.revision };
-  const application = { job_id: job.id, resume_text: 'A fictional applicant.', cover_letter: 'Example.' };
-  const apply = (user, status) => call(user, 'POST', '/applications', application, status);
+  const fields = { job_id: job.id, cover_letter: 'Example.' };
+  const apply = (user, status) => call(user, 'POST', '/applications', applicationForm(fields), status);
   const count = async () => (await pool.query(
     'SELECT COUNT(*)::int AS n FROM applications WHERE job_id = $1', [job.id]
   )).rows[0].n;
@@ -106,7 +107,11 @@ integration('Only open, independently approved listings for that exact employer 
     { job_id: 'not-a-uuid' }, { resume_text: {} }, { resume_text: '   ' },
     { resume_text: 'x'.repeat(30001) }, { cover_letter: 'x'.repeat(5001) },
     { status: 'selected' }, { seeker_id: second.profile.id },
-  ]) await call(seeker, 'POST', '/applications', { ...application, ...bad }, 400);
+  ]) {
+    const invalid = { ...fields, ...bad };
+    await call(seeker, 'POST', '/applications', applicationForm(invalid), 400);
+    await call(seeker, 'POST', '/applications', { resume_text: 'A fictional applicant.', ...invalid }, 400);
+  }
   const submitted = (await apply(seeker)).application;
   assert.equal(submitted.status, 'applied');
   await apply(seeker, 409);
@@ -114,6 +119,7 @@ integration('Only open, independently approved listings for that exact employer 
 
   const detail = '/applications/' + submitted.id;
   await get(reviewer, detail, 404);
+  await get(reviewer, detail + '/resume', 404);
   await get(reviewer, path + '/applicants', 404);
   await patch(reviewer, detail, { status: 'selected' }, 404);
   await get(second, detail, 403);
@@ -128,17 +134,25 @@ integration('Only open, independently approved listings for that exact employer 
     (await get(seeker, '/applications/check/' + job.id)).application,
   ]) {
     assert.equal(row.id, submitted.id);
-    assert(!('resume_text' in row || 'cover_letter' in row));
+    assert(!('resume_text' in row || 'resume_pdf' in row || 'cover_letter' in row));
   }
 
   await patch(owner, path, { is_active: false });
-  assert.equal((await get(owner, detail)).application.resume_text, application.resume_text);
+  const { application } = await get(owner, detail);
+  assert.equal(application.resume_text, null);
+  assert.equal(application.has_resume_pdf, true);
+  assert.equal(application.cover_letter, fields.cover_letter);
+  assert(!('resume_pdf' in application));
+  const resume = await get(owner, detail + '/resume');
+  assert(Buffer.isBuffer(resume));
   await patch(owner, detail, { status: 'reviewing' });
   assert.equal((await get(seeker, '/applications/mine')).applications[0].jobs.available, false);
   await patch(owner, path, { is_active: true });
   await patch(reviewer, membership, { review_status: 'revoked', revision: 2, reason: 'Authorization withdrawn.' });
   await unavailable(1);
   await get(owner, detail, 404);
+  await get(owner, detail + '/resume', 404);
+  assert.deepEqual(await get(seeker, detail + '/resume'), resume);
   await get(owner, path + '/applicants', 404);
   await patch(owner, detail, { status: 'selected' }, 404);
   assert.deepEqual((await get(owner, '/applications/recruiter')).applications, []);
@@ -156,6 +170,8 @@ integration('Only open, independently approved listings for that exact employer 
   // Restoring company approval never restores old listings or résumé access.
   await unavailable(1);
   await get(owner, detail, 404);
+  await get(owner, detail + '/resume', 404);
+  assert.deepEqual(await get(seeker, detail + '/resume'), resume);
   await call(owner, 'POST', path + '/resubmit', listing, 409);
   const fresh = (await post(listing)).job;
   await patch(reviewer, '/review/jobs/' + fresh.id, approve);

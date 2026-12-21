@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { api } from '../../lib/api';
-import { MAX_COVER, MAX_RESUME } from '../../lib/matching';
-import PdfImport from '../ai/PdfImport';
+import { MAX_COVER, fileError } from '../../lib/matching';
+import PdfPicker from './PdfPicker';
 import '../../styles/application.css';
 
 function TextField({ id, label, limit, value, onChange, ...props }) {
@@ -24,25 +24,29 @@ function TextField({ id, label, limit, value, onChange, ...props }) {
 
 export default function ApplyModal({ job, onClose, onSuccess }) {
   const [coverLetter, setCoverLetter] = useState('');
-  const [resumeText, setResumeText] = useState('');
-  const [importing, setImporting] = useState(false);
-  const [imported, setImported] = useState(false);
+  const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const tooLong = resumeText.length > MAX_RESUME || coverLetter.length > MAX_COVER;
+  const tooLong = coverLetter.length > MAX_COVER;
+
+  function selectResume(files) {
+    const issue = files.length === 1 ? fileError(files[0]) : 'Choose one PDF résumé.';
+    setError(issue);
+    setResume(issue ? null : files[0]);
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (importing || loading || tooLong) return;
-    if (!resumeText.trim()) { setError('Resume text is required.'); return; }
+    if (loading || tooLong) return;
+    if (!resume) { setError('Choose a PDF résumé to apply.'); return; }
     setError('');
     setLoading(true);
     try {
-      const { application } = await api.applications.create({
-        job_id: job.id,
-        cover_letter: coverLetter,
-        resume_text: resumeText,
-      });
+      const body = new FormData();
+      body.append('job_id', job.id);
+      if (coverLetter.trim()) body.append('cover_letter', coverLetter.trim());
+      body.append('resume', resume, 'resume.pdf');
+      const { application } = await api.applications.create(body);
       onSuccess(application);
     } catch (err) {
       setError(err.message || 'Failed to submit. Please try again.');
@@ -68,38 +72,29 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
 
           <form onSubmit={handleSubmit} autoComplete="off">
             <div className="ap-body">
-              <p className="ap-note">
-                <strong>Use fictional details.</strong> HireOnyx stores your application when you submit.
-                The recruiter sees your name, email, résumé text and cover letter. No PDF is attached.
-              </p>
-              <PdfImport label={resumeText ? 'Replace text from PDF' : 'Import text from PDF'}
-                disabled={loading} hint="Try another PDF or paste text below."
-                onBusy={setImporting}
-                onParsed={({ rawText }) => {
-                  setResumeText(rawText);
-                  setImported(true);
-                  setError('');
-                }} />
-              {imported && (
-                <p role="status" className="ap-note">
-                  Imported text. Check for missing content and formatting errors before submitting.
-                </p>
-              )}
-              <TextField id="resume" label="Résumé text (required)" aria-label="Résumé text (required) — Paste text or edit your imported résumé"
-                rows={5} required disabled={loading || importing} value={resumeText} onChange={setResumeText}
-                limit={MAX_RESUME} placeholder="Paste your résumé or edit the text imported from your PDF." />
+              <div>
+                <div className="ap-label">Résumé (required)<span>PDF · 5 MB · 5 pages max</span></div>
+                <PdfPicker label={resume ? 'Replace PDF' : 'Choose a PDF résumé'}
+                  help="Use an unlocked PDF. Scans are welcome. Your file uploads only when you submit."
+                  file={resume} disabled={loading} onFiles={selectResume}
+                  onRemove={() => { setResume(null); setError(''); }} />
+              </div>
               <TextField id="cover" label="Cover Letter (optional)" rows={3}
                 disabled={loading} value={coverLetter} onChange={setCoverLetter} limit={MAX_COVER}
                 placeholder="What would you like the hiring team to know?" />
               <p className="ap-note">
-                We’ll email your verified address when you apply and when the recruiter updates your status.
+                <strong>Use fictional details.</strong> The recruiter can see your name, email, cover letter and résumé.
+                We store an encrypted, image-only PDF without clickable links, selectable text or file metadata.
+              </p>
+              <p className="ap-note">
+                We’ll email your verified address when you apply and when your status changes.
               </p>
             </div>
             <footer className="ap-actions">
-              {tooLong && <p role="alert">Shorten the text to fit the limits above.</p>}
+              {tooLong && <p role="alert">Shorten your cover letter to 5,000 characters.</p>}
               {error && <p role="alert">{error}</p>}
               <Dialog.Close type="button" disabled={loading} className="ap-btn">Cancel</Dialog.Close>
-              <button type="submit" disabled={loading || importing || tooLong} className="ap-btn ap-btn-primary">
+              <button type="submit" disabled={loading || !resume || tooLong} className="ap-btn ap-btn-primary">
                 {loading ? 'Submitting…' : 'Submit Application'}
               </button>
             </footer>

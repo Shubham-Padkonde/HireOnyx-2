@@ -13,10 +13,10 @@ export const getToken = () => token;
 export const setToken = value => { if (value !== token) adminToken = null; token = value; };
 export const clearToken = () => { token = null; adminToken = null; };
 
-export async function request(path, { method = 'GET', body, auth = true, signal, timeout = 40000 } = {}) {
+export async function request(path, { method = 'GET', body, auth = true, signal, timeout = 40000, pdf = false } = {}) {
   const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
   if (!base) throw new Error('The API address has not been configured.');
-  const headers = { Accept: 'application/json' };
+  const headers = { Accept: pdf ? 'application/pdf, application/json' : 'application/json' };
   const credential = auth ? getToken() : null;
   if (auth && !credential) throw new Error('Please sign in first.');
   if (credential) headers.Authorization = 'Bearer ' + credential;
@@ -27,14 +27,21 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   const deadline = AbortSignal.timeout(timeout);
-  let res, json;
+  let res, json, file;
   try {
     res = await fetch(base + path, {
       method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
       signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
       body: multipart ? body : JSON.stringify(body),
     });
-    json = await res.json();
+    if (pdf && res.ok) {
+      const blob = await res.blob();
+      if (blob.type.split(';')[0] === 'application/pdf' && await blob.slice(0, 5).text() === '%PDF-') {
+        file = blob;
+      }
+    } else {
+      json = await res.json();
+    }
   } catch (error) {
     if (signal?.aborted) throw error;
     if (deadline.aborted) throw new Error('The request timed out. Check for changes before retrying.', { cause: error });
@@ -46,6 +53,10 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   }
   if (credential && credential !== getToken() && path !== '/api/auth/logout') throw new DOMException('Session changed', 'AbortError');
   if (credential && credential === getToken() && res.status === 401) window.dispatchEvent(new Event('hireonyx:expired'));
+  if (pdf && res.ok) {
+    if (!file) throw new Error('The résumé PDF is unavailable.');
+    return file;
+  }
   if (!res.ok || json?.success !== true) {
     const error = new Error(typeof json?.error === 'string' ? json.error : 'Request failed.');
     error.status = res.status;
@@ -77,6 +88,7 @@ export const api = {
     recruiterAll: () => request('/api/applications/recruiter'),
     summary: () => request('/api/applications/recruiter?summary=true'),
     getOne: id => request('/api/applications/' + idPath(id)),
+    resume: (id, signal) => request('/api/applications/' + idPath(id) + '/resume', { signal, pdf: true }),
     updateStatus: (id, status) => request('/api/applications/' + idPath(id), { method: 'PATCH', body: { status } }),
   },
 };

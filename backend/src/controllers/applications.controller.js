@@ -1,3 +1,6 @@
+const { randomUUID } = require('node:crypto');
+const { flattenResume } = require('../services/flattenResume');
+const { encryptResume, decryptResume } = require('../services/resumeStorage');
 const pool = require('../db/pool');
 const { onlyFields, isUuid, isText, failure } = require('./review.validation');
 
@@ -9,34 +12,63 @@ const candidateTables = `FROM applications a
                          JOIN profiles p ON p.id = a.seeker_id
                          JOIN users u ON u.id = p.id`;
 
-exports.create = async (req, res) => {
-  if (!onlyFields(req.body, ['job_id', 'cover_letter', 'resume_text']) || !isUuid(req.body.job_id)) {
+exports.create = async (req, res, signal) => {
+  if (!onlyFields(req.body, ['job_id', 'cover_letter']) || !isUuid(req.body.job_id)) {
     return failure(res, 400, 'Invalid application or job ID.');
   }
-  const { job_id, cover_letter, resume_text } = req.body;
-  if (!isText(resume_text, 30000, { multiline: true })) {
-    return failure(res, 400, 'Enter résumé text of up to 30,000 characters.');
-  }
+  const { job_id, cover_letter } = req.body;
   if (cover_letter != null && !isText(cover_letter, 5000, { multiline: true, optional: true })) {
     return failure(res, 400, 'Enter a cover letter of up to 5,000 characters.');
   }
 
+  // Avoid rendering repeats or unavailable jobs. The insert trigger rechecks
+  // eligibility under locks after rendering, even if an approval changed.
+  const { rows: [job] } = await pool.query(
+    `SELECT EXISTS (SELECT FROM applications WHERE job_id=$1 AND seeker_id=$2) AS applied
+     FROM public_jobs WHERE id=$1`, [job_id, req.user.id]
+  );
+  if (!job) return failure(res, 409, 'This job is no longer accepting applications.');
+  if (job.applied) return failure(res, 409, "You've already applied to this job.");
+  const row = { id: randomUUID(), job_id, seeker_id: req.user.id };
+  const rendered = await flattenResume(req.file.buffer, signal);
+  if (signal.aborted) return;
+  const sealed = encryptResume(req.app.locals.resumeKey, row, rendered);
+  rendered.fill(0);
   try {
-    // check_open_application enforces public visibility under row locks,
-    // including if a reviewer revokes approval while the form is open.
     const { rows } = await pool.query(
-      `INSERT INTO applications (job_id, seeker_id, cover_letter, resume_text)
-       VALUES ($1, $2, $3, $4) RETURNING ${applicationFields}`,
-      [job_id, req.user.id, cover_letter?.trim() || null, resume_text.trim()]
+      `INSERT INTO applications (id, job_id, seeker_id, cover_letter, resume_pdf)
+       VALUES ($1, $2, $3, $4, $5) RETURNING ${applicationFields}`,
+      [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, sealed]
     );
     res.json({ success: true, application: rows[0] });
   } catch (err) {
     if (err.code === 'HX006') return failure(res, 403, 'Verify your email before applying.');
     if (err.code === 'HX001') return failure(res, 409, 'This job is no longer accepting applications.');
-    if (err.code === 'HX002') return failure(res, 400, 'Invalid application text.');
+    if (err.code === 'HX002') return failure(res, 400, 'Invalid application.');
     if (err.code === '23505') return failure(res, 409, "You've already applied to this job.");
     throw err;
   }
+};
+
+// Access follows the same live approval boundary as application details.
+// No reviewer privilege, signed URL, original filename or public storage path.
+exports.download = async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT a.id, a.job_id, a.seeker_id, a.resume_pdf
+     FROM applications a WHERE a.id = $1 AND a.resume_pdf IS NOT NULL AND (
+       ($3 = 'seeker' AND a.seeker_id = $2) OR
+       ($3 = 'recruiter' AND EXISTS (
+         SELECT FROM approved_jobs j WHERE j.id = a.job_id AND j.recruiter_id = $2
+       ))
+     )`, [req.params.id, req.user.id, req.user.role]
+  );
+  if (!rows.length) return failure(res, 404, 'Application unavailable.');
+  const bytes = decryptResume(req.app.locals.resumeKey, rows[0]);
+  res.set({
+    'Content-Disposition': 'attachment; filename="resume.pdf"',
+    'Content-Type': 'application/pdf',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+  }).send(bytes);
 };
 
 exports.mine = async (req, res) => {
@@ -74,7 +106,7 @@ exports.recruiterAll = async (req, res) => {
 
 exports.getOne = async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT ${candidateFields}, a.resume_text, a.cover_letter ${candidateTables}
+    `SELECT ${candidateFields}, a.resume_text, a.resume_pdf IS NOT NULL AS has_resume_pdf, a.cover_letter ${candidateTables}
      WHERE a.id = $1 AND j.recruiter_id = $2`, [req.params.id, req.user.id]
   );
   if (!rows.length) return failure(res, 404, 'Application unavailable.');
