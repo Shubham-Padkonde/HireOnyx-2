@@ -1,96 +1,97 @@
 const pool = require('../db/pool');
+const { onlyFields, isUuid, isText, failure } = require('./review.validation');
+
+const applicationFields = 'id, job_id, status, applied_at';
+const candidateFields = `a.id, a.job_id, a.status, a.applied_at, j.title AS job_title,
+                         json_build_object('full_name', p.full_name, 'email', u.email) AS profiles`;
+const candidateTables = `FROM applications a
+                         JOIN approved_jobs j ON j.id = a.job_id
+                         JOIN profiles p ON p.id = a.seeker_id
+                         JOIN users u ON u.id = p.id`;
 
 exports.create = async (req, res) => {
+  if (!onlyFields(req.body, ['job_id', 'cover_letter', 'resume_text']) || !isUuid(req.body.job_id)) {
+    return failure(res, 400, 'Invalid application or job ID.');
+  }
   const { job_id, cover_letter, resume_text } = req.body;
-  if (!job_id || !resume_text?.trim()) {
-    return res.status(400).json({ success: false, error: 'Resume text is required.' });
+  if (!isText(resume_text, 30000, { multiline: true })) {
+    return failure(res, 400, 'Enter résumé text of up to 30,000 characters.');
+  }
+  if (cover_letter != null && !isText(cover_letter, 5000, { multiline: true, optional: true })) {
+    return failure(res, 400, 'Enter a cover letter of up to 5,000 characters.');
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO applications (job_id, seeker_id, cover_letter, resume_text, status)
-       VALUES ($1, $2, $3, $4, 'applied')
-       RETURNING *`,
-      [job_id, req.user.id, cover_letter || null, resume_text]
+    // check_open_application enforces public visibility under row locks,
+    // including if a reviewer revokes approval while the form is open.
+    const { rows } = await pool.query(
+      `INSERT INTO applications (job_id, seeker_id, cover_letter, resume_text)
+       VALUES ($1, $2, $3, $4) RETURNING ${applicationFields}`,
+      [job_id, req.user.id, cover_letter?.trim() || null, resume_text.trim()]
     );
-    return res.json({ success: true, application: result.rows[0] });
+    res.json({ success: true, application: rows[0] });
   } catch (err) {
-    if (err.code === '23505') {
-      return res.status(400).json({ success: false, error: "You've already applied to this job." });
-    }
-    console.error('Create application error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to submit application.' });
+    if (err.code === 'HX001') return failure(res, 409, 'This job is no longer accepting applications.');
+    if (err.code === 'HX002') return failure(res, 400, 'Invalid application text.');
+    if (err.code === '23505') return failure(res, 409, "You've already applied to this job.");
+    throw err;
   }
 };
 
 exports.mine = async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT a.*, json_build_object('title', j.title, 'company', j.company, 'type', j.type, 'location', j.location) AS jobs
-       FROM applications a
-       JOIN jobs j ON j.id = a.job_id
-       WHERE a.seeker_id = $1
-       ORDER BY a.applied_at DESC`,
-      [req.user.id]
-    );
-    return res.json({ success: true, applications: result.rows });
-  } catch (err) {
-    console.error('My applications error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to fetch applications.' });
-  }
+  const { rows } = await pool.query(
+    `SELECT a.id, a.job_id, a.status, a.applied_at,
+       json_build_object('title', j.title, 'company', j.company, 'type', j.type,
+                         'location', j.location, 'available', visible.id IS NOT NULL) AS jobs
+     FROM applications a
+     JOIN jobs j ON j.id = a.job_id
+     LEFT JOIN public_jobs visible ON visible.id = j.id
+     WHERE a.seeker_id = $1
+     ORDER BY a.applied_at DESC`,
+    [req.user.id]
+  );
+  res.json({ success: true, applications: rows });
 };
 
 exports.checkOne = async (req, res) => {
-  try {
-    const result = await pool.query(
-      'SELECT * FROM applications WHERE job_id = $1 AND seeker_id = $2',
-      [req.params.jobId, req.user.id]
-    );
-    return res.json({ success: true, application: result.rows[0] || null });
-  } catch (err) {
-    console.error('Check application error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to check application.' });
-  }
+  const { rows } = await pool.query(
+    `SELECT ${applicationFields} FROM applications WHERE job_id = $1 AND seeker_id = $2`,
+    [req.params.jobId, req.user.id]
+  );
+  res.json({ success: true, application: rows[0] || null });
 };
 
 exports.recruiterAll = async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT a.*, json_build_object('full_name', p.full_name, 'email', p.email) AS profiles, j.title AS job_title
-       FROM applications a
-       JOIN profiles p ON p.id = a.seeker_id
-       JOIN jobs j ON j.id = a.job_id
-       WHERE j.recruiter_id = $1
-       ORDER BY a.applied_at DESC`,
-      [req.user.id]
-    );
-    return res.json({ success: true, applications: result.rows });
-  } catch (err) {
-    console.error('Recruiter applications error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to fetch candidates.' });
-  }
+  const sql = req.query.summary === 'true'
+    ? 'SELECT a.job_id, a.status, a.applied_at FROM applications a JOIN approved_jobs j ON j.id = a.job_id'
+    : `SELECT ${candidateFields} ${candidateTables}`;
+  const { rows } = await pool.query(
+    `${sql} WHERE j.recruiter_id = $1 ORDER BY a.applied_at DESC`, [req.user.id]
+  );
+  res.json({ success: true, applications: rows });
+};
+
+exports.getOne = async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT ${candidateFields}, a.resume_text, a.cover_letter ${candidateTables}
+     WHERE a.id = $1 AND j.recruiter_id = $2`, [req.params.id, req.user.id]
+  );
+  if (!rows.length) return failure(res, 404, 'Application unavailable.');
+  res.json({ success: true, application: rows[0] });
 };
 
 exports.updateStatus = async (req, res) => {
-  const { status } = req.body;
-  if (!['applied', 'reviewing', 'selected', 'rejected'].includes(status)) {
-    return res.status(400).json({ success: false, error: 'Invalid status.' });
+  if (!onlyFields(req.body, ['status']) ||
+      !['applied', 'reviewing', 'selected', 'rejected'].includes(req.body.status)) {
+    return failure(res, 400, 'Invalid status.');
   }
-
-  try {
-    const result = await pool.query(
-      `UPDATE applications a SET status = $1
-       WHERE a.id = $2
-         AND a.job_id IN (SELECT id FROM jobs WHERE recruiter_id = $3)
-       RETURNING a.*`,
-      [status, req.params.id, req.user.id]
-    );
-    if (result.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Application not found or not yours to update.' });
-    }
-    return res.json({ success: true, application: result.rows[0] });
-  } catch (err) {
-    console.error('Update application status error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to update status.' });
-  }
+  const { rows } = await pool.query(
+    `UPDATE applications a SET status = $1
+     WHERE a.id = $2 AND EXISTS (
+       SELECT FROM approved_jobs j WHERE j.id = a.job_id AND j.recruiter_id = $3 FOR SHARE
+     ) RETURNING ${applicationFields}`,
+    [req.body.status, req.params.id, req.user.id]
+  );
+  if (!rows.length) return failure(res, 404, 'Application unavailable.');
+  res.json({ success: true, application: rows[0] });
 };

@@ -1,14 +1,18 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { destination } from '../lib/destination';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, profile } = useAuth();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  if (profile) return <Navigate to={destination(profile, state?.from)} replace />;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -16,13 +20,13 @@ export default function Login() {
     const res = await login(email, password);
     setLoading(false);
     if (res.error) { setError(res.error.message || 'Invalid credentials.'); return; }
-    navigate(res.profile?.role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard');
+    navigate(destination(res.profile, state?.from), { replace: true });
   }
 
   const inputCls = "w-full h-input-height px-3 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all";
 
   return (
-    <div className="min-h-screen bg-page-bg flex items-center justify-center px-4 py-12">
+    <div className="min-h-[calc(100dvh-105px)] bg-page-bg flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-[400px]">
         {/* Card */}
         <div className="bg-surface-card border border-border-default rounded-2xl p-8 shadow-sm">
@@ -32,28 +36,28 @@ export default function Login() {
           </Link>
 
           <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">Welcome back</h1>
-          <p className="text-body-sm text-text-secondary mb-7">Sign in to continue to HireOnyx.</p>
+          <p className="text-body-sm text-text-secondary mb-7">This demo signs you out on refresh or after one hour.</p>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
-              <label className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-1.5">
+              <label htmlFor="email" className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-1.5">
                 Email address
               </label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)}
+              <input id="email" type="email" autoComplete="username" maxLength={254} value={email} onChange={e => setEmail(e.target.value)}
                 placeholder="you@example.com" required className={inputCls} />
             </div>
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em]">
+                <label htmlFor="password" className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em]">
                   Password
                 </label>
               </div>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)}
+              <input type="password" id="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••" required className={inputCls} />
             </div>
 
             {error && (
-              <div className="px-3 py-2 bg-error/5 border border-error/20 rounded-lg">
+              <div role="alert" className="px-3 py-2 bg-error/5 border border-error/20 rounded-lg">
                 <p className="text-body-sm text-error">{error}</p>
               </div>
             )}
@@ -72,7 +76,7 @@ export default function Login() {
 
           <p className="text-center text-body-sm text-text-secondary">
             New here?{' '}
-            <Link to="/signup" className="text-primary font-semibold hover:underline">Create an account</Link>
+            <Link state={state} to="/signup" className="text-primary font-semibold hover:underline">Create an account</Link>
           </p>
         </div>
       </div>

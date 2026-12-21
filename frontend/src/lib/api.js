@@ -1,48 +1,76 @@
-const BASE_URL = import.meta.env.VITE_BACKEND_URL;
-const TOKEN_KEY = 'hireonyx_token';
+// Keep bearer credentials in this tab's memory only. Remove the previous storage
+// key even when no one is logged in after the upgrade.
+try {
+  sessionStorage.removeItem('hireonyx_token');
+} catch {
+  // Session storage may be disabled.
+}
+let token = null;
+export const getToken = () => token;
+export const setToken = value => { token = value; };
+export const clearToken = () => { token = null; };
 
-export const getToken = () => sessionStorage.getItem(TOKEN_KEY);
-export const setToken = (token) => sessionStorage.setItem(TOKEN_KEY, token);
-export const clearToken = () => sessionStorage.removeItem(TOKEN_KEY);
-
-async function request(path, { method = 'GET', body, auth = true } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
-  if (auth) {
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+export async function request(path, { method = 'GET', body, auth = true, signal, timeout = 40000 } = {}) {
+  const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
+  if (!base) throw new Error('The API address has not been configured.');
+  const headers = { Accept: 'application/json' };
+  const credential = auth ? getToken() : null;
+  if (auth && !credential) throw new Error('Please sign in first.');
+  if (credential) headers.Authorization = 'Bearer ' + credential;
+  const multipart = body instanceof FormData;
+  if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
+  const deadline = AbortSignal.timeout(timeout);
+  let res, json;
+  try {
+    res = await fetch(base + path, {
+      method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
+      signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
+      body: multipart ? body : JSON.stringify(body),
+    });
+    json = await res.json();
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (deadline.aborted) throw new Error('The request timed out. Check for changes before retrying.', { cause: error });
+    throw new Error('Unable to reach HireOnyx. Please try again.', { cause: error });
   }
-
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    headers,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const json = await res.json();
-  if (!res.ok || !json.success) {
-    throw new Error(json.error || 'Request failed.');
+  if (credential && credential !== getToken() && path !== '/api/auth/logout') throw new DOMException('Session changed', 'AbortError');
+  if (credential && credential === getToken() && res.status === 401) window.dispatchEvent(new Event('hireonyx:expired'));
+  if (!res.ok || json?.success !== true) {
+    const error = new Error(typeof json?.error === 'string' ? json.error : 'Request failed.');
+    error.status = res.status;
+    throw error;
   }
   return json;
 }
 
+const idPath = id => encodeURIComponent(id);
 export const api = {
   auth: {
-    signup: (data) => request('/api/auth/signup', { method: 'POST', body: data, auth: false }),
-    login: (data) => request('/api/auth/login', { method: 'POST', body: data, auth: false }),
+    signup: data => request('/api/auth/signup', { method: 'POST', body: data, auth: false }),
+    login: data => request('/api/auth/login', { method: 'POST', body: data, auth: false }),
     me: () => request('/api/auth/me'),
+    logout: () => request('/api/auth/logout', { method: 'POST', timeout: 5000 }),
   },
   jobs: {
-    list: () => request('/api/jobs', { auth: false }),
-    getOne: (id) => request(`/api/jobs/${id}`, { auth: false }),
+    list: (params = {}, signal) => request('/api/jobs?' + new URLSearchParams(params), { auth: false, signal }),
+    getOne: id => request('/api/jobs/' + idPath(id), { auth: false }),
     mine: () => request('/api/jobs/mine'),
-    create: (data) => request('/api/jobs', { method: 'POST', body: data }),
-    update: (id, data) => request(`/api/jobs/${id}`, { method: 'PATCH', body: data }),
-    applicants: (id) => request(`/api/jobs/${id}/applicants`),
+    create: data => request('/api/jobs', { method: 'POST', body: data }),
+    update: (id, body) => request('/api/jobs/' + idPath(id), { method: 'PATCH', body }),
+    applicants: id => request('/api/jobs/' + idPath(id) + '/applicants'),
   },
   applications: {
-    create: (data) => request('/api/applications', { method: 'POST', body: data }),
+    create: data => request('/api/applications', { method: 'POST', body: data }),
     mine: () => request('/api/applications/mine'),
-    check: (jobId) => request(`/api/applications/check/${jobId}`),
+    check: jobId => request('/api/applications/check/' + idPath(jobId)),
     recruiterAll: () => request('/api/applications/recruiter'),
-    updateStatus: (id, status) => request(`/api/applications/${id}`, { method: 'PATCH', body: { status } }),
+    summary: () => request('/api/applications/recruiter?summary=true'),
+    getOne: id => request('/api/applications/' + idPath(id)),
+    updateStatus: (id, status) => request('/api/applications/' + idPath(id), { method: 'PATCH', body: { status } }),
+  },
+  review: {
+    jobs: () => request('/api/review/jobs'),
+    membership: (id, body) => request('/api/review/memberships/' + idPath(id), { method: 'PATCH', body }),
+    job: (id, body) => request('/api/review/jobs/' + idPath(id), { method: 'PATCH', body }),
   },
 };

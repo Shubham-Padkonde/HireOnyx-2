@@ -1,309 +1,175 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../../lib/api';
-import { daysAgo, stableMatch, formatDate } from '../../lib/utils';
-import RecruiterLayout from '../../components/layout/RecruiterLayout';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import * as Dialog from '@radix-ui/react-dialog';
 import toast from 'react-hot-toast';
+import { api } from '../../lib/api';
+import { formatDate } from '../../lib/utils';
+import StatusBadge from '../../components/applications/StatusBadge';
+import RecruiterLayout from '../../components/layout/RecruiterLayout';
+import LoadState from './LoadState';
+import useResource from './useResource';
 
-const STATUS_CFG = {
-  applied:   { label: 'Applied',   dot: 'bg-text-muted',      text: 'text-text-secondary' },
-  reviewing: { label: 'Reviewing', dot: 'bg-score-mid-text',  text: 'text-score-mid-text' },
-  selected:  { label: 'Selected',  dot: 'bg-score-high-text', text: 'text-score-high-text' },
-  rejected:  { label: 'Rejected',  dot: 'bg-error',           text: 'text-error' },
-};
+const STATUS_LABELS = { applied: 'Applied', reviewing: 'Reviewing', selected: 'Selected', rejected: 'Rejected' };
 
-const AVATAR_COLORS = [
-  'bg-blue-50 text-blue-700',
-  'bg-violet-50 text-violet-700',
-  'bg-emerald-50 text-emerald-700',
-  'bg-amber-50 text-amber-700',
-  'bg-rose-50 text-rose-700',
-];
+function ApplicationDetails({ id, onUpdate, reloadList }) {
+  const { data, loading, error, reload } = useResource(api.applications.getOne, id);
+  const [saving, setSaving] = useState(false);
+  const [newStatus, setNewStatus] = useState(null);
+  const app = data?.application;
+  const status = newStatus ?? app?.status;
 
-function StatusDot({ status }) {
-  const cfg = STATUS_CFG[status] || STATUS_CFG.applied;
+  async function updateStatus(next) {
+    setSaving(true);
+    try {
+      const { application } = await api.applications.updateStatus(id, next);
+      setNewStatus(application.status);
+      onUpdate(id, application.status);
+      toast.success(`Status updated to ${STATUS_LABELS[application.status]}.`);
+    } catch (err) {
+      toast.error(err.message || 'Could not change the status.');
+      // Recheck access in case a reviewer revoked company authorization.
+      reloadList();
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <div className="flex items-center gap-2">
-      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${cfg.dot}`} />
-      <span className={`text-[13px] font-medium ${cfg.text}`}>{cfg.label}</span>
+    <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 bg-black/40 z-[60]" />
+      <Dialog.Content className="fixed inset-y-0 right-0 z-[70] w-full sm:max-w-[480px] bg-surface-card border-l border-border-default flex flex-col shadow-2xl [overflow-wrap:anywhere]">
+        <div className="p-5 border-b border-border-default flex items-start justify-between gap-3">
+          <div>
+            <Dialog.Title className="text-headline-sm font-semibold text-text-primary">{app?.profiles.full_name || 'Application'}</Dialog.Title>
+            <Dialog.Description className="text-body-sm text-text-secondary">
+              {app ? `${app.job_title} · Applied ${formatDate(app.applied_at)}` : 'Application details'}
+            </Dialog.Description>
+          </div>
+          <Dialog.Close aria-label="Close application" className="rounded-lg hover:bg-surface-container-low text-text-secondary p-1">
+            <span className="material-symbols-outlined" aria-hidden="true">close</span>
+          </Dialog.Close>
+        </div>
+        {loading || error ? <LoadState label="application" error={error} reload={reload} /> : (
+          <>
+            <div className="flex-1 overflow-y-auto p-5 space-y-5 text-body-base text-text-secondary">
+              <div className="flex flex-wrap items-center gap-3">
+                <span>{app.profiles.email}</span>
+                <StatusBadge status={status} />
+              </div>
+              <section>
+                <h3 className="font-semibold text-text-primary mb-2">Cover letter</h3>
+                <p className="whitespace-pre-wrap">{app.cover_letter || 'No cover letter provided.'}</p>
+              </section>
+              <section>
+                <h3 className="font-semibold text-text-primary mb-2">Résumé text</h3>
+                <p className="bg-surface-container-low rounded-lg p-4 whitespace-pre-wrap">{app.resume_text || 'No résumé text provided.'}</p>
+              </section>
+            </div>
+            <div className="p-4 border-t border-border-default flex flex-wrap gap-2 text-body-sm font-medium text-text-primary">
+              {status !== 'applied' && (
+                <button onClick={() => updateStatus('applied')} disabled={saving}
+                  className="py-2 px-3 text-text-secondary hover:underline disabled:opacity-50">
+                  Reset to applied
+                </button>
+              )}
+              <button onClick={() => updateStatus('reviewing')} disabled={saving || status === 'reviewing'}
+                className="flex-1 py-2 px-3 border border-border-default rounded-lg hover:bg-surface-container-low disabled:opacity-50">
+                Mark reviewing
+              </button>
+              <button onClick={() => updateStatus('selected')} disabled={saving || status === 'selected'}
+                className="flex-1 py-2 px-3 bg-primary-container text-white rounded-lg hover:opacity-90 disabled:opacity-50">
+                Select
+              </button>
+              <button onClick={() => updateStatus('rejected')} disabled={saving || status === 'rejected'}
+                className="flex-1 py-2 px-3 border border-border-default rounded-lg text-error hover:bg-surface-container-low disabled:opacity-50">
+                Reject
+              </button>
+            </div>
+          </>
+        )}
+      </Dialog.Content>
+    </Dialog.Portal>
+  );
+}
+
+function CandidateList({ initialApplications, job, reload }) {
+  const [apps, setApps] = useState(initialApplications);
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const query = search.trim().toLowerCase();
+  const filtered = apps.filter(app =>
+    (filter === 'all' || app.status === filter) &&
+    [app.profiles.full_name, app.profiles.email, app.job_title, job?.title].some(value => value?.toLowerCase().includes(query))
+  );
+  const counts = { all: apps.length, applied: 0, reviewing: 0, selected: 0, rejected: 0 };
+  for (const app of apps) counts[app.status]++;
+
+  function onUpdate(id, status) {
+    setApps(current => current.map(app => app.id === id ? { ...app, status } : app));
+  }
+
+  return (
+    <div className="[overflow-wrap:anywhere]">
+      <h1 className="font-bold text-[26px] text-text-primary tracking-tight">{job ? job.title : 'Candidates'}</h1>
+      <p className="text-body-sm text-text-secondary mt-1 mb-5">
+        {job && `${job.company} · `}{apps.length} applications · {counts.reviewing} in review · {counts.selected} selected
+      </p>
+
+      <div className="flex flex-wrap items-center gap-3 mb-5">
+        <div className="flex flex-wrap items-center gap-1">
+          {Object.entries({ all: 'All', ...STATUS_LABELS }).map(([value, label]) => (
+            <button key={value} onClick={() => setFilter(value)} aria-pressed={filter === value}
+              className={`px-3 py-2 rounded-lg text-body-sm font-medium ${filter === value ? 'bg-accent-light text-primary' : 'text-text-secondary hover:text-primary'}`}>
+              {label} ({counts[value]})
+            </button>
+          ))}
+        </div>
+        <input value={search} onChange={e => setSearch(e.target.value)} type="search" aria-label="Search candidates" placeholder="Search candidates…"
+          className="flex-1 basis-48 min-w-0 h-10 px-3 bg-surface-card border border-border-default rounded-lg text-body-sm text-text-primary" />
+        <button onClick={reload} className="text-body-sm text-primary hover:underline">Refresh</button>
+      </div>
+
+      <Dialog.Root open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}>
+        <div className="bg-surface-card border border-border-default rounded-xl divide-y divide-border-default">
+          {filtered.length === 0 ? (
+            <p className="text-body-base text-text-secondary py-16 px-4 text-center">
+              {apps.length === 0 ? 'No applications to show.' : 'No candidates match these filters.'}
+            </p>
+          ) : filtered.map(app => (
+            <article key={app.id} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
+              <div className="min-w-0 flex-1 basis-52">
+                <p className="font-semibold text-body-base text-text-primary">{app.profiles.full_name}</p>
+                <p className="text-body-sm text-text-secondary">{app.profiles.email}</p>
+                <p className="text-body-sm text-text-secondary">{!job && `${app.job_title} · `}Applied {formatDate(app.applied_at)}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <StatusBadge status={app.status} />
+                <button onClick={() => setSelected(app.id)} aria-label={`View application from ${app.profiles.full_name}`}
+                  className="py-2 px-4 text-body-sm font-medium text-primary bg-accent-light rounded-lg hover:underline">
+                  View
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+        {selected && <ApplicationDetails key={selected} id={selected} onUpdate={onUpdate} reloadList={reload} />}
+      </Dialog.Root>
     </div>
   );
 }
 
-function Drawer({ app, onClose, onStatusChange }) {
-  const [updating, setUpdating] = useState(false);
-
-  async function updateStatus(status) {
-    setUpdating(true);
-    try {
-      await api.applications.updateStatus(app.id, status);
-      onStatusChange(app.id, status);
-      toast.success(`Status → ${STATUS_CFG[status]?.label || status}`);
-    } catch {
-      toast.error('Failed to update status.');
-    } finally {
-      setUpdating(false);
-    }
-  }
-
-  const initials = app.profiles?.full_name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || '?';
-  const colorIdx = initials.charCodeAt(0) % AVATAR_COLORS.length;
-
-  return (
-    <>
-      <div className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-40" onClick={onClose} />
-      <div className="fixed right-0 top-0 h-full w-[480px] max-w-[100vw] bg-surface-card border-l border-border-strong z-50 flex flex-col shadow-2xl"
-        style={{ animation: 'slideIn 0.15s cubic-bezier(0.16,1,0.3,1)' }}>
-        <style>{`@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}`}</style>
-
-        {/* Header */}
-        <div className="p-6 border-b border-border-default flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-[13px] flex-shrink-0 ${AVATAR_COLORS[colorIdx]}`}>
-              {initials}
-            </div>
-            <div>
-              <h3 className="font-semibold text-[17px] text-text-primary leading-tight">{app.profiles?.full_name || 'Unknown'}</h3>
-              <p className="text-[13px] text-text-secondary mt-0.5">{app.profiles?.email}</p>
-              <p className="font-mono text-[11px] text-text-muted mt-0.5">Applied {formatDate(app.applied_at)}</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-surface-container-low text-text-muted hover:text-text-primary transition-colors">
-            <span className="material-symbols-outlined text-[18px]">close</span>
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Applied for */}
-          <div>
-            <p className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-2">Applied for</p>
-            <div className="flex items-center gap-2 px-3 py-2 bg-surface-container-low border border-border-default rounded-lg">
-              <span className="material-symbols-outlined text-[16px] text-text-muted">work</span>
-              <span className="text-[13px] font-medium text-text-primary">{app.job_title}</span>
-            </div>
-          </div>
-
-          {/* Current status */}
-          <div>
-            <p className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-2">Current status</p>
-            <StatusDot status={app.status} />
-          </div>
-
-          {/* Cover letter */}
-          <div>
-            <p className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-2">Cover letter</p>
-            {app.cover_letter ? (
-              <p className="text-[14px] text-text-secondary leading-relaxed italic border-l-2 border-border-default pl-3">
-                "{app.cover_letter}"
-              </p>
-            ) : (
-              <p className="text-[13px] text-text-muted">No cover letter provided.</p>
-            )}
-          </div>
-
-          {/* Resume */}
-          {app.resume_text && (
-            <div>
-              <p className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-2">Resume</p>
-              <div className="bg-surface-container-low border border-border-default rounded-lg p-4 font-mono text-[12px] text-text-secondary leading-relaxed max-h-52 overflow-y-auto whitespace-pre-wrap">
-                {app.resume_text}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Footer actions */}
-        <div className="p-5 border-t border-border-default bg-surface-container-low flex items-center gap-2">
-          <button onClick={() => updateStatus('reviewing')} disabled={updating || app.status === 'reviewing'}
-            className="flex-1 h-9 border border-border-default bg-surface-card text-text-primary text-[13px] font-medium rounded-lg hover:bg-surface-container-high transition-colors disabled:opacity-40">
-            Mark Reviewing
-          </button>
-          <button onClick={() => updateStatus('selected')} disabled={updating || app.status === 'selected'}
-            className="flex-1 h-9 bg-primary-container text-white text-[13px] font-semibold rounded-lg hover:opacity-90 transition-opacity disabled:opacity-40">
-            Select
-          </button>
-          <button onClick={() => updateStatus('rejected')} disabled={updating || app.status === 'rejected'}
-            className="h-9 px-3 border border-error/30 text-error text-[13px] font-medium rounded-lg hover:bg-error/5 transition-colors disabled:opacity-40">
-            Reject
-          </button>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function SkeletonRow() {
-  return (
-    <tr className="border-b border-border-default animate-pulse">
-      <td className="px-6 h-row-height"><div className="flex items-center gap-3"><div className="w-8 h-8 rounded-full bg-surface-container-high flex-shrink-0" /><div className="space-y-1.5"><div className="h-3.5 bg-surface-container-high rounded w-28" /><div className="h-2.5 bg-surface-container-high rounded w-36" /></div></div></td>
-      <td className="px-6"><div className="h-3 bg-surface-container-high rounded w-32" /></td>
-      <td className="px-6"><div className="flex items-center gap-2"><div className="w-2 h-2 bg-surface-container-high rounded-full" /><div className="h-3 bg-surface-container-high rounded w-16" /></div></td>
-      <td className="px-6"><div className="h-6 bg-surface-container-high rounded-full w-14" /></td>
-      <td className="px-6"><div className="h-3 bg-surface-container-high rounded w-14" /></td>
-      <td className="px-6"><div className="h-7 bg-surface-container-high rounded-lg w-12" /></td>
-    </tr>
-  );
-}
-
-export default function Candidates() {
-  const [apps, setApps] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState(null);
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [search, setSearch] = useState('');
-
-  useEffect(() => {
-    api.applications.recruiterAll()
-      .then(({ applications }) => setApps(applications || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  function handleStatusChange(appId, status) {
-    setApps(prev => prev.map(a => a.id === appId ? { ...a, status } : a));
-    if (selected?.id === appId) setSelected(prev => ({ ...prev, status }));
-  }
-
-  const filtered = apps.filter(a => {
-    const matchStatus = statusFilter === 'all' || a.status === statusFilter;
-    const q = search.toLowerCase();
-    const matchSearch = !q
-      || a.profiles?.full_name?.toLowerCase().includes(q)
-      || a.profiles?.email?.toLowerCase().includes(q)
-      || a.job_title?.toLowerCase().includes(q);
-    return matchStatus && matchSearch;
-  });
-
-  const counts = { all: apps.length, applied: 0, reviewing: 0, selected: 0, rejected: 0 };
-  apps.forEach(a => { if (counts[a.status] !== undefined) counts[a.status]++; });
-
+export default function Candidates({ jobId }) {
+  const loader = jobId ? api.jobs.applicants : api.applications.recruiterAll;
+  const { data, loading, error, reload } = useResource(loader, jobId);
   return (
     <RecruiterLayout>
-      <div className="px-4 md:px-margin-page pt-6 md:pt-8 pb-16 max-w-[1280px] mx-auto w-full">
-
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          <div>
-            <h1 className="font-bold text-[26px] text-text-primary tracking-tight">Candidates</h1>
-            <p className="text-body-sm text-text-secondary mt-1">
-              {apps.length} total · {counts.reviewing} in review · {counts.selected} selected
-            </p>
-          </div>
-        </div>
-
-        {/* Filter tabs + search */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">
-          <div className="flex items-center gap-1 p-1 bg-surface-container-low border border-border-default rounded-lg flex-wrap">
-            {[
-              ['all', 'All'],
-              ['applied', 'Applied'],
-              ['reviewing', 'Reviewing'],
-              ['selected', 'Selected'],
-              ['rejected', 'Rejected'],
-            ].map(([val, label]) => (
-              <button key={val} onClick={() => setStatusFilter(val)}
-                className={`px-3 py-1.5 rounded-md text-[12px] font-medium transition-colors flex items-center gap-1.5 ${
-                  statusFilter === val
-                    ? 'bg-surface-card text-text-primary shadow-sm border border-border-default'
-                    : 'text-text-secondary hover:text-text-primary'
-                }`}>
-                {label}
-                <span className={`font-mono text-[10px] ${statusFilter === val ? 'text-primary' : 'text-text-muted'}`}>
-                  {counts[val]}
-                </span>
-              </button>
-            ))}
-          </div>
-          <div className="relative w-full sm:w-64">
-            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-text-muted text-[18px]">search</span>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search candidates…"
-              className="w-full h-[36px] pl-9 pr-4 bg-surface-card border border-border-default rounded-lg text-[13px] text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all" />
-          </div>
-        </div>
-
-        {/* Table */}
-        <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
-          <div className="overflow-x-auto">
-          <table className="w-full min-w-[600px] text-left border-collapse">
-            <thead>
-              <tr className="h-8 bg-surface-container-low border-b border-border-default">
-                {['Candidate', 'Applied for', 'Status', 'Match Score', 'Applied', 'Action'].map(h => (
-                  <th key={h} className="px-6 font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.06em]">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)
-              ) : filtered.length === 0 ? (
-                <tr><td colSpan={6}>
-                  <div className="flex flex-col items-center justify-center py-20">
-                    <span className="material-symbols-outlined text-[48px] text-border-default mb-4">people</span>
-                    <p className="text-[15px] font-medium text-text-primary mb-1">
-                      {apps.length === 0 ? 'No candidates yet' : 'No candidates match filters'}
-                    </p>
-                    <p className="text-body-sm text-text-muted">
-                      {apps.length === 0 ? 'Candidates will appear here once they apply to your jobs.' : 'Try changing the status filter.'}
-                    </p>
-                  </div>
-                </td></tr>
-              ) : filtered.map(app => {
-                const initials = app.profiles?.full_name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || '?';
-                const colorIdx = initials.charCodeAt(0) % AVATAR_COLORS.length;
-                const score = stableMatch(app.job_id);
-                const scoreCls = score >= 90 ? 'score-high' : score >= 75 ? 'score-mid' : score >= 60 ? 'score-low' : 'score-none';
-
-                return (
-                  <tr key={app.id} onClick={() => setSelected(app)}
-                    className="border-b border-border-default last:border-0 hover:bg-surface-container-low transition-colors cursor-pointer group">
-                    <td className="px-6 h-row-height">
-                      <div className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] flex-shrink-0 ${AVATAR_COLORS[colorIdx]}`}>
-                          {initials}
-                        </div>
-                        <div>
-                          <p className="text-[14px] font-medium text-text-primary group-hover:text-primary transition-colors">
-                            {app.profiles?.full_name || 'Unknown'}
-                          </p>
-                          <p className="text-[12px] text-text-muted">{app.profiles?.email}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 text-[13px] text-text-secondary">{app.job_title}</td>
-                    <td className="px-6"><StatusDot status={app.status} /></td>
-                    <td className="px-6">
-                      <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${scoreCls}`}>
-                        <div className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />
-                        <span className="font-mono text-[11px] font-semibold">{score}%</span>
-                      </div>
-                    </td>
-                    <td className="px-6 font-mono text-[12px] text-text-muted">{daysAgo(app.applied_at)}</td>
-                    <td className="px-6">
-                      <button className="h-8 px-3 text-[12px] font-medium text-primary border border-primary/20 bg-accent-light rounded-lg hover:opacity-80 transition-opacity opacity-0 group-hover:opacity-100">
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          </div>
-          {!loading && filtered.length > 0 && (
-            <div className="px-6 py-3 border-t border-border-default bg-surface-container-low">
-              <span className="font-mono text-[11px] text-text-muted">
-                {filtered.length} candidate{filtered.length !== 1 ? 's' : ''}
-              </span>
-            </div>
-          )}
-        </div>
+      <div className="px-4 md:px-margin-page py-8 max-w-[1280px] mx-auto">
+        {jobId && <Link to="/recruiter/jobs" className="text-body-sm text-primary hover:underline inline-block mb-4">Back to my jobs</Link>}
+        {loading || error ? <LoadState label="applications" error={error} reload={reload} /> : (
+          <CandidateList initialApplications={jobId ? data.applicants : data.applications} job={data.job} reload={reload} />
+        )}
       </div>
-
-      {selected && (
-        <Drawer app={selected} onClose={() => setSelected(null)} onStatusChange={handleStatusChange} />
-      )}
     </RecruiterLayout>
   );
 }

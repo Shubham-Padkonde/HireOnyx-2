@@ -1,91 +1,39 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { formatSalary } from '../../lib/utils';
 import JobTypeBadge from './JobTypeBadge';
-import { daysAgo, formatSalary } from '../../lib/utils';
+import MatchBadge from '../ai/MatchBadge';
 
-export default function JobCard({ job }) {
-  const navigate = useNavigate();
+export default function JobCard({ job, compare, matching, match }) {
+  const initial = job.company?.[0]?.toUpperCase() || '?';
   const salary = formatSalary(job.salary_min, job.salary_max);
+  const avatar = initial.charCodeAt(0) % 2 === 0
+    ? 'bg-accent-light text-primary' : 'bg-surface-container-high text-text-secondary';
 
   return (
-    <div
-      onClick={() => navigate(`/jobs/${job.id}`)}
-      style={{
-        background: 'var(--bg-surface)',
-        border: '1px solid var(--border)',
-        borderRadius: '10px',
-        padding: '24px',
-        cursor: 'pointer',
-        display: 'flex',
-        flexDirection: 'column',
-        transition: 'all 0.2s ease',
-      }}
-      onMouseEnter={e => {
-        e.currentTarget.style.borderColor = 'var(--border-accent)';
-        e.currentTarget.style.transform = 'translateY(-2px)';
-        e.currentTarget.style.boxShadow = '0 0 0 1px var(--border-accent), 0 4px 20px rgba(0,0,0,0.5)';
-      }}
-      onMouseLeave={e => {
-        e.currentTarget.style.borderColor = 'var(--border)';
-        e.currentTarget.style.transform = 'translateY(0)';
-        e.currentTarget.style.boxShadow = 'none';
-      }}
-    >
-      {/* Top row */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
-        <span style={{ color: 'var(--text-muted)', fontSize: '13px', fontWeight: 400 }}>
-          {job.company}
-        </span>
-        <JobTypeBadge type={job.type} />
-      </div>
-
-      {/* Title */}
-      <h3 style={{
-        fontFamily: '"DM Sans", sans-serif',
-        fontWeight: 600,
-        fontSize: '18px',
-        color: 'var(--text-primary)',
-        margin: '12px 0 0',
-        lineHeight: 1.3,
-      }}>
-        {job.title}
-      </h3>
-
-      {/* Meta */}
-      <div style={{ display: 'flex', gap: '16px', marginTop: '10px', flexWrap: 'wrap' }}>
-        <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>📍 {job.location}</span>
-        <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>🕐 {daysAgo(job.created_at)}</span>
-      </div>
-
-      {/* Salary */}
-      {salary && (
-        <div style={{ marginTop: '8px' }}>
-          <span style={{ color: 'var(--status-selected)', fontSize: '13px', fontWeight: 500 }}>{salary}</span>
+    <Link to={`/jobs/${job.id}`}
+      className="flex items-center px-4 gap-3 min-h-[64px] py-3 hover:bg-surface-container-low transition-colors group lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_1fr_1fr_1.3fr] lg:px-6 lg:gap-4">
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <div aria-hidden="true" className={`hidden sm:flex w-8 h-8 items-center justify-center font-bold text-sm rounded-lg border border-border-default flex-shrink-0 ${avatar}`}>
+          {initial}
         </div>
-      )}
-
-      {/* Skills */}
-      {job.skills_required?.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '16px' }}>
-          {job.skills_required.slice(0, 3).map(skill => (
-            <span key={skill} style={{
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border)',
-              borderRadius: '4px',
-              fontFamily: '"JetBrains Mono", monospace',
-              fontSize: '11px',
-              color: 'var(--text-secondary)',
-              padding: '3px 8px',
-            }}>
-              {skill}
-            </span>
-          ))}
+        <div className="min-w-0">
+          <div className="font-medium text-[14px] text-text-primary group-hover:text-primary transition-colors truncate">{job.title}</div>
+          <div className="text-[12px] text-text-secondary truncate">
+            {job.company}<span className="lg:hidden"> · {job.location}</span>
+          </div>
+          {salary && <div className="lg:hidden text-[12px] text-text-secondary">{salary}</div>}
         </div>
-      )}
-
-      {/* CTA */}
-      <div style={{ marginTop: '16px', textAlign: 'right' }}>
-        <span style={{ color: 'var(--accent)', fontSize: '13px', fontWeight: 500 }}>View Job →</span>
       </div>
-    </div>
+      <div className="hidden lg:flex min-w-0 items-center gap-1 text-body-sm text-text-secondary">
+        <span className="material-symbols-outlined text-[14px] text-text-muted" aria-hidden="true">location_on</span>
+        <span className="truncate">{job.location}</span>
+      </div>
+      <div className="hidden lg:block"><JobTypeBadge type={job.type} /></div>
+      <div className="hidden lg:block font-mono text-[13px] text-text-primary">{salary || '—'}</div>
+      <div className="flex items-center justify-end gap-1 flex-shrink-0 max-w-[45%] lg:max-w-none">
+        {compare && <MatchBadge match={match} loading={matching} />}
+        <span className="material-symbols-outlined text-text-muted group-hover:text-primary text-[16px]" aria-hidden="true">chevron_right</span>
+      </div>
+    </Link>
   );
 }

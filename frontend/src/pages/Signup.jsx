@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { destination } from '../lib/destination';
 import { useAuth } from '../context/AuthContext';
 
 export default function Signup() {
-  const { signup } = useAuth();
+  const { signup, profile } = useAuth();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('');
+  const [role, setRole] = useState(state?.from === '/post-job' ? 'recruiter' : '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  if (profile) return <Navigate to={destination(profile, state?.from)} replace />;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -18,16 +22,15 @@ export default function Signup() {
     setError(''); setLoading(true);
     const res = await signup(email, password, fullName, role);
     if (res.error) { setLoading(false); setError(res.error.message || 'Signup failed.'); return; }
-    await new Promise(r => setTimeout(r, 600));
     setLoading(false);
-    navigate(role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard');
+    navigate(destination(res.profile, state?.from), { replace: true });
   }
 
   const inputCls = "w-full h-input-height px-3 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all";
   const labelCls = "block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-1.5";
 
   return (
-    <div className="min-h-screen bg-page-bg flex items-center justify-center px-4 py-12">
+    <div className="min-h-[calc(100dvh-105px)] bg-page-bg flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-[420px]">
         <div className="bg-surface-card border border-border-default rounded-2xl p-8 shadow-sm">
           {/* Logo */}
@@ -36,31 +39,31 @@ export default function Signup() {
           </Link>
 
           <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">Create your account</h1>
-          <p className="text-body-sm text-text-secondary mb-7">Join thousands hiring and being hired on HireOnyx.</p>
+          <p className="text-body-sm text-text-secondary mb-7">Use an example.test email and a unique password. Recruiters need separate company and listing approval.</p>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
-              <label className={labelCls}>Full name</label>
-              <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Jane Smith" required className={inputCls} />
+              <label htmlFor="name" className={labelCls}>Full name</label>
+              <input id="name" type="text" maxLength={100} autoComplete="name" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Jane Smith" required className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Email address</label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required className={inputCls} />
+              <label htmlFor="email" className={labelCls}>Email address</label>
+              <input id="email" type="email" autoComplete="username" maxLength={254} value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Password</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Min. 6 characters" required className={inputCls} />
+              <label htmlFor="password" className={labelCls}>Password</label>
+              <input type="password" id="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} minLength={12} placeholder="At least 12 characters" required className={inputCls} />
             </div>
 
             {/* Role selector */}
             <div>
-              <label className={labelCls}>I am a</label>
+              <p className={labelCls}>I am a</p>
               <div className="grid grid-cols-2 gap-3">
                 {[
                   { value: 'seeker', icon: 'person_search', label: 'Job Seeker', desc: "I'm looking for a job" },
                   { value: 'recruiter', icon: 'business_center', label: 'Recruiter', desc: 'I want to hire talent' },
                 ].map(opt => (
-                  <button key={opt.value} type="button" onClick={() => setRole(opt.value)}
+                  <button key={opt.value} type="button" aria-pressed={role === opt.value} onClick={() => setRole(opt.value)}
                     className={`p-4 rounded-xl text-left border-2 transition-all ${role === opt.value
                       ? 'border-primary-container bg-accent-light'
                       : 'border-border-default hover:border-primary-container/40 hover:bg-surface-container-low'}`}>
@@ -73,7 +76,7 @@ export default function Signup() {
             </div>
 
             {error && (
-              <div className="px-3 py-2 bg-error/5 border border-error/20 rounded-lg">
+              <div role="alert" className="px-3 py-2 bg-error/5 border border-error/20 rounded-lg">
                 <p className="text-body-sm text-error">{error}</p>
               </div>
             )}
@@ -92,7 +95,7 @@ export default function Signup() {
 
           <p className="text-center text-body-sm text-text-secondary">
             Already have an account?{' '}
-            <Link to="/login" className="text-primary font-semibold hover:underline">Sign in</Link>
+            <Link state={state} to="/login" className="text-primary font-semibold hover:underline">Sign in</Link>
           </p>
         </div>
       </div>

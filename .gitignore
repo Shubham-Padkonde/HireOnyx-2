@@ -37,3 +37,11 @@ Thumbs.db
 
 # Internal docs
 document.txt
+
+# Keep local secrets and generated test output out of version control.
+.env.*
+!.env.example
+*.pem
+*.key
+coverage/
+*.tsbuildinfo

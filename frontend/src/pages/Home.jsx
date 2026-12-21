@@ -1,208 +1,121 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { formatSalary } from '../lib/utils';
+import { useAuth } from '../context/AuthContext';
+import { formatSalary, formatType } from '../lib/utils';
 import Footer from '../components/layout/Footer';
 
-function JobRow({ job }) {
-  const navigate = useNavigate();
-  const initials = job.company?.[0]?.toUpperCase() || '?';
-  const palettes = [
-    'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',
-    'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-400',
-    'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400',
-    'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',
-    'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-400',
-  ];
-  const palette = palettes[initials.charCodeAt(0) % palettes.length];
+const exampleSkills = ['React', 'CSS'];
 
+function MatchExample() {
+  const [skills, setSkills] = useState(['React']);
+  const percent = Math.round(100 * skills.length / exampleSkills.length);
+  function toggle(name) {
+    setSkills(selected => selected.includes(name) ? selected.filter(x => x !== name) : [...selected, name]);
+  }
   return (
-    <div
-      onClick={() => navigate(`/jobs/${job.id}`)}
-      className="group flex items-center gap-4 px-6 py-4 hover:bg-surface-container-low transition-colors cursor-pointer"
-    >
-      {/* Avatar */}
-      <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm flex-shrink-0 border border-border-default ${palette}`}>
-        {initials}
+    <section className="rounded-2xl border border-border-default bg-surface-card shadow-sm p-6 md:p-7">
+      <div className="flex items-center gap-2 mb-3 text-primary font-semibold text-xs uppercase tracking-widest">
+        <span className="material-symbols-outlined" aria-hidden="true">science</span>
+        Interactive example
       </div>
+      <h2 className="text-xl font-bold tracking-tight">Frontend developer</h2>
+      <p className="mt-2 text-body-sm text-text-secondary">This sample role requires React and CSS. Select the skills in a fictional résumé.</p>
+      <div className="flex flex-wrap gap-2 mt-5">
+        {exampleSkills.map(name => (
+          <button type="button" key={name} aria-pressed={skills.includes(name)} onClick={() => toggle(name)}
+            className="flex items-center gap-2 rounded-lg font-medium px-3 py-2 text-body-sm border border-border-default aria-pressed:bg-accent-light aria-pressed:text-primary aria-pressed:border-primary">
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{skills.includes(name) ? 'check' : 'add'}</span>
+            {name}
+          </button>
+        ))}
+      </div>
+      <div className="mt-6 pt-5 border-t border-border-default" aria-live="polite">
+        <div className="flex justify-between items-center text-body-base font-semibold">
+          Keyword match <span className="text-primary text-xl tabular-nums">{percent}%</span>
+        </div>
+        <div aria-hidden="true" className="mt-3 h-2 rounded-full overflow-hidden bg-surface-container-high">
+          <div className="h-full bg-primary rounded-full motion-safe:transition-all" style={{ width: percent + '%' }} />
+        </div>
+        <p className="mt-3 text-body-sm text-text-secondary">{skills.length} of {exampleSkills.length} required skills. Only the applicant sees this comparison.</p>
+      </div>
+    </section>
+  );
+}
 
-      {/* Info */}
-      <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-semibold text-text-primary group-hover:text-primary transition-colors truncate">
-          {job.title}
-        </p>
-        <p className="text-body-sm text-text-secondary flex items-center gap-1.5 flex-wrap">
-          <span>{job.company}</span>
-          <span className="text-border-default">·</span>
-          <span>{job.location}</span>
-          {job.salary_min && (
-            <>
-              <span className="text-border-default">·</span>
-              <span className="font-medium text-text-primary">{formatSalary(job.salary_min, job.salary_max)}</span>
-            </>
-          )}
-        </p>
+function JobRow({ job }) {
+  const salary = formatSalary(job.salary_min, job.salary_max);
+  return (
+    <Link to={'/jobs/' + job.id} className="group flex gap-4 items-center p-5 hover:bg-surface-container-low">
+      <span aria-hidden="true" className="w-10 h-10 rounded-xl bg-accent-light text-primary grid place-items-center font-bold shrink-0">
+        {job.company[0]?.toUpperCase()}
+      </span>
+      <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
+        <h3 className="text-[16px] font-semibold group-hover:text-primary">{job.title}</h3>
+        <p className="text-body-sm text-text-secondary">{[job.company, job.location, formatType(job.type), salary].filter(Boolean).join(' · ')}</p>
       </div>
-
-      {/* Meta */}
-      <div className="flex items-center gap-4 flex-shrink-0">
-        <span className="font-mono text-[11px] text-text-muted hidden lg:block uppercase tracking-widest">
-          ID: {String(job.id).slice(-6).toUpperCase()}
-        </span>
-        <span className="material-symbols-outlined text-[18px] text-text-muted group-hover:text-primary transition-colors">
-          chevron_right
-        </span>
-      </div>
-    </div>
+      <span aria-hidden="true" className="material-symbols-outlined text-text-secondary group-hover:text-primary">arrow_forward</span>
+    </Link>
   );
 }
 
 export default function Home() {
-  const navigate = useNavigate();
-  const [jobs, setJobs] = useState([]);
-
+  const { profile } = useAuth();
+  const [jobs, setJobs] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    api.jobs.list().then(({ jobs }) => setJobs((jobs || []).slice(0, 5))).catch(() => {});
-  }, []);
-
+    let active = true;
+    api.jobs.list({ limit: 5 })
+      .then(({ jobs }) => { if (active) setJobs(jobs); })
+      .catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [attempt]);
   return (
-    <div className="min-h-screen flex flex-col">
-
-      {/* ── HERO ── */}
-      <section className="max-w-[1440px] mx-auto w-full px-4 md:px-margin-page pt-10 pb-10 md:pt-20 md:pb-20">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-10 border-b border-border-default pb-14">
-
-          {/* Left — copy */}
-          <div className="max-w-2xl">
-            <p className="font-mono text-[11px] font-semibold text-primary uppercase tracking-[0.12em] mb-5 flex items-center gap-2">
-              <span className="inline-block w-4 h-[1.5px] bg-primary" />
-              AI-Powered Hiring
-            </p>
-            <h1 className="font-bold text-[36px] sm:text-[52px] md:text-[68px] leading-[0.95] tracking-tighter text-text-primary mb-6">
-              Find your match.
+    <div className="text-text-primary">
+      <div className="w-full max-w-6xl mx-auto px-5">
+        <div className="grid md:grid-cols-[1.3fr_1fr] items-center gap-8 lg:gap-20 py-10 md:py-16">
+          <section>
+            <p className="font-mono text-xs font-semibold text-primary uppercase tracking-widest mb-5">Technical roles</p>
+            <h1 className="font-bold text-4xl sm:text-5xl lg:text-6xl leading-tight tracking-tight">
+              Find a role that fits your skills.
             </h1>
-            <p className="text-[16px] text-text-secondary leading-relaxed max-w-lg mb-8">
-              Surgical precision in technical recruiting. Leverage our low-latency match engine to secure top-tier engineering talent before the competition.
+            <p className="text-text-secondary mt-5 mb-7 text-base leading-relaxed max-w-lg">
+              Compare your skills with job requirements, review your application and track each response. Recruiters make the hiring decisions.
             </p>
-            <div className="flex items-center gap-3 flex-wrap">
-              <button
-                onClick={() => navigate('/jobs')}
-                className="inline-flex items-center gap-2 h-11 px-6 bg-text-primary text-surface-container-lowest font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all"
-              >
-                Browse Jobs
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </button>
-              <button
-                onClick={() => navigate('/post-job')}
-                className="inline-flex items-center gap-2 h-11 px-6 border border-border-default text-text-primary font-medium text-[14px] rounded-lg hover:bg-surface-container-low transition-colors"
-              >
-                Post a Job
-              </button>
+            <div className="flex gap-3 flex-wrap text-body-base font-semibold">
+              <Link to="/jobs" className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-primary-container text-white hover:opacity-90">
+                Browse jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+              </Link>
+              {profile?.role === 'seeker' ? (
+                <Link to="/dashboard" className="px-5 py-3 border border-border-strong rounded-lg">My applications</Link>
+              ) : (
+                <Link to={profile ? '/post-job' : '/signup'} state={{ from: '/post-job' }}
+                  className="px-5 py-3 border border-border-strong rounded-lg">Post a job</Link>
+              )}
             </div>
+          </section>
+          <MatchExample />
+        </div>
+        <section className="pb-16">
+          <div className="flex gap-4 items-center justify-between mb-4">
+            <h2 className="font-bold text-2xl tracking-tight">Latest openings</h2>
+            <Link to="/jobs" className="text-primary font-semibold hover:underline text-body-sm">View all jobs</Link>
           </div>
-
-          {/* Right — terminal widget */}
-          <div className="w-full md:w-96 flex-shrink-0 bg-surface-container border border-border-default rounded-xl overflow-hidden shadow-sm max-w-full">
-            {/* Terminal title bar */}
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-border-default bg-surface-container-high">
-              <div className="flex items-center gap-2 font-mono text-[11px] text-primary font-semibold">
-                <span className="material-symbols-outlined text-[14px]">terminal</span>
-                MATCH_ENGINE_V2
+          <div className="bg-surface-card border border-border-default rounded-xl divide-y divide-border-default overflow-hidden">
+            {failed ? (
+              <div role="alert" className="p-6 text-body-base">
+                Jobs could not be loaded.{' '}
+                <button className="text-primary underline" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Try again</button>
               </div>
-              <span className="font-mono text-[10px] text-text-muted uppercase tracking-widest">ACTIVE</span>
-            </div>
-            {/* Terminal body */}
-            <div className="p-5 font-mono text-[12px] space-y-4">
-              <div className="flex justify-between items-center">
-                <span className="text-text-secondary uppercase tracking-wider text-[10px]">STATUS:</span>
-                <span className="text-score-high-text font-semibold">ACTIVE_SCANNING</span>
-              </div>
-              <div>
-                <div className="flex justify-between mb-1.5">
-                  <span className="text-text-secondary uppercase tracking-wider text-[10px]">PROGRESS:</span>
-                  <span className="text-text-primary font-semibold">88%</span>
-                </div>
-                <div className="h-[3px] bg-surface-container-high rounded-full overflow-hidden">
-                  <div className="h-full bg-primary-container rounded-full" style={{ width: '88%' }} />
-                </div>
-              </div>
-              <div className="bg-surface-container-high border border-border-default rounded-lg p-3">
-                <div className="flex justify-between items-center">
-                  <span className="text-text-secondary text-[10px] uppercase tracking-wider">RELEVANCE_SCORE</span>
-                  <span className="text-score-high-text font-bold text-[13px]">0.942 / 1.0</span>
-                </div>
-              </div>
-              <div className="text-[10px] text-text-muted opacity-60 leading-relaxed">
-                <div>&gt; SYNCING candidate_vector_db...</div>
-                <div>&gt; APPLYING k-nearest_neighbor...</div>
-                <div>&gt; OPTIMIZING response_payload...</div>
-              </div>
-            </div>
+            ) : !jobs?.length ? (
+              <p role="status" className="p-8 text-text-secondary text-body-base">
+                {jobs ? 'No open listings yet. Each company and role needs approval before it appears here.' : 'Loading jobs…'}
+              </p>
+            ) : jobs.map(job => <JobRow key={job.id} job={job} />)}
           </div>
-        </div>
-      </section>
-
-      {/* ── STATS STRIP ── */}
-      <section className="max-w-[1440px] mx-auto w-full px-4 md:px-margin-page mb-10 md:mb-16">
-        <div className="grid grid-cols-2 md:grid-cols-4 border border-border-default divide-x divide-y md:divide-y-0 divide-border-default bg-surface-container-low rounded-xl overflow-hidden">
-          {[
-            { label: 'Roles', value: '2,482', sub: 'active postings' },
-            { label: 'Companies', value: '412', sub: 'verified employers' },
-            { label: 'Response', value: '99.8%', sub: 'avg response rate' },
-            { label: 'Live Updates', value: 'REAL_TIME', sub: 'match engine' },
-          ].map((s) => (
-            <div key={s.label} className="p-6 flex flex-col gap-1">
-              <span className="font-mono text-[10px] text-text-muted uppercase tracking-[0.1em]">{s.label}</span>
-              <span className="font-bold text-[22px] text-primary tracking-tight">{s.value}</span>
-              <span className="text-[12px] text-text-secondary">{s.sub}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── BENEFITS ROW ── */}
-      <section className="max-w-[1440px] mx-auto w-full px-4 md:px-margin-page mb-10 md:mb-16">
-        <div className="grid grid-cols-1 md:grid-cols-3 border border-border-default bg-surface-container-lowest rounded-xl divide-y md:divide-y-0 md:divide-x divide-border-default overflow-hidden">
-          {[
-            { icon: 'bolt', title: 'Instant Screening', desc: 'Automated technical vetting that goes beyond keywords to understand core architectural competence.' },
-            { icon: 'hub', title: 'Direct Access', desc: 'No middlemen. Connect directly with hiring managers and lead engineers via our encrypted terminal.' },
-            { icon: 'analytics', title: 'Deep Analytics', desc: 'Real-time market data, salary benchmarks, and competitive liquidity analysis for every role.' },
-          ].map(b => (
-            <div key={b.title} className="p-8 group hover:bg-surface-container-low transition-colors">
-              <span className="material-symbols-outlined text-primary mb-4 block text-[22px]">{b.icon}</span>
-              <h3 className="font-semibold text-[16px] text-text-primary mb-2">{b.title}</h3>
-              <p className="text-body-sm text-text-secondary leading-relaxed">{b.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── LATEST JOBS ── */}
-      <section className="max-w-[1440px] mx-auto w-full px-4 md:px-margin-page mb-12 md:mb-20 flex-1">
-        <div className="flex items-start justify-between mb-5 pb-4 border-b border-border-default gap-4">
-          <div>
-            <h2 className="font-bold text-[20px] md:text-[22px] text-text-primary tracking-tight">Latest Job Clusters</h2>
-            <p className="text-body-sm text-text-secondary mt-1">
-              {jobs.length > 0 ? `${jobs.length} new openings · updated live` : 'Live opportunities updated daily.'}
-            </p>
-          </div>
-          <Link to="/jobs" className="flex items-center gap-1 font-mono text-[11px] md:text-[12px] font-semibold text-primary hover:underline flex-shrink-0">
-            <span className="hidden sm:inline">VIEW_ALL_VACANCIES</span>
-            <span className="sm:hidden">View all</span>
-            <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-          </Link>
-        </div>
-
-        <div className="bg-surface-container-lowest border border-border-default rounded-xl divide-y divide-border-default overflow-hidden">
-          {jobs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20">
-              <span className="material-symbols-outlined text-[48px] text-border-default mb-4">work_outline</span>
-              <p className="text-body-sm text-text-muted">No openings yet — check back soon.</p>
-            </div>
-          ) : jobs.map(j => <JobRow key={j.id} job={j} />)}
-        </div>
-      </section>
-
+        </section>
+      </div>
       <Footer />
     </div>
   );

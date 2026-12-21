@@ -1,10 +1,3 @@
-import { clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-export function cn(...inputs) {
-  return twMerge(clsx(inputs));
-}
-
 export function formatDate(dateStr) {
   if (!dateStr) return '—';
   const date = new Date(dateStr);
@@ -29,25 +22,11 @@ export function daysAgo(dateStr) {
 }
 
 export function formatSalary(min, max) {
-  if (!min && !max) return null;
-  const fmt = (n) => {
-    const num = Number(n);
-    if (num >= 100000) return '₹' + (num / 100000).toFixed(num % 100000 === 0 ? 0 : 1) + 'L';
-    if (num >= 1000) return '₹' + (num / 1000).toFixed(num % 1000 === 0 ? 0 : 1) + 'k';
-    return '₹' + num.toLocaleString('en-IN');
-  };
-  if (min && max) return `${fmt(min)} – ${fmt(max)}`;
-  if (min) return `From ${fmt(min)}`;
-  return `Up to ${fmt(max)}`;
-}
-
-// Deterministic "match score" from a job ID string — stable across renders
-export function stableMatch(id = '') {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  }
-  return 68 + (hash % 28); // range 68–95
+  if (min == null && max == null) return null;
+  const fmt = n => '₹' + Number(n).toLocaleString('en-IN');
+  if (min != null && max != null) return `${fmt(min)} – ${fmt(max)} per month`;
+  if (min != null) return `From ${fmt(min)} per month`;
+  return `Up to ${fmt(max)} per month`;
 }
 
 // Capitalise job type for display: "full-time" → "Full-time"

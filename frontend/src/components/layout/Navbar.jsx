@@ -26,10 +26,10 @@ export default function Navbar() {
   const { dark, toggle } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuKey, setMenuKey] = useState(null);
+  const mobileOpen = menuKey === location.key;
   const [scrolled, setScrolled] = useState(false);
 
-  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
   useEffect(() => {
     const fn = () => setScrolled(window.scrollY > 4);
@@ -50,6 +50,10 @@ export default function Navbar() {
 
   return (
     <>
+      <div className="bg-accent-light text-primary text-[13px] text-center px-4 py-2">
+        <strong>Demo only</strong> · Use fictional accounts, jobs and résumés.{' '}
+        <Link className="underline underline-offset-2" to="/privacy">How data is used</Link>
+      </div>
       <nav className={`h-nav-height sticky top-0 z-50 w-full transition-all duration-200 ${
         scrolled
           ? 'bg-surface-container-lowest border-b border-border-default shadow-sm'
@@ -73,6 +77,7 @@ export default function Navbar() {
             {profile?.role === 'recruiter' && (
               <NavLink to="/post-job" isActive={isActive('/post-job')}>Post Job</NavLink>
             )}
+            {profile?.is_reviewer && <NavLink to="/review" isActive={isActive('/review')}>Review</NavLink>}
           </div>
 
           {/* ── Right actions ── */}
@@ -98,12 +103,12 @@ export default function Navbar() {
                   {initials}
                 </div>
                 {/* Name */}
-                <span className="text-body-sm text-text-secondary max-w-[120px] truncate">
+                <span className="text-body-sm text-text-secondary max-w-[120px] truncate hidden lg:block">
                   {profile?.full_name?.split(' ')[0] || user.email}
                 </span>
                 {/* Sign out */}
                 <button
-                  onClick={async () => { await logout(); navigate('/'); }}
+                  onClick={() => { logout(); navigate('/', { replace: true }); }}
                   className="px-3 py-1.5 text-button-text text-text-secondary hover:text-text-primary hover:bg-surface-container-high rounded-lg transition-colors"
                 >
                   Sign out
@@ -118,7 +123,7 @@ export default function Navbar() {
                   Sign In
                 </button>
                 <button
-                  onClick={() => navigate('/signup')}
+                  onClick={() => navigate('/signup', { state: { from: '/post-job' } })}
                   className="px-4 py-1.5 text-button-text font-semibold bg-text-primary text-surface-container-lowest rounded-lg hover:opacity-90 active:scale-[0.98] transition-all"
                 >
                   Post Job
@@ -131,6 +136,7 @@ export default function Navbar() {
           <div className="flex md:hidden items-center gap-2">
             <button
               onClick={toggle}
+              aria-label="Toggle color theme"
               className="w-8 h-8 flex items-center justify-center text-text-secondary"
             >
               <span className="material-symbols-outlined text-[18px]">
@@ -138,7 +144,8 @@ export default function Navbar() {
               </span>
             </button>
             <button
-              onClick={() => setMobileOpen(o => !o)}
+              onClick={() => setMenuKey(mobileOpen ? null : location.key)}
+              aria-label={mobileOpen ? 'Close menu' : 'Open menu'} aria-expanded={mobileOpen}
               className="w-8 h-8 flex items-center justify-center text-text-primary"
             >
               <span className="material-symbols-outlined text-[20px]">
@@ -166,15 +173,16 @@ export default function Navbar() {
                   <span className="material-symbols-outlined text-[18px]">add_circle</span>Post Job
                 </Link>
               )}
+              {profile?.is_reviewer && <Link to="/review" className="px-3 py-2.5 text-text-primary">Review</Link>}
             </div>
             <div className="py-3">
               {user ? (
                 <div className="flex items-center justify-between px-3">
                   <div className="flex items-center gap-2">
                     <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold ${avatarBg} ${avatarText}`}>{initials}</div>
-                    <span className="text-body-sm text-text-secondary">{profile?.full_name || user.email}</span>
+                    <span className="text-body-sm text-text-secondary max-w-[140px] truncate">{profile?.full_name || user.email}</span>
                   </div>
-                  <button onClick={async () => { await logout(); navigate('/'); }} className="text-body-sm text-error font-medium">Sign out</button>
+                  <button onClick={() => { logout(); navigate('/', { replace: true }); }} className="text-body-sm text-error font-medium">Sign out</button>
                 </div>
               ) : (
                 <div className="flex gap-2 px-3">

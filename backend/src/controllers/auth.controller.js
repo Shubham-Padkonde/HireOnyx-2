@@ -1,111 +1,76 @@
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const { randomBytes } = require('node:crypto');
 const pool = require('../db/pool');
+const { issueToken, tokenLifetimeSeconds } = require('../middleware/auth.middleware');
 
-function issueToken(profile) {
-  return jwt.sign(
-    { id: profile.id, email: profile.email, role: profile.role },
-    process.env.JWT_SECRET,
-    { expiresIn: '7d' }
-  );
+const { isText } = require('./review.validation');
+
+const rounds = 12;
+const dummyHash = bcrypt.hashSync(randomBytes(32).toString('hex'), rounds);
+const fail = (res, status, error) => res.status(status).json({ success: false, error });
+const cleanEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+const validEmail = value => isText(value, 254) && /^[\w.!#$%&'*+/=?^`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(value);
+const validPassword = value => typeof value === 'string' && !value.includes('\0') &&
+  value.trim().length > 0 && Buffer.byteLength(value) <= 72;
+
+function session(res, profile, version) {
+  return res.json({
+    success: true, profile, token: issueToken(profile.id, version), expiresIn: tokenLifetimeSeconds,
+  });
 }
 
 exports.signup = async (req, res) => {
-  const { email, password, fullName, role } = req.body;
-
-  if (!email || !password || !fullName || !role) {
-    return res.status(400).json({ success: false, error: 'All fields are required.' });
+  const { password, role } = req.body || {};
+  const email = cleanEmail(req.body?.email);
+  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+  if (!['seeker', 'recruiter'].includes(role) || !isText(fullName, 100) || Object.keys(req.body).some(k => !['fullName', 'role', 'email', 'password'].includes(k))) {
+    return fail(res, 400, 'Enter your name and select a valid role.');
   }
-  if (!['seeker', 'recruiter'].includes(role)) {
-    return res.status(400).json({ success: false, error: 'Invalid role.' });
+  if (!validEmail(email)) return fail(res, 400, 'Enter a valid email address.');
+  if (!validPassword(password) || [...password].length < 12) {
+    return fail(res, 400, 'Use at least 12 characters and at most 72 UTF-8 bytes for your password.');
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ success: false, error: 'Invalid email format.' });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
-  }
-
-  const client = await pool.connect();
+  // Hash before acquiring a connection. A single statement makes both inserts atomic.
+  const hash = await bcrypt.hash(password, rounds);
   try {
-    await client.query('BEGIN');
-
-    const existing = await client.query('SELECT id FROM users WHERE email = $1', [email]);
-    if (existing.rows.length > 0) {
-      await client.query('ROLLBACK');
-      return res.status(400).json({ success: false, error: 'An account with this email already exists.' });
-    }
-
-    const passwordHash = await bcrypt.hash(password, 10);
-    const userResult = await client.query(
-      'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id',
-      [email, passwordHash]
+    const result = await pool.query(
+      `WITH account AS (
+         INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email
+       )
+       INSERT INTO profiles (id, full_name, email, role)
+       SELECT id, $3, email, $4 FROM account
+       RETURNING id, full_name, email, role, false AS is_reviewer`, [email, hash, fullName, role]
     );
-    const userId = userResult.rows[0].id;
-
-    const profileResult = await client.query(
-      `INSERT INTO profiles (id, full_name, email, role)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, full_name, email, role`,
-      [userId, fullName, email, role]
-    );
-
-    await client.query('COMMIT');
-
-    const profile = profileResult.rows[0];
-    return res.json({ success: true, token: issueToken(profile), profile });
+    return session(res, result.rows[0], 0);
   } catch (err) {
-    await client.query('ROLLBACK');
-    console.error('Signup error:', err.message);
-    return res.status(500).json({ success: false, error: 'Signup failed. Please try again.' });
-  } finally {
-    client.release();
+    if (err.code === '23505') return fail(res, 409, 'Could not register this account. Try signing in.');
+    throw err;
   }
 };
 
 exports.login = async (req, res) => {
-  const { email, password } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ success: false, error: 'Email and password are required.' });
-  }
-
-  try {
-    const userResult = await pool.query('SELECT id, password_hash FROM users WHERE email = $1', [email]);
-    if (userResult.rows.length === 0) {
-      return res.status(401).json({ success: false, error: 'Invalid email or password.' });
-    }
-
-    const user = userResult.rows[0];
-    const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) {
-      return res.status(401).json({ success: false, error: 'Invalid email or password.' });
-    }
-
-    const profileResult = await pool.query(
-      'SELECT id, full_name, email, role FROM profiles WHERE id = $1',
-      [user.id]
-    );
-    const profile = profileResult.rows[0];
-
-    return res.json({ success: true, token: issueToken(profile), profile });
-  } catch (err) {
-    console.error('Login error:', err.message);
-    return res.status(500).json({ success: false, error: 'Login failed. Please try again.' });
-  }
+  const email = cleanEmail(req.body?.email);
+  const password = req.body?.password;
+  const denied = () => fail(res, 401, 'Invalid email or password.');
+  if (!validEmail(email) || !validPassword(password)) return denied();
+  const { rows: [account] } = await pool.query(
+    `SELECT u.id, u.email, u.password_hash, u.session_version, p.full_name, p.role,
+            EXISTS (SELECT FROM reviewers WHERE user_id = u.id) AS is_reviewer
+       FROM users u JOIN profiles p ON u.id = p.id
+      WHERE lower(btrim(u.email)) = $1`, [email]
+  );
+  const valid = await bcrypt.compare(password, account?.password_hash || dummyHash);
+  if (!account || !valid) return denied();
+  const { id, email: address, full_name, role, is_reviewer } = account;
+  return session(res, { id, email: address, full_name, role, is_reviewer }, account.session_version);
 };
 
-exports.me = async (req, res) => {
-  try {
-    const profileResult = await pool.query(
-      'SELECT id, full_name, email, role, avatar_url, bio, skills, location, company_name FROM profiles WHERE id = $1',
-      [req.user.id]
-    );
-    if (profileResult.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Profile not found.' });
-    }
-    return res.json({ success: true, profile: profileResult.rows[0] });
-  } catch (err) {
-    console.error('Me error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to fetch profile.' });
-  }
+exports.me = (req, res) => res.json({ success: true, profile: req.user });
+
+exports.logout = async (req, res) => {
+  await pool.query(
+    'UPDATE users SET session_version = session_version + 1 WHERE id = $1 AND session_version = $2',
+    [req.user.id, req.sessionVersion]
+  );
+  return res.json({ success: true });
 };

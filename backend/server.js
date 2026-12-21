@@ -1,43 +1,61 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-require('dotenv').config();
+if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
+const { apiLimit } = require('./src/middleware/limits');
 
-const app = express();
+function createApp() {
+  const secret = process.env.JWT_SECRET || '';
+  if (Buffer.byteLength(secret.trim()) < 32 || secret === 'replace_with_a_long_random_string') {
+    throw new Error('Set JWT_SECRET to a new, random secret of at least 32 bytes.');
+  }
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
+  const production = process.env.NODE_ENV === 'production';
+  const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
+  if (process.env.FRONTEND_URL) {
+    const url = new URL(process.env.FRONTEND_URL);
+    if (!['http:', 'https:'].includes(url.protocol) || (production && url.protocol !== 'https:')) {
+      throw new Error('Invalid frontend origin.');
+    }
+    origins.add(url.origin);
+  } else if (production) {
+    throw new Error('Set FRONTEND_URL to the production HTTPS origin.');
+  }
 
-const ALLOWED_ORIGINS = [
-  process.env.FRONTEND_URL,
-  'http://localhost:5173',
-  'http://localhost:4173',
-].filter(Boolean);
+  const app = express();
+  // Configure only for a known, fixed-length proxy chain with no direct access.
+  if (process.env.TRUST_PROXY_HOPS) {
+    if (!/^[0-5]$/.test(process.env.TRUST_PROXY_HOPS)) throw new Error('Invalid TRUST_PROXY_HOPS.');
+    app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
+  }
+  app.disable('x-powered-by');
+  app.disable('etag');
+  app.use(helmet());
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const origin = req.get('Origin');
+    if (origin && !origins.has(origin)) return res.status(403).json({ success: false, error: 'Origin not allowed.' });
+    return next();
+  });
+  app.use(cors({ origin: [...origins], methods: ['GET', 'POST', 'PATCH'], allowedHeaders: ['Authorization', 'Content-Type'] }));
+  app.use('/api/health', require('./src/routes/health.routes'));
+  app.use(apiLimit);
+  app.use(express.json({ limit: '256kb', inflate: false }));
+  app.use('/api/auth', require('./src/routes/auth.routes'));
+  app.use('/api/ai', require('./src/routes/matching.routes'));
+  app.use('/api/jobs', require('./src/routes/jobs.routes'));
+  app.use('/api/applications', require('./src/routes/applications.routes'));
+  app.use('/api/review', require('./src/routes/review.routes'));
+  app.use((req, res) => res.status(404).json({ success: false, error: 'Route not found.' }));
+  app.use(require('./src/middleware/error.middleware'));
+  return app;
+}
 
-app.use(helmet());
-app.use(cors({
-  origin: (origin, cb) => {
-    if (!origin) return cb(null, true);
-    if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
-    cb(new Error(`CORS: origin ${origin} not allowed`));
-  },
-  credentials: true,
-}));
+if (require.main === module) {
+  const port = process.env.PORT || 5000;
+  const server = createApp().listen(port, () => console.log(`HireOnyx API listening on ${port}`));
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 15_000;
+}
 
-// NOTE: express.json() is skipped for multipart routes — multer handles those
-app.use(express.json({ limit: '10mb' }));
-
-// ── Routes ──────────────────────────────────────────────────
-app.use('/api/health',       require('./src/routes/health.routes'));
-app.use('/api/auth',         require('./src/routes/auth.routes'));
-app.use('/api/ai',           require('./src/routes/matching.routes'));  // AI matching
-app.use('/api/jobs',         require('./src/routes/jobs.routes'));
-app.use('/api/applications', require('./src/routes/applications.routes'));
-
-// ── 404 ─────────────────────────────────────────────────────
-app.use((req, res) => {
-  res.status(404).json({ success: false, error: `Route ${req.method} ${req.path} not found` });
-});
-
-// ── Error handler (must be last) ────────────────────────────
-app.use(require('./src/middleware/error.middleware'));
-
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`HireOnyx backend running on port ${PORT}`));
+module.exports = { createApp };

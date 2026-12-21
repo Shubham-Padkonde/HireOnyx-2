@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 function Spinner() {
@@ -9,14 +9,15 @@ function Spinner() {
   );
 }
 
-export default function ProtectedRoute({ children, requiredRole }) {
+export default function ProtectedRoute({ children, requiredRole, reviewer }) {
+  const location = useLocation();
   const { user, profile, loading } = useAuth();
 
   if (loading) return <Spinner />;
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (!profile) return <Spinner />;
 
-  if (requiredRole && profile.role !== requiredRole) {
+  if ((reviewer && !profile.is_reviewer) || (requiredRole && profile.role !== requiredRole)) {
     const dest = profile.role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard';
     return <Navigate to={dest} replace />;
   }

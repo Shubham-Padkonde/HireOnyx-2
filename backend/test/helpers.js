@@ -1,0 +1,68 @@
+const { before, after, test } = require('node:test');
+const { once } = require('node:events');
+const { randomUUID, randomBytes } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const assert = require('node:assert/strict');
+
+// Never fall back to the application's database, .env or provider credentials.
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = randomBytes(32).toString('hex');
+process.env.FRONTEND_URL = 'http://localhost:5173';
+delete process.env.OPENROUTER_API_KEY;
+delete process.env.TRUST_PROXY_HOPS;
+const url = process.env.TEST_DATABASE_URL;
+if (url && !/^\/[\w-]+_test$/.test(new URL(url).pathname)) {
+  throw new Error('Use a dedicated database name ending in _test.');
+}
+process.env.DATABASE_URL = url || '';
+const schema = 'test_' + randomUUID().replaceAll('-', '');
+process.env.PGOPTIONS = '-c search_path=' + schema;
+const pool = require('../src/db/pool');
+const schemaSql = readFileSync(join(__dirname, '../src/db/schema.sql'), 'utf8');
+let server;
+const integration = (name, fn) => test(name, { skip: url ? false : 'Set TEST_DATABASE_URL' }, fn);
+
+if (url) {
+  before(async () => {
+    await pool.query('CREATE SCHEMA ' + schema);
+    await pool.query(schemaSql);
+    await pool.query(schemaSql); // upgrades must be repeatable
+    server = require('../server').createApp().listen(0, '127.0.0.1');
+    await once(server, 'listening');
+  });
+  after(async () => {
+    if (server) await new Promise(resolve => server.close(resolve));
+    try {
+      await pool.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
+    } finally {
+      await pool.end();
+    }
+  });
+}
+
+async function request(path, { token, method = 'GET', body, headers = {} } = {}) {
+  const multipart = body instanceof FormData;
+  const response = await fetch('http://127.0.0.1:' + server.address().port + path, {
+    method,
+    headers: {
+      ...(token && { Authorization: 'Bearer ' + token }),
+      ...(!multipart && body !== undefined && { 'Content-Type': 'application/json' }),
+      ...headers,
+    },
+    body: multipart || typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  return { status: response.status, headers: response.headers, body: await response.json() };
+}
+
+async function signup(role = 'seeker') {
+  const account = {
+    fullName: 'Demo User', email: randomUUID() + '@example.test', role,
+    password: randomBytes(20).toString('hex'),
+  };
+  const { status, body } = await request('/api/auth/signup', { method: 'POST', body: account });
+  assert.equal(status, 200, body.error);
+  return { ...body, password: account.password };
+}
+
+module.exports = { apiUrl: () => 'http://127.0.0.1:' + server.address().port, integration, request, signup, pool, schemaSql };

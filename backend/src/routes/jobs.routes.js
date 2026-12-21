@@ -1,6 +1,9 @@
 const router = require('express').Router();
 const { requireAuth, requireRole } = require('../middleware/auth.middleware');
 const jobs = require('../controllers/jobs.controller');
+const { validateId } = require('../controllers/review.validation');
+
+router.param('id', validateId);
 
 router.get('/mine', requireAuth, requireRole('recruiter'), jobs.mine);
 router.get('/:id/applicants', requireAuth, requireRole('recruiter'), jobs.applicants);

@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 const NAV = [
   { icon: 'dashboard',  label: 'Dashboard',   to: '/recruiter/dashboard' },
-  { icon: 'work',       label: 'Active Jobs',  to: '/recruiter/jobs' },
+  { icon: 'work',       label: 'My jobs',     to: '/recruiter/jobs' },
   { icon: 'people',     label: 'Candidates',   to: '/recruiter/candidates' },
   { icon: 'bar_chart',  label: 'Reports',      to: '/recruiter/reports' },
 ];
@@ -17,12 +17,12 @@ const MOBILE_NAV = [
 
 function SidebarLink({ icon, label, to, active }) {
   return (
-    <Link to={to} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
+    <Link to={to} aria-current={active ? 'page' : undefined} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
       active
         ? 'bg-accent-light text-primary'
         : 'text-text-secondary hover:bg-surface-container-high hover:text-text-primary'
     }`}>
-      <span className="material-symbols-outlined text-[18px]">{icon}</span>
+      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{icon}</span>
       {label}
     </Link>
   );
@@ -40,7 +40,7 @@ export default function RecruiterLayout({ children }) {
             Menu
           </p>
           {NAV.map(n => (
-            <SidebarLink key={n.to} {...n} active={pathname === n.to} />
+            <SidebarLink key={n.to} {...n} active={pathname === n.to || pathname.startsWith(n.to + '/')} />
           ))}
 
           <div className="flex-1" />
@@ -49,7 +49,7 @@ export default function RecruiterLayout({ children }) {
             to="/post-job"
             className="flex items-center justify-center gap-2 w-full h-10 bg-primary-container text-white font-semibold text-[13px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all mt-2"
           >
-            <span className="material-symbols-outlined text-[16px]">add</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">add</span>
             Post Job
           </Link>
         </div>
@@ -59,13 +59,13 @@ export default function RecruiterLayout({ children }) {
       <div className="flex-1 min-w-0 pb-16 md:pb-0">{children}</div>
 
       {/* Mobile bottom nav */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-surface-container-lowest border-t border-border-default flex z-50">
+      <nav aria-label="Recruiter" className="md:hidden fixed bottom-0 left-0 right-0 bg-surface-container-lowest border-t border-border-default flex z-50">
         {MOBILE_NAV.map(n => {
           const active = pathname === n.to || pathname.startsWith(n.to + '/');
           return (
-            <Link key={n.to} to={n.to}
+            <Link key={n.to} to={n.to} aria-current={active ? 'page' : undefined}
               className={`flex-1 flex flex-col items-center justify-center py-2 gap-0.5 transition-colors ${active ? 'text-primary' : 'text-text-secondary hover:text-primary'}`}>
-              <span className="material-symbols-outlined text-[22px]">{n.icon}</span>
+              <span aria-hidden="true" className="material-symbols-outlined text-[22px]">{n.icon}</span>
               <span className="text-[9px] font-medium">{n.label}</span>
             </Link>
           );

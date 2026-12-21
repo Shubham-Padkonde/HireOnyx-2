@@ -1,107 +1,131 @@
 const pool = require('../db/pool');
+const { onlyFields, isText, failure } = require('./review.validation');
+
+const jobFields = [
+  'title', 'company', 'location', 'type', 'description', 'requirements',
+  'skills_required', 'salary_min', 'salary_max',
+];
+const ownerColumns = 'id, recruiter_id, created_at, is_active, review_status, ' + jobFields.join(', ');
+const jobTypes = ['full-time', 'part-time', 'remote', 'internship', 'contract'];
+
+// Search terms are literal text. Only server-defined role groups use regexes.
+const roles = { engineer: 'engineer|developer', design: 'design', product: 'product', data: 'data|machine learning|\\mml\\M' };
 
 exports.list = async (req, res) => {
-  try {
-    const result = await pool.query(
-      'SELECT * FROM jobs WHERE is_active = true ORDER BY created_at DESC'
-    );
-    return res.json({ success: true, jobs: result.rows });
-  } catch (err) {
-    console.error('List jobs error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to fetch jobs.' });
+  const { page = '1', limit = '10', search = '', role = '', location = '', types = '' } = req.query;
+  if (!onlyFields(req.query, ['page', 'limit', 'search', 'role', 'location', 'types']) ||
+      !Object.values(req.query).every(value => typeof value === 'string') ||
+      !/^[1-9]\d{0,6}$/.test(page) || !/^[1-9]\d?$/.test(limit) || Number(limit) > 50 ||
+      !isText(search, 160, { optional: true }) || !isText(location, 100, { optional: true }) ||
+      (role && !Object.hasOwn(roles, role)) ||
+      (types && (types.length > 60 || !types.split(',').every(type => jobTypes.includes(type))))) {
+    return failure(res, 400, 'Invalid job filters or page size.');
   }
+  const { rows: [result] } = await pool.query(
+    `WITH matches AS (
+       SELECT id, title, company, location, type, salary_min, salary_max, created_at FROM public_jobs
+       WHERE ($1 = '' OR strpos(lower(title), lower($1)) > 0
+         OR strpos(lower(company), lower($1)) > 0 OR strpos(lower(location), lower($1)) > 0
+         OR EXISTS (SELECT FROM unnest(skills_required) skill WHERE strpos(lower(skill), lower($1)) > 0))
+         AND ($2 = '' OR title ~* $2)
+         AND ($3 = '' OR strpos(replace(lower(location), 'bengaluru', 'bangalore'), $3) > 0
+           OR ($3 = 'remote' AND type = 'remote'))
+         AND ($4::text[] IS NULL OR type = ANY($4))
+     ), page AS (
+       SELECT * FROM matches ORDER BY created_at DESC, id LIMIT $5 OFFSET $6
+     )
+     SELECT (SELECT count(*)::int FROM matches) AS total,
+            coalesce(json_agg(page ORDER BY created_at DESC, id), '[]') AS jobs FROM page`,
+    [search.trim(), roles[role] || '', location.toLowerCase().replace('bengaluru', 'bangalore'),
+      types ? types.split(',') : null, Number(limit), (Number(page) - 1) * Number(limit)]
+  );
+  res.json({ success: true, ...result });
 };
 
 exports.getOne = async (req, res) => {
-  try {
-    const result = await pool.query('SELECT * FROM jobs WHERE id = $1', [req.params.id]);
-    if (result.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Job not found.' });
-    }
-    return res.json({ success: true, job: result.rows[0] });
-  } catch (err) {
-    console.error('Get job error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to fetch job.' });
-  }
+  const { rows } = await pool.query('SELECT * FROM public_jobs WHERE id = $1', [req.params.id]);
+  if (!rows.length) return failure(res, 404, 'Job not found.');
+  res.json({ success: true, job: rows[0] });
 };
 
 exports.mine = async (req, res) => {
-  try {
-    const result = await pool.query(
-      `SELECT j.*, COALESCE(COUNT(a.id), 0)::int AS application_count
-       FROM jobs j
-       LEFT JOIN applications a ON a.job_id = j.id
-       WHERE j.recruiter_id = $1
-       GROUP BY j.id
-       ORDER BY j.created_at DESC`,
-      [req.user.id]
-    );
-    return res.json({ success: true, jobs: result.rows });
-  } catch (err) {
-    console.error('My jobs error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to fetch your jobs.' });
-  }
+  const { rows } = await pool.query(
+    `SELECT j.*, r.company_verified,
+       CASE WHEN r.company_verified AND j.review_status = 'approved'
+         THEN (SELECT count(*)::int FROM applications a WHERE a.job_id = j.id)
+         ELSE 0 END AS application_count
+     FROM (SELECT ${ownerColumns} FROM jobs WHERE recruiter_id = $1) j
+     JOIN recruitment_links r USING (recruiter_id, company)
+     ORDER BY j.created_at DESC, j.id`,
+    [req.user.id]
+  );
+  res.json({ success: true, jobs: rows });
 };
 
+function validSalary(value) {
+  return value === null || (Number.isInteger(value) && value >= 0 && value <= 2147483647);
+}
+
 exports.create = async (req, res) => {
-  const { title, company, location, type, description, requirements, skills_required, salary_min, salary_max } = req.body;
+  if (!onlyFields(req.body, jobFields)) return failure(res, 400, 'Invalid job fields.');
+  const {
+    title, company, location, type, description, requirements,
+    skills_required: skills = [], salary_min: min = null, salary_max: max = null,
+  } = req.body;
 
-  if (!title || !company || !location || !type || !description || !requirements) {
-    return res.status(400).json({ success: false, error: 'Missing required job fields.' });
+  if (![title, company, location].every(value => isText(value, 160)) || !jobTypes.includes(type)) {
+    return failure(res, 400, 'Provide a valid role title, company, location and employment type.');
+  }
+  if (![description, requirements].every(value => isText(value, 10000, { multiline: true }))) {
+    return failure(res, 400, 'Description and requirements must each contain 1–10,000 characters.');
+  }
+  if (!Array.isArray(skills) || skills.length > 50 || !skills.every(skill => isText(skill, 80))) {
+    return failure(res, 400, 'Add up to 50 skills with 1–80 characters each.');
+  }
+  if (!validSalary(min) || !validSalary(max) || (min !== null && max !== null && min > max)) {
+    return failure(res, 400, 'Enter whole, non-negative salaries with the minimum no higher than the maximum.');
   }
 
-  try {
-    const result = await pool.query(
-      `INSERT INTO jobs (title, company, location, type, description, requirements, skills_required, salary_min, salary_max, recruiter_id, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, true)
-       RETURNING *`,
-      [title, company, location, type, description, requirements, skills_required || [], salary_min || null, salary_max || null, req.user.id]
-    );
-    return res.json({ success: true, job: result.rows[0] });
-  } catch (err) {
-    console.error('Create job error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to post job.' });
-  }
+  // PostgreSQL creates a pending company link as needed and queues this listing.
+  const { rows } = await pool.query(
+    `INSERT INTO jobs (title, company, location, type, description, requirements,
+                        skills_required, salary_min, salary_max, recruiter_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     RETURNING ${ownerColumns}`,
+    [title.trim(), company.trim(), location.trim(), type, description.trim(), requirements.trim(),
+      [...new Set(skills.map(skill => skill.trim()))], min, max, req.user.id]
+  );
+  res.json({ success: true, job: rows[0] });
 };
 
 exports.update = async (req, res) => {
-  const { is_active } = req.body;
-  try {
-    const result = await pool.query(
-      'UPDATE jobs SET is_active = $1 WHERE id = $2 AND recruiter_id = $3 RETURNING *',
-      [is_active, req.params.id, req.user.id]
-    );
-    if (result.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Job not found or not yours.' });
-    }
-    return res.json({ success: true, job: result.rows[0] });
-  } catch (err) {
-    console.error('Update job error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to update job.' });
+  if (!onlyFields(req.body, ['is_active']) || typeof req.body.is_active !== 'boolean') {
+    return failure(res, 400, 'Only the pause switch can be changed here.');
   }
+  const { rows } = await pool.query(
+    `UPDATE jobs SET is_active = $1 WHERE id = $2 AND recruiter_id = $3 RETURNING ${ownerColumns}`,
+    [req.body.is_active, req.params.id, req.user.id]
+  );
+  if (!rows.length) return failure(res, 404, 'Job not found.');
+  res.json({ success: true, job: rows[0] });
 };
 
 exports.applicants = async (req, res) => {
-  try {
-    const jobResult = await pool.query('SELECT recruiter_id FROM jobs WHERE id = $1', [req.params.id]);
-    if (jobResult.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Job not found.' });
-    }
-    if (jobResult.rows[0].recruiter_id !== req.user.id) {
-      return res.status(403).json({ success: false, error: 'Not your job.' });
-    }
-
-    const result = await pool.query(
-      `SELECT a.*, json_build_object('full_name', p.full_name, 'email', p.email) AS profiles
-       FROM applications a
-       JOIN profiles p ON p.id = a.seeker_id
-       WHERE a.job_id = $1
-       ORDER BY a.applied_at DESC`,
-      [req.params.id]
-    );
-    return res.json({ success: true, applicants: result.rows });
-  } catch (err) {
-    console.error('Applicants error:', err.message);
-    return res.status(500).json({ success: false, error: 'Failed to fetch applicants.' });
-  }
+  // One snapshot for ownership, verification and applicant data. A left join
+  // keeps an authorized job with no applications distinguishable from a 404.
+  const { rows } = await pool.query(
+    `SELECT json_build_object('id', j.id, 'title', j.title, 'company', j.company) AS job,
+            a.id, a.job_id, a.status, a.applied_at,
+            json_build_object('full_name', p.full_name, 'email', u.email) AS profiles
+     FROM approved_jobs j
+     LEFT JOIN applications a ON a.job_id = j.id
+     LEFT JOIN profiles p ON p.id = a.seeker_id
+     LEFT JOIN users u ON u.id = p.id
+     WHERE j.id = $1 AND j.recruiter_id = $2
+     ORDER BY a.applied_at DESC`,
+    [req.params.id, req.user.id]
+  );
+  if (!rows.length) return failure(res, 404, 'Job unavailable.');
+  const applicants = rows.filter(row => row.id).map(({ job, ...applicant }) => applicant);
+  res.json({ success: true, job: rows[0].job, applicants });
 };

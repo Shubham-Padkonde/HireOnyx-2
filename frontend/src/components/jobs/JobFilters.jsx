@@ -1,105 +1,64 @@
-const JOB_TYPES = ['All', 'full-time', 'part-time', 'remote', 'internship', 'contract'];
-const TYPE_LABELS = {
-  'All': 'All',
-  'full-time': 'Full-time',
-  'part-time': 'Part-time',
-  'remote': 'Remote',
-  'internship': 'Internship',
-  'contract': 'Contract',
-};
+import { useId } from 'react';
+import { formatType } from '../../lib/utils';
 
-export default function JobFilters({ filters, onChange }) {
-  function handleTypeChange(type) {
-    onChange({ ...filters, type });
-  }
+const roles = [
+  ['', 'All Roles'], ['engineer', 'Engineering'], ['design', 'Design'],
+  ['product', 'Product'], ['data', 'Data & ML'],
+];
+const locations = [
+  ['', 'All Locations'], ['remote', 'Remote'], ['bangalore', 'Bangalore'],
+  ['pune', 'Pune'], ['mumbai', 'Mumbai'], ['delhi', 'Delhi'],
+];
+const types = ['full-time', 'part-time', 'remote', 'contract', 'internship'];
+const legendClass = 'font-mono text-[11px] font-semibold text-text-secondary uppercase tracking-[0.08em] mb-2';
 
-  function handleLocationChange(e) {
-    onChange({ ...filters, location: e.target.value });
-  }
+function RadioGroup({ label, options, value, onChange }) {
+  const name = useId();
+  return (
+    <fieldset className="flex flex-col gap-1">
+      <legend className={legendClass}>{label}</legend>
+      {options.map(([key, text]) => (
+        <label key={key} className="flex items-center gap-2 cursor-pointer group">
+          <input type="radio" name={name} value={key} checked={value === key}
+            onChange={() => onChange(key)} className="w-3.5 h-3.5 accent-primary" />
+          <span className={`text-body-sm ${value === key ? 'text-primary font-medium' : 'text-text-secondary group-hover:text-text-primary'}`}>
+            {text}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
-  function handleClear() {
-    onChange({ type: 'All', location: '' });
+export default function JobFilters({ filters, onChange, reset }) {
+  function toggleType(type) {
+    const nextTypes = filters.types.includes(type)
+      ? filters.types.filter(value => value !== type)
+      : [...filters.types, type];
+    onChange({ ...filters, types: nextTypes });
   }
 
   return (
-    <div style={{
-      width: '260px',
-      flexShrink: 0,
-      position: 'sticky',
-      top: '80px',
-      alignSelf: 'flex-start',
-    }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-        <span style={{ fontWeight: 600, fontSize: '15px', color: 'var(--text-primary)', fontFamily: '"DM Sans"' }}>Filters</span>
-        <button
-          onClick={handleClear}
-          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer', padding: 0 }}
-        >
-          Clear all
-        </button>
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold text-body-base text-text-primary">Filters</span>
+        <button onClick={reset} className="text-[12px] text-primary hover:underline">Reset all</button>
       </div>
-
-      {/* Job Type */}
-      <div style={{ marginBottom: '24px' }}>
-        <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '12px', fontFamily: '"JetBrains Mono"' }}>
-          Job Type
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {JOB_TYPES.map(type => (
-            <label key={type} style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-              <span style={{
-                width: '16px',
-                height: '16px',
-                borderRadius: '50%',
-                border: filters.type === type ? '2px solid var(--accent)' : '2px solid var(--border)',
-                background: filters.type === type ? 'var(--accent)' : 'transparent',
-                display: 'inline-block',
-                flexShrink: 0,
-                boxShadow: filters.type === type ? '0 0 0 3px var(--accent-glow)' : 'none',
-                transition: 'all 0.15s ease',
-                cursor: 'pointer',
-              }} onClick={() => handleTypeChange(type)} />
-              <span
-                style={{ color: filters.type === type ? 'var(--text-primary)' : 'var(--text-secondary)', fontSize: '14px', cursor: 'pointer' }}
-                onClick={() => handleTypeChange(type)}
-              >
-                {TYPE_LABELS[type]}
-              </span>
-            </label>
+      <RadioGroup label="Role" options={roles} value={filters.role}
+        onChange={role => onChange({ ...filters, role })} />
+      <RadioGroup label="Location" options={locations} value={filters.location}
+        onChange={location => onChange({ ...filters, location })} />
+      <fieldset>
+        <legend className={legendClass}>Type</legend>
+        <div className="flex flex-wrap gap-2">
+          {types.map(type => (
+            <button key={type} onClick={() => toggleType(type)} aria-pressed={filters.types.includes(type)}
+              className="px-3 py-1 rounded-full text-[12px] font-medium border text-text-secondary border-border-default hover:text-primary aria-pressed:text-primary aria-pressed:bg-accent-light aria-pressed:border-primary">
+              {formatType(type)}
+            </button>
           ))}
         </div>
-      </div>
-
-      {/* Divider */}
-      <div style={{ height: '1px', background: 'var(--border-subtle)', marginBottom: '24px' }} />
-
-      {/* Location */}
-      <div>
-        <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '12px', fontFamily: '"JetBrains Mono"' }}>
-          Location
-        </div>
-        <input
-          type="text"
-          value={filters.location}
-          onChange={handleLocationChange}
-          placeholder="e.g. Bangalore"
-          style={{
-            width: '100%',
-            background: 'var(--bg-subtle)',
-            border: '1px solid var(--border)',
-            borderRadius: '6px',
-            color: 'var(--text-primary)',
-            padding: '8px 12px',
-            fontSize: '14px',
-            fontFamily: '"DM Sans", sans-serif',
-            outline: 'none',
-            boxSizing: 'border-box',
-          }}
-          onFocus={e => { e.target.style.borderColor = 'var(--accent)'; e.target.style.boxShadow = '0 0 0 3px var(--accent-glow)'; }}
-          onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none'; }}
-        />
-      </div>
+      </fieldset>
     </div>
   );
 }

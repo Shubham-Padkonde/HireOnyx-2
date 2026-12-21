@@ -6,7 +6,8 @@ const CONFIG = {
 };
 
 export default function StatusBadge({ status }) {
-  const cfg = CONFIG[status] || CONFIG.applied;
+  if (!Object.hasOwn(CONFIG, status)) return <span className="text-body-sm text-text-secondary">Status unavailable</span>;
+  const cfg = CONFIG[status];
   return (
     <span className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-data-label font-semibold border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
