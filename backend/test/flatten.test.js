@@ -4,7 +4,24 @@ const { dirname, join } = require('node:path');
 const { createCanvas } = require('@napi-rs/canvas');
 const { pdf, resume } = require('./pdf-fixtures');
 const { flattenResume } = require('../src/services/flattenResume');
+const { boundedCanvasFactory } = require('../src/services/pdfCanvas');
 const { ResumeError, MAX_PDF_BYTES } = require('../src/services/resumeParserService');
+
+test('scratch canvas budget counts rounded pixels across layers and releases them on reset and destroy', () => {
+  const CanvasFactory = boundedCanvasFactory((width, height) => ({ width, height, getContext: () => ({}) }));
+  const layers = new CanvasFactory();
+  assert.throws(() => layers.create(1000.1, 9999), RangeError);
+  const first = layers.create(4000, 2500);
+  const second = layers.create(3000, 2000);
+  assert.throws(() => layers.create(1, 1), RangeError);
+  layers.reset(first, 2000, 2500);
+  layers.create(2000, 2500);
+  assert.throws(() => layers.create(1, 1), RangeError);
+  layers.destroy(second);
+  layers.destroy(second);
+  layers.create(3000, 2000);
+  assert.throws(() => layers.create(1, 1), RangeError);
+});
 
 async function inspect(bytes) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -58,6 +75,12 @@ test('invalid, oversized, empty and excessive-page uploads produce safe errors',
   ]) {
     await assert.rejects(flattenResume(source), err => err instanceof ResumeError && err.code === code);
   }
+});
+
+test('five pages with content near the bottom render completely', async () => {
+  const source = Buffer.from(pdf(['Fictional intern'], 5, 11).toString().replace('790 Td', '010 Td'));
+  const output = await flattenResume(source);
+  assert.equal(output.toString('latin1').match(/\/Subtype \/Image\b/g)?.length, 5);
 });
 
 test('a burst of uploads is bounded and aborts terminate the workers', async () => {

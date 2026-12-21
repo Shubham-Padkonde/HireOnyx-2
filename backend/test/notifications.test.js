@@ -40,7 +40,7 @@ async function scenario(t) {
   });
   const apply = () => request('/api/applications', {
     token: seeker.token, method: 'POST',
-    body: applicationForm({ job_id: job.id, cover_letter: 'Private letter' }),
+    body: applicationForm({ revision: 1, job_id: job.id, cover_letter: 'Private letter' }),
   });
   const submitted = await apply();
   assert.equal(submitted.status, 200);

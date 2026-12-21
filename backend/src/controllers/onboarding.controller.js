@@ -4,7 +4,7 @@ const { onlyFields, isText, failure } = require('./review.validation');
 exports.list = async (req, res) => {
   const { rows } = await pool.query(
     `SELECT membership_id, company, position, website, evidence, review_status,
-            company_verified, review_reason, submitted_at, reviewed_at, revision
+            company_verified, review_reason, submitted_at, reviewed_at, revision, reverify_at
        FROM recruitment_links WHERE recruiter_id=$1 ORDER BY submitted_at DESC, membership_id`,
     [req.user.id]
   );
@@ -45,7 +45,9 @@ exports.submit = async (req, res) => {
          review_status='pending', review_reason=NULL, submitted_at=now(), reviewed_at=NULL,
          verified_by=NULL, verified_email=NULL, verified_at=NULL, revision=m.revision+1
        WHERE m.review_status IN ('rejected','revoked')
-          OR (m.review_status='approved' AND m.verified_email IS DISTINCT FROM (SELECT email FROM account))
+          OR (m.review_status='approved' AND (
+               m.verified_email IS DISTINCT FROM (SELECT email FROM account) OR
+               m.verified_at IS NULL OR m.verified_at + interval '180 days' <= clock_timestamp()))
        RETURNING id, recruiter_id, company
      ), reset AS (
        UPDATE jobs j SET review_status='pending', review_reason=NULL, reviewed_at=NULL,

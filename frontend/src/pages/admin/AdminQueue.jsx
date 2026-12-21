@@ -1,10 +1,12 @@
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { formatDate } from '../../lib/utils';
+import ReverificationDate from '../../components/auth/ReverificationDate';
+import { companyStatus } from '../recruiter/onboarding';
 import Icon from './Icon';
 
 const filters = {
-  recruiters: ['pending', 'approved', 'rejected', 'revoked', 'awaiting email', 'no request', 'disabled'],
+  recruiters: ['pending', 'approved', 'inactive', 'rejected', 'revoked', 'awaiting email', 'no request', 'disabled'],
   jobs: ['pending', 'approved', 'rejected', 'revoked', 'paused', 'public'],
   reports: ['pending', 'dismissed', 'revoked'],
   history: ['companies', 'jobs', 'reports', 'accounts', 'security'],
@@ -31,7 +33,7 @@ const size = 12;
 
 function Badge({ status }) {
   const glyph = {
-    approved: 'check_circle', pending: 'schedule', disabled: 'block',
+    approved: 'check_circle', pending: 'schedule', inactive: 'schedule', disabled: 'block',
     rejected: 'cancel', revoked: 'block', dismissed: 'task_alt', reviewer: 'verified_user',
   };
   return (
@@ -45,7 +47,7 @@ function matchesFilter(page, item, filter) {
     if (filter === 'disabled') return Boolean(item.disabled_at);
     if (filter === 'awaiting email') return !item.email_verified;
     if (filter === 'no request') return !item.memberships.length;
-    return item.memberships.some(m => m.review_status === filter);
+    return item.memberships.some(m => companyStatus(m) === filter);
   }
   if (page === 'jobs') {
     if (filter === 'paused') return !item.is_active;
@@ -71,9 +73,9 @@ function matchesSearch(page, item, query) {
 
 function filterCompanies(recruiter, filter, query) {
   const matchAccount = matchesSearch('recruiters', { ...recruiter, memberships: [] }, query);
-  const byStatus = ['pending', 'approved', 'rejected', 'revoked'].includes(filter);
+  const byStatus = ['pending', 'approved', 'inactive', 'rejected', 'revoked'].includes(filter);
   const memberships = recruiter.memberships.filter(m =>
-    (!byStatus || m.review_status === filter) && (matchAccount || m.company.toLowerCase().includes(query))
+    (!byStatus || companyStatus(m) === filter) && (matchAccount || m.company.toLowerCase().includes(query))
   );
   if (recruiter.memberships.length && !memberships.length) return [];
   return [{ ...recruiter, memberships }];
@@ -115,9 +117,11 @@ function RecruiterCard({ recruiter, open, own }) {
             <h3><bdi>{item.company}</bdi></h3>
             {item.position && <p><bdi>{item.position}</bdi></p>}
             {item.submitted_at && <p>Requested {formatDate(item.submitted_at)}</p>}
+            <ReverificationDate membership={item} />
+            {companyStatus(item) === 'inactive' && <p>Recruiter must reapply for company access.</p>}
             {item.review_reason && <p>Decision reason · <bdi>{item.review_reason}</bdi></p>}
           </div>
-          <Badge status={item.review_status} />
+          <Badge status={companyStatus(item)} />
           {!own && (item.can_review === true ? (
             <button type="button" className={item.review_status === 'pending' ? reviewButton : button}
               onClick={() => open({ type: 'company', item, recruiter })}>

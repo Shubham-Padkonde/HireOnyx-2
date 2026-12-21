@@ -1,6 +1,24 @@
 # HireOnyx security and reliability review
 
-**Decision for PR #3 on 22 December 2026** — Keep the change in draft. Use fictional records only. The new API requires a database upgrade. It has not been deployed as part of this review.
+## Follow-up on 22 December 2026
+
+Keep the review branch separate from production. Check the [PR description](https://github.com/Shubham-Padkonde/HireOnyx-2/pull/3) for the tested commit and hosted deployment record. All local drills used synthetic data.
+
+| Finding after the first review | Implemented control | Verification |
+| --- | --- | --- |
+| A candidate could read one salary or description and apply to an updated, approved version. | The client sends the revision shown. The API checks it before processing the file. PostgreSQL checks it again under the listing lock. An obsolete submission clears the draft and asks the candidate to read the current listing. Existing submissions retain unknown revisions when no historical evidence exists. | [Changes before and during upload](backend/test/listing-consent.test.js) and [candidate UI](frontend/test/seeker.ui.test.jsx) |
+| Reporting once could prevent a candidate from reporting a revised job. An older report could be confusing during moderation. | Scope reports to the displayed revision. Preserve earlier snapshots and restrict a changed listing to a new moderation decision. The existing rolling reporting limit still applies. | [Resubmission](backend/test/report-revisions.test.js) and [legacy reports](backend/test/report-migration.test.js) |
+| Verified employers retained authority indefinitely. | Company access lapses 180 days after verification. This is a product default. Expiry hides roles, blocks posting and recruiter access to applicants, and preserves candidate access. A fresh company review and fresh job decisions are needed. | [Expiry and renewal](backend/test/listing-consent.test.js) |
+| File parsing had broader permissions and retained more page data than needed. | Constrain readable modules, release scratch canvases, bound text extraction across pages and drop native loading permissions where supported. A process boundary alone cannot isolate all native code. | [Worker tests](backend/test/pdf-process.test.js) |
+| Account password screening used a small handcrafted list. | Screen new passwords offline against a pinned common-password baseline and allow an operator-supplied supplement. Existing sign-ins keep the original bytes. The list cannot identify every exposed password. | [Coverage and limits](backend/PASSWORD_SCREENING.md) |
+| Detection of failures and data cleanup depended on manual checks. | Traffic triggers aggregate checks and generic, deduplicated alerts for the invited owner. Optional retention makes closed applications eligible from their actual decision date. Automatic deletion remains off pending an agreed retention period. | [Operations](OPERATIONS.md) and [retention tests](backend/test/maintenance.test.js) |
+| Recovery and capacity had insufficient test evidence. | Rehearse backup of both stores with a separately supplied synthetic key. Validate restored access, pending deletes and withdrawal. Read 1,200 synthetic jobs at one and eight concurrent clients. | [Reproduction and boundaries](RESTORE.md) |
+
+External scoring is disabled in invited staging even if a provider key was configured accidentally. A live provider privacy and spend review, independent inboxes, independent reviewers, hosted recovery, production monitoring, realistic capacity planning and an external security assessment remain separate release conditions. No code-only review can certify a site breach-free.
+
+## Original review
+
+**Decision for the initial audit of PR #3** — Keep the change in draft. Use fictional records only. The new API requires a database upgrade. It has not been deployed as part of this review.
 
 The starting point was [ff60021](https://github.com/Shubham-Padkonde/HireOnyx-2/commit/ff600217568d91160297975369b098c9277b55f0). This review covered the React and Express code, PostgreSQL schema and permissions, private file handling, mail queue, optional skills comparison, deployment configuration and hiring workflow. The implementation uses a conventional database. There is no wallet, blockchain or smart contract to assess. Putting applicant records on a permanent public ledger would make withdrawal and privacy harder.
 

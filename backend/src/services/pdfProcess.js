@@ -1,5 +1,5 @@
 const { fork } = require('node:child_process');
-const { dirname } = require('node:path');
+const { dirname, join } = require('node:path');
 const renderer = dirname(require.resolve('pdfjs-dist/package.json'));
 const canvas = dirname(dirname(require.resolve('@napi-rs/canvas')));
 const parser = require.resolve('pdf-parse');
@@ -20,7 +20,8 @@ const errors = {
 
 class ResumeError extends Error {
   constructor(code) {
-    super(errors[code] || errors.invalid);
+    if (typeof code !== 'string' || !Object.hasOwn(errors, code)) code = 'invalid';
+    super(errors[code]);
     this.code = code;
   }
 }
@@ -30,10 +31,14 @@ class ResumeError extends Error {
 // Native canvas memory and network access also need OS limits in production.
 async function processPdf(buffer, signal, mode) {
   const render = mode === 'render';
+  if ((!render && mode !== 'skills') || signal?.aborted || !Buffer.isBuffer(buffer) ||
+      !buffer.length || buffer.length > MAX_PDF_BYTES) throw new ResumeError('invalid');
   const worker = render ? require.resolve('./flattenWorker') : require.resolve('./pdfWorker');
-  const paths = render ? [renderer, canvas] : [renderer, canvas, parser];
-  const readable = render ? paths : [renderer, canvas, dirname(parser)];
-  if (signal?.aborted) throw new ResumeError('invalid');
+  const paths = render ? [renderer, canvas] : [parser, canvas];
+  const readable = render
+    ? [require.resolve('./pdfCanvas'), join(renderer, 'legacy/build/pdf.mjs'),
+      join(renderer, 'legacy/build/pdf.worker.mjs'), join(renderer, 'standard_fonts'), join(renderer, 'cmaps')]
+    : [parser, join(dirname(parser), 'pdf.worker.mjs')];
   if (running >= 1) throw new ResumeError('busy');
   running++;
   try {
@@ -41,7 +46,8 @@ async function processPdf(buffer, signal, mode) {
       const child = fork(worker, paths, {
         env: { DISABLE_SYSTEM_FONTS_LOAD: '1' },
         execArgv: ['--max-old-space-size=128', '--disallow-code-generation-from-strings',
-          '--permission', '--allow-addons', ...[worker, ...readable].map(path => '--allow-fs-read=' + path)],
+          ...(process.allowedNodeEnvironmentFlags.has('--disable-sigusr1') ? ['--disable-sigusr1'] : []),
+          '--permission', '--allow-addons', ...[worker, canvas, ...readable].map(path => '--allow-fs-read=' + path)],
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
         serialization: 'advanced',
         timeout: render ? 12000 : 6000,
@@ -54,10 +60,20 @@ async function processPdf(buffer, signal, mode) {
       child.on('error', () => { failed = true; });
       child.once('close', code => {
         const value = render ? response?.pages : response?.text;
-        if (failed || signal?.aborted || code !== 0 || !value) reject(new ResumeError(response?.error || 'invalid'));
-        else resolve(value);
+        if (failed || signal?.aborted || code !== 0 || !value ||
+            (!render && (typeof value !== 'string' || value.length > 30_000))) {
+          reject(new ResumeError(response?.error));
+        } else resolve(value);
       });
-      child.send(buffer, error => { if (error) child.kill('SIGKILL'); });
+      const stop = () => {
+        failed = true;
+        child.kill('SIGKILL');
+      };
+      try {
+        child.send(buffer, error => { if (error) stop(); });
+      } catch {
+        stop();
+      }
     });
   } finally {
     running--;

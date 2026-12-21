@@ -13,7 +13,7 @@ vi.mock('../src/lib/api', () => ({
   api: { applications: { check: vi.fn() }, jobs: { getOne: vi.fn() } },
 }));
 
-const job = { id: 'job-1', title: 'Designer', company: 'Fictional Studio', type: 'internship' };
+const job = { id: 'job-1', revision: 2, title: 'Designer', company: 'Fictional Studio', type: 'internship' };
 const button = name => screen.findByRole('button', { name });
 
 beforeEach(() => {
@@ -77,7 +77,7 @@ it('requires a reason and preserves details after an error until the server acce
   await user.click(await button('Send report'));
   expect(await screen.findByText('Report submitted for review.')).toBeTruthy();
   expect(request).toHaveBeenLastCalledWith('/api/reports', {
-    method: 'POST', body: { job_id: job.id, category: 'fee_request', details: 'Asked for a fee.' },
+    method: 'POST', body: { job_id: job.id, revision: 2, category: 'fee_request', details: 'Asked for a fee.' },
   });
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(await button('Apply Now')).toBeTruthy();
@@ -93,7 +93,34 @@ it('accepts an empty explanation and acknowledges duplicates without claiming a 
   await user.click(await button('Send report'));
   expect(await screen.findByText(/already reported this job/)).toBeTruthy();
   expect(request).toHaveBeenCalledWith('/api/reports', {
-    method: 'POST', body: { job_id: job.id, category: 'fraud' },
+    method: 'POST', body: { job_id: job.id, revision: 2, category: 'fraud' },
   });
   expect(screen.queryByRole('button', { name: 'Report job' })).toBeNull();
+});
+
+it('discards stale report details and requires a new decision on the revised listing', async () => {
+  const user = userEvent.setup();
+  request.mockRejectedValueOnce(Object.assign(new Error('Changed'), { status: 409, code: 'LISTING_CHANGED' }))
+    .mockResolvedValueOnce({ success: true, status: 'pending' });
+  renderListing('seeker');
+  await user.click(await button('Report job'));
+  await user.selectOptions(screen.getByLabelText('Category'), 'fraud');
+  await user.type(screen.getByLabelText(/Details/), 'Old listing');
+  await user.click(await button('Send report'));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Your report was not sent/);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText(/already reported/)).toBeNull();
+  api.jobs.getOne.mockResolvedValueOnce({ job: { ...job, title: 'Updated title', revision: 5 } });
+  await user.click(await button('Review updated job'));
+  await screen.findByRole('heading', { name: 'Updated title' });
+  expect(request).toHaveBeenCalledTimes(1);
+  await user.click(await button('Report job'));
+  expect(screen.getByLabelText(/Details/).value).toBe('');
+  expect(screen.getByLabelText('Category').value).toBe('');
+  await user.selectOptions(screen.getByLabelText('Category'), 'other');
+  await user.click(await button('Send report'));
+  expect(await screen.findByText('Report submitted for review.')).toBeTruthy();
+  expect(request).toHaveBeenLastCalledWith('/api/reports', {
+    method: 'POST', body: { job_id: job.id, revision: 5, category: 'other' },
+  });
 });

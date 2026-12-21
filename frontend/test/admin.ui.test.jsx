@@ -24,7 +24,7 @@ const job = {
 };
 const report = {
   id: 'flag', category: 'fee_request', details: 'A deposit was requested. <a href="#">Untrusted</a>',
-  created_at: '2026-01-05', status: 'pending', can_review: true, job: { ...job, revision: 4, review_status: 'approved' },
+  created_at: '2026-01-05', status: 'pending', can_review: true, can_revoke: true, job: { ...job, revision: 4, review_status: 'approved' },
 };
 const reviewer = { id: 'admin', email: 'reviewer@example.test', is_reviewer: true };
 const auth = { profile: reviewer, adminActive: true, unlockAdmin: vi.fn(), lockAdmin: vi.fn(), logout: vi.fn() };
@@ -147,7 +147,7 @@ test('missing email confirmation prevents approval, a rejection needs a nonblank
 
 test('company revocation requires confirmation and warns about applicant access', async () => {
   request.mockResolvedValue({ recruiters: [{
-    ...account, memberships: [{ ...account.memberships[0], review_status: 'approved' }],
+    ...account, memberships: [{ ...account.memberships[0], review_status: 'approved', company_verified: true }],
   }] });
   const user = userEvent.setup();
   renderPage('/recruiters');
@@ -157,6 +157,26 @@ test('company revocation requires confirmation and warns about applicant access'
   await user.click(button('Revoke company access'));
   await screen.findByText('Company access revoked.');
   expect(writes()[0][1].body.review_status).toBe('revoked');
+});
+
+test('admin filters separate active approvals from memberships requiring reverification', async () => {
+  const active = { ...account.memberships[0], review_status: 'approved', company_verified: true, reverify_at: '2042-01-10T18:45:00Z' };
+  const inactive = { ...active, membership_id: 'other', company: 'Inactive Studio', company_verified: false };
+  request.mockResolvedValue({ recruiters: [{ ...account, memberships: [active, inactive] }] });
+  const user = userEvent.setup();
+  renderPage('/recruiters?status=approved');
+  await screen.findByText(active.company);
+  expect(screen.getByText('11 Jan 2042, 00:15 IST')).toBeTruthy();
+  expect(screen.queryByText(inactive.company)).toBeNull();
+  await user.selectOptions(screen.getByRole('combobox'), 'inactive');
+  expect(screen.queryByText(active.company)).toBeNull();
+  expect(screen.getByText(inactive.company)).toBeTruthy();
+  expect(screen.getByText(/Recruiter must reapply/)).toBeTruthy();
+  const dialog = await open(user, 'View company');
+  expect(dialog.getByText(/Hiring access is inactive/)).toBeTruthy();
+  expect(dialog.getByText('11 Jan 2042, 00:15 IST')).toBeTruthy();
+  expect(dialog.queryByRole('button', { name: 'Approve recruiter' })).toBeNull();
+  expect(writes()).toHaveLength(0);
 });
 
 test('job decisions require review of the listing and send its own revision', async () => {
@@ -220,6 +240,20 @@ test('the reports queue loads on demand and dismisses one pending report with an
   const closed = await open(user, 'View report');
   expect(closed.getByText(dismissed.reason)).toBeTruthy();
   expect(closed.queryByRole('textbox')).toBeNull();
+});
+
+test.each([false, undefined])('restricts changed or unconfirmed report snapshots to dismissal, can_revoke=%s', async can_revoke => {
+  const user = userEvent.setup();
+  request.mockResolvedValue({ reports: [{ ...report, can_revoke }] });
+  renderPage('/reports');
+  const dialog = await open(user, 'Review report');
+  expect(dialog.getByText(/Review the current version in Jobs/)).toBeTruthy();
+  expect(dialog.queryByLabelText('Remove listing')).toBeNull();
+  expect(dialog.queryByRole('button', { name: 'Revoke job approval' })).toBeNull();
+  setReason('The reported version was replaced.');
+  await user.click(button('Dismiss report', dialog));
+  await screen.findByText('Report dismissed.');
+  expect(writes()[0][1].body.status).toBe('dismissed');
 });
 
 test('removing a reported job never reuses an internal note as a public reason', async () => {
@@ -327,7 +361,7 @@ test('history orders identity and listing decisions by time and filters personal
 });
 
 test('account filters match the same company as the search and cannot mix multiple employer reviews', async () => {
-  const unrelated = { ...account.memberships[0], membership_id: 'other', company: 'Unrelated Studio', review_status: 'approved' };
+  const unrelated = { ...account.memberships[0], membership_id: 'other', company: 'Unrelated Studio', review_status: 'approved', company_verified: true };
   request.mockResolvedValue({ recruiters: [{ ...account, memberships: [...account.memberships, unrelated] }] });
   const user = userEvent.setup();
   renderPage('/recruiters?status=pending');

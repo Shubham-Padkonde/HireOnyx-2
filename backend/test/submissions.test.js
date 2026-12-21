@@ -40,7 +40,7 @@ integration('seekers alone can inspect and permanently withdraw their own applic
   const get = t.mock.method(bucket, 'get');
   const { owner, reviewer, seeker, job } = await openRole();
   const other = await signup();
-  const fields = { job_id: job.id, cover_letter: 'Cover letter' };
+  const fields = { revision: 1, job_id: job.id, cover_letter: 'Cover letter' };
   async function call(user, path, method = 'GET', status = 200, body) {
     const response = await request('/api' + path, { method, token: user?.token, body });
     assert.equal(response.status, status, method + ' ' + path + ' returned ' + response.status + ' ' + (response.body.error || ''));
@@ -105,7 +105,7 @@ integration('seekers alone can inspect and permanently withdraw their own applic
   await call(owner, listingPath, 'PATCH', 200, { is_active: false });
   const { submission } = await call(seeker, path);
   assert.deepEqual(submission, {
-    ...application, ...fields, status: 'reviewing', resume_text: null, has_resume_pdf: true,
+    ...application, job_id: fields.job_id, cover_letter: fields.cover_letter, status: 'reviewing', resume_text: null, has_resume_pdf: true,
     full_name: seeker.profile.full_name, email: seeker.profile.email,
   });
   const detail = (await call(owner, recruiterPath)).application;
@@ -150,7 +150,8 @@ integration('seekers alone can inspect and permanently withdraw their own applic
   // using the old ID cannot delete the replacement or another seeker's row.
   await apply(409);
   await call(owner, listingPath, 'PATCH', 200, { is_active: true });
-  const replacement = (await apply(200, { job_id: job.id })).application;
+  fields.revision = (await call(null, listingPath)).job.revision;
+  const replacement = (await apply(200, { job_id: job.id, revision: fields.revision })).application;
   const second = (await call(other, '/applications', 'POST', 200, applicationForm(fields))).application;
   assert.notEqual(replacement.id, application.id);
   await call(seeker, path, 'DELETE', 404);
@@ -187,7 +188,7 @@ integration('seekers alone can inspect and permanently withdraw their own applic
 
 integration('applications require a single genuine PDF and never store rejected fields or queue receipts', async () => {
   const { owner, seeker, job } = await openRole();
-  const fields = { job_id: job.id };
+  const fields = { revision: 1, job_id: job.id };
   const notices = async () => (await pool.query('SELECT event_id FROM application_notices ORDER BY event_id')).rows;
   const before = await notices();
   const send = (user, body) => request('/api/applications', { method: 'POST', token: user?.token, body });
@@ -235,7 +236,7 @@ integration('uncertain upload or a job paused during upload leaves no applicatio
   const original = bucket.put.bind(bucket);
   const put = t.mock.method(bucket, 'put');
   const upload = () => request('/api/applications', {
-    token: seeker.token, method: 'POST', body: applicationForm({ job_id: job.id }),
+    token: seeker.token, method: 'POST', body: applicationForm({ revision: 1, job_id: job.id }),
   });
   const receipts = async () => (await pool.query('SELECT event_id FROM application_notices ORDER BY event_id')).rows;
   const before = await receipts();
@@ -280,7 +281,7 @@ integration('a storage outage does not expose private details or delay withdrawa
   const { seeker, owner, job } = await openRole();
   const bucket = app().locals.resumeBucket;
   const result = await request('/api/applications', {
-    method: 'POST', token: seeker.token, body: applicationForm({ job_id: job.id }),
+    method: 'POST', token: seeker.token, body: applicationForm({ revision: 1, job_id: job.id }),
   });
   assert.equal(result.status, 200);
   const { id } = result.body.application;

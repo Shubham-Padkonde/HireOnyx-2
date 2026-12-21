@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import ListingDetails from '../recruiter/ListingDetails';
+import ReverificationDate from '../../components/auth/ReverificationDate';
+import { companyStatus } from '../recruiter/onboarding';
 import { recordDecision } from './adminApi';
 import Icon from './Icon';
 
@@ -30,7 +32,10 @@ const options = { approved: 'Approve', rejected: 'Reject', dismissed: 'Dismiss',
 
 function decisionChoices({ type, item, recruiter }) {
   if (type === 'account') return [recruiter.disabled_at ? 'enabled' : 'disabled'];
-  if (type === 'report') return item.status === 'pending' && item.can_review === true ? ['dismissed', 'revoked'] : [];
+  if (type === 'report') {
+    if (item.status !== 'pending' || item.can_review !== true) return [];
+    return item.can_revoke === true ? ['dismissed', 'revoked'] : ['dismissed'];
+  }
   if (item.review_status === 'approved') return ['revoked'];
   if (item.review_status !== 'pending') return [];
   const canApprove = type === 'company'
@@ -63,7 +68,7 @@ function ApprovalFields({ selection, workEmail, setWorkEmail }) {
         <input type="checkbox" className="mt-1" required />
         I independently confirmed this recruiter’s hiring authority for this company.
       </label>
-      <p className="text-text-secondary text-body-sm">Every new job will still need review.</p>
+      <p className="text-text-secondary text-body-sm">Approval lasts up to 180 days. Each listing needs separate review, including jobs returned for approval after renewal.</p>
     </>
   );
 }
@@ -160,6 +165,8 @@ export default function DecisionDialog({ selection, refresh, onClose, fallbackFo
 
           {type === 'company' && (
             <div className="ops-evidence">
+              <ReverificationDate membership={item} />
+              {companyStatus(item) === 'inactive' && <p>Hiring access is inactive. The recruiter must reapply before you can approve this company again.</p>}
               <p><strong>Position</strong> · <bdi>{item.position || 'Unspecified'}</bdi></p>
               <p><strong>Submitted website</strong> · <bdi>{item.website || 'Unspecified'}</bdi></p>
               <p className="whitespace-pre-wrap"><strong>Recruiter statement</strong> · <bdi>{item.evidence || 'No statement provided'}</bdi></p>
@@ -170,6 +177,9 @@ export default function DecisionDialog({ selection, refresh, onClose, fallbackFo
               <h3 className="font-semibold">Report details</h3>
               <p className="whitespace-pre-wrap"><bdi>{item.details || 'No additional details provided.'}</bdi></p>
               <p className="text-text-secondary text-body-sm">Report ID · {item.id}</p>
+              {item.status === 'pending' && item.can_revoke !== true && (
+                <p>The listing or its approval may have changed since the report. Review the current version in Jobs before taking action on it. You can only dismiss this report here.</p>
+              )}
               {item.reason && <p>Decision reason · <bdi>{item.reason}</bdi></p>}
             </div>
           )}

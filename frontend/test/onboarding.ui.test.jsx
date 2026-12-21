@@ -25,6 +25,48 @@ const fields = {
 const pending = { ...fields, review_status: 'pending', company_verified: false, membership_id: 'demo' };
 const access = { email_verified: true, memberships: [] };
 
+test('uses server authority through expiry, accepts updated evidence and waits for a new company decision', async () => {
+  const link = { ...pending, review_status: 'approved', company_verified: true, reverify_at: '2042-01-10T18:45:00Z' };
+  request.mockResolvedValueOnce({ ...access, memberships: [link] })
+    .mockResolvedValueOnce({ ...access, memberships: [{ ...link, company_verified: false }] })
+    .mockResolvedValueOnce({ success: true })
+    .mockResolvedValueOnce({ ...access, memberships: [pending] });
+  const user = userEvent.setup();
+  render(<MemoryRouter><Onboarding /></MemoryRouter>);
+  await screen.findByText('11 Jan 2042, 00:15 IST');
+  expect(screen.getByText(/180 days/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Post a job' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Reapply for access' })).toBeNull();
+
+  // The date is unchanged. Access must follow the new server state even if the device clock is behind.
+  await user.click(screen.getByRole('button', { name: 'Refresh status' }));
+  await screen.findByText('Reverification required');
+  expect(screen.getByText(/Previously approved jobs will return/)).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Post a job' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Reapply for access' }));
+  expect(screen.getByLabelText('Company name').readOnly).toBe(true);
+  const evidence = screen.getByLabelText('Evidence of hiring authority');
+  await user.clear(evidence);
+  await user.type(evidence, 'Updated directory.');
+  await user.click(screen.getByRole('button', { name: 'Resubmit request' }));
+  expect(request).toHaveBeenCalledWith('/api/onboarding', {
+    method: 'POST', body: { ...fields, evidence: 'Updated directory.' },
+  });
+  await screen.findByText('Pending review');
+  expect(screen.queryByText(/Reverification due/)).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Post a job' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Reapply for access' })).toBeNull();
+});
+
+test('inactive access still requires work email verification before renewal', async () => {
+  request.mockResolvedValueOnce({ email_verified: false, memberships: [{ ...pending, review_status: 'approved' }] });
+  render(<MemoryRouter><Onboarding /></MemoryRouter>);
+  await screen.findByText('Reverification required');
+  expect(screen.getByRole('button', { name: 'Send verification code' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Reapply for access' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Post a job' })).toBeNull();
+});
+
 test('only an explicit click sends mail, and confirming a code with a leading zero unlocks company requests', async () => {
   request.mockResolvedValueOnce({ email_verified: false, memberships: [] })
     .mockResolvedValueOnce({ expires_in: 600, resend_after: 60 })

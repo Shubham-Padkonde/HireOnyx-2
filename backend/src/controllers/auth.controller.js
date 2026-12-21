@@ -5,7 +5,9 @@ const { issueToken, tokenLifetimeSeconds } = require('../middleware/auth.middlew
 
 const { isText, onlyFields } = require('./review.validation');
 const { isMailbox } = require('../services/mailer');
+const { minimumLength, normalizeForScreening, loadPasswordScreening } = require('../services/passwordScreening');
 
+const isBlocked = loadPasswordScreening(process.env.PASSWORD_BLOCKLIST_FILE);
 const rounds = 12;
 const dummyHash = bcrypt.hashSync(randomBytes(32).toString('hex'), rounds);
 const fail = (res, status, error) => res.status(status).json({ success: false, error });
@@ -13,16 +15,20 @@ const cleanEmail = value => typeof value === 'string' ? value.trim().toLowerCase
 const validEmail = value => isText(value, 254) && /^[\w.!#$%&'*+/=?^`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(value);
 const validPassword = value => typeof value === 'string' && !value.includes('\0') &&
   value.trim().length > 0 && Buffer.byteLength(value) <= 72;
-const passwordPolicy = 'Use at least 15 characters and at most 72 UTF-8 bytes for your password.';
+const passwordPolicy = `Use at least ${minimumLength} characters excluding spaces at the start and end, and at most 72 UTF-8 bytes.`;
 
 // Apply only to new passwords. Compare the whole normalized value locally.
 // Never change the bytes given to bcrypt or transmit passwords to another service.
 function passwordError(value, email) {
-  if (!validPassword(value) || !value.isWellFormed() || [...value].length < 15) return passwordPolicy;
-  const normalized = value.normalize('NFKC').trim().toLowerCase();
+  if (!validPassword(value) || !value.isWellFormed() || [...value].length < minimumLength) return passwordPolicy;
+  const normalized = normalizeForScreening(value);
+  if ([...normalized].length < minimumLength) return passwordPolicy;
+  if (isBlocked(normalized)) {
+    return 'This password is on a list of common or compromised passwords. Choose a unique passphrase or use a password manager.';
+  }
   if (normalized === email.toLowerCase() || normalized === email.split('@')[0].toLowerCase() ||
       /^(.{1,8})\1+$/us.test(normalized) ||
-      ['123456789012345', '1234567890123456', '12345678901234567890', 'password123456789',
+      ['123456789012345', '1234567890123456', 'password123456789',
         'qwertyuiopasdfghjkl', 'hireonyxpassword'].includes(normalized)) {
     return 'This password is too predictable. Use a unique passphrase or a password manager.';
   }

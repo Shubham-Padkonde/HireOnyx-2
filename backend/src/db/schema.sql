@@ -229,10 +229,12 @@ SELECT m.id AS membership_id, m.recruiter_id, m.company,
        u.email AS recruiter_email, p.full_name AS recruiter_name,
        (p.role = 'recruiter' AND u.disabled_at IS NULL AND u.verified_email = u.email
          AND m.review_status = 'approved' AND m.verified_email = u.email
-         AND m.verified_by IS NOT NULL) IS TRUE AS company_verified,
+         AND m.verified_by IS NOT NULL
+         AND m.verified_at + interval '180 days' > clock_timestamp()) IS TRUE AS company_verified,
        (u.verified_email = u.email) IS TRUE AS email_verified, u.disabled_at,
        m.position, m.website, m.evidence, m.review_status, m.review_reason,
-       m.submitted_at, m.reviewed_at, m.revision
+       m.submitted_at, m.reviewed_at, m.revision,
+       m.verified_at + interval '180 days' AS reverify_at
 FROM company_memberships m
 JOIN users u ON u.id = m.recruiter_id
 JOIN profiles p ON p.id = m.recruiter_id;
@@ -311,7 +313,7 @@ WHERE r.company_verified AND j.review_status = 'approved';
 
 CREATE OR REPLACE VIEW public_jobs AS
 SELECT id, title, company, location, type, description, requirements,
-       skills_required, salary_min, salary_max, created_at, is_active
+       skills_required, salary_min, salary_max, created_at, is_active, revision
 FROM approved_jobs WHERE is_active;
 
 CREATE TABLE IF NOT EXISTS applications (
@@ -338,6 +340,25 @@ CREATE TABLE IF NOT EXISTS resume_objects (
   CHECK ((phase = 'live') = (due_at IS NULL))
 );
 CREATE INDEX IF NOT EXISTS idx_resume_objects_due ON resume_objects(due_at) WHERE due_at IS NOT NULL;
+-- Older applications have no authoritative revision. Do not backfill them
+-- from a potentially newer listing. New submissions must match the locked job.
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS job_revision integer CHECK (job_revision > 0);
+-- Never infer a decision time from application age. Historical terminal
+-- decisions without a known timestamp are excluded from automated retention.
+ALTER TABLE applications ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+CREATE INDEX IF NOT EXISTS idx_applications_decided ON applications(decided_at, id)
+  WHERE decided_at IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION record_application_decision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.status IS DISTINCT FROM OLD.status THEN
+    NEW.decided_at := CASE WHEN NEW.status IN ('selected','rejected') THEN clock_timestamp() END;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER record_application_decision BEFORE UPDATE OF status ON applications
+  FOR EACH ROW EXECUTE FUNCTION record_application_decision();
+
 ALTER TABLE applications ADD COLUMN IF NOT EXISTS resume_pdf bytea;
 ALTER TABLE applications ADD COLUMN IF NOT EXISTS resume_object_id uuid REFERENCES resume_objects(id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_applications_object ON applications(resume_object_id)
@@ -388,7 +409,6 @@ CREATE TABLE IF NOT EXISTS job_reports (
   reason text CHECK (length(btrim(reason)) BETWEEN 1 AND 1000),
   reviewed_by uuid CHECK (reviewed_by <> seeker_id),
   reviewed_at timestamptz,
-  UNIQUE (job_id, seeker_id),
   CHECK ((status='pending' AND num_nonnulls(reason, reviewed_by, reviewed_at)=0) OR
          (status<>'pending' AND num_nonnulls(reason, reviewed_by, reviewed_at)=3))
 );
@@ -415,6 +435,20 @@ BEGIN
   END IF;
 END $$;
 
+-- Legacy reports have no trustworthy revision. Preserve their original
+-- snapshots and outcomes. The insert trigger requires a revision for new rows.
+ALTER TABLE job_reports ADD COLUMN IF NOT EXISTS job_revision integer CHECK (job_revision > 0);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_job_reports_revision ON job_reports(job_id, seeker_id, job_revision);
+ALTER TABLE job_reports DROP CONSTRAINT IF EXISTS job_reports_job_id_seeker_id_key;
+
+-- Compare just the reported facts. A pause changes the review revision
+-- without invalidating a report about otherwise unchanged content.
+CREATE OR REPLACE FUNCTION report_snapshot(j jobs) RETURNS jsonb LANGUAGE sql STABLE AS $$
+  SELECT jsonb_build_object('id', j.id, 'title', j.title, 'company', j.company, 'location', j.location,
+           'type', j.type, 'description', j.description, 'requirements', j.requirements,
+           'skills_required', j.skills_required, 'salary_min', j.salary_min, 'salary_max', j.salary_max);
+$$;
+
 CREATE OR REPLACE FUNCTION check_open_report() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   PERFORM 1 FROM users WHERE id=NEW.seeker_id AND disabled_at IS NULL FOR UPDATE;
@@ -422,11 +456,16 @@ BEGIN
     RAISE EXCEPTION 'Job unavailable' USING ERRCODE = 'HX001';
   END IF;
   PERFORM require_open_listing(NEW.job_id, NEW.seeker_id);
-  SELECT jsonb_build_object('id', id, 'title', title, 'company', company, 'location', location, 'type', type,
-           'description', description, 'requirements', requirements, 'skills_required', skills_required,
-           'salary_min', salary_min, 'salary_max', salary_max)
-    INTO NEW.job_snapshot FROM public_jobs WHERE id=NEW.job_id;
-  IF EXISTS (SELECT FROM job_reports WHERE seeker_id=NEW.seeker_id AND job_id=NEW.job_id) THEN
+  SELECT report_snapshot(j) INTO NEW.job_snapshot FROM jobs j
+    WHERE j.id=NEW.job_id AND j.revision=NEW.job_revision;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Listing changed' USING ERRCODE = 'HX008';
+  END IF;
+  -- Pausing a role changes its revision but does not close an open report.
+  -- A legacy dismissal still counts if the published content is identical.
+  IF EXISTS (SELECT FROM job_reports WHERE seeker_id=NEW.seeker_id AND job_id=NEW.job_id AND
+             (job_revision=NEW.job_revision OR (job_snapshot=NEW.job_snapshot AND
+               (status='pending' OR (job_revision IS NULL AND status='dismissed'))))) THEN
     RAISE EXCEPTION 'Already reported' USING ERRCODE = '23505';
   END IF;
   IF (SELECT count(*) FROM job_reports WHERE seeker_id=NEW.seeker_id
@@ -437,6 +476,7 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER check_open_report BEFORE INSERT ON job_reports
   FOR EACH ROW EXECUTE FUNCTION check_open_report();
+
 
 -- Applies equally to direct listing removal, company revocation and account
 -- suspension. A conflicted reviewer cannot resolve their own report indirectly.
@@ -459,6 +499,9 @@ BEGIN
   IF NEW.resume_text IS NOT NULL OR NEW.resume_pdf IS NOT NULL OR NEW.resume_object_id IS NULL
       OR length(NEW.cover_letter) > 5000 THEN
     RAISE EXCEPTION 'Invalid application' USING ERRCODE = 'HX002';
+  END IF;
+  IF NOT EXISTS (SELECT FROM public_jobs WHERE id=NEW.job_id AND revision=NEW.job_revision) THEN
+    RAISE EXCEPTION 'Listing changed' USING ERRCODE = 'HX008';
   END IF;
   NEW.status := 'applied';
   RETURN NEW;

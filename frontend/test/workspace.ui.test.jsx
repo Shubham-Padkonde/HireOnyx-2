@@ -40,6 +40,17 @@ test('new employers get a verification action without requesting applicant infor
   expect(api.applications.summary).not.toHaveBeenCalled();
 });
 
+test('the dashboard directs an inactive recruiter to renew company access before posting', async () => {
+  request.mockResolvedValue({ email_verified: true, memberships: [
+    { company: 'Example', review_status: 'approved', company_verified: false, reverify_at: '2001-01-01T00:00:00Z' },
+  ] });
+  api.jobs.mine.mockResolvedValue({ jobs: [] });
+  render(<MemoryRouter><RecruiterDashboard /></MemoryRouter>);
+  await screen.findByText('1 company needs reverification');
+  expect(screen.getByRole('link', { name: 'Manage companies' }).getAttribute('href')).toBe('/recruiter/onboarding');
+  expect(screen.queryByRole('link', { name: 'Post a job' })).toBeNull();
+});
+
 test.each([
   ['Dashboard', RecruiterDashboard],
   ['My jobs', ActiveJobs],

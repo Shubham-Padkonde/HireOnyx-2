@@ -1,34 +1,6 @@
 const assert = require('node:assert/strict');
-const { integration, signup, request, pool, elevate } = require('./helpers');
-const { seedCompany } = require('./onboarding-fixtures');
-
-async function fixture(count = 1) {
-  const owner = await signup('recruiter');
-  const reviewer = await signup();
-  await elevate(reviewer);
-  const membership = await seedCompany(owner, reviewer, 'Sample Co');
-  const { rows } = await pool.query(
-    `INSERT INTO jobs (recruiter_id,title,company,location,type,description,requirements)
-     SELECT $1, 'Test intern '||n, 'Sample Co', 'Remote', 'internship', 'Demo', 'Test'
-       FROM generate_series(1,$2::int) n RETURNING id`, [owner.profile.id, count]
-  );
-  await pool.query(
-    "UPDATE jobs SET review_status='approved',reviewed_by=$1,reviewed_at=now() WHERE recruiter_id=$2",
-    [reviewer.profile.id, owner.profile.id]
-  );
-  return { owner, reviewer, membership, ids: rows.map(row => row.id) };
-}
-
-async function call(user, method, path, body, expected = 200) {
-  const response = await request('/api' + path, { token: user?.token, method, body });
-  assert.equal(response.status, expected, method + ' ' + path + ' returned ' + response.status);
-  return response.body;
-}
-const get = (user, path, expected) => call(user, 'GET', path, undefined, expected);
-const submit = (user, id, expected) => call(user, 'POST', '/reports', { job_id: id, category: 'fraud' }, expected);
-const queue = async user => (await get(user, '/review/reports')).reports;
-const reason = 'Independent review of this listing.';
-const revoke = { status: 'revoked', reason, revision: 1 };
+const { integration, signup, request, elevate } = require('./helpers');
+const { fixture, call, get, submit, queue, reason, revoke } = require('./report-fixtures');
 
 integration('Reports omit reporter identity, require independent decisions and never auto-hide a job', async () => {
   const { owner, reviewer, membership, ids: [id] } = await fixture();
@@ -41,10 +13,11 @@ integration('Reports omit reporter identity, require independent decisions and n
   for (const bad of [
     { category: 'unknown' }, { details: 'x'.repeat(1001) }, { details: 'contact@example.test' },
     { job_id: 'abc' }, { seeker_id: other.profile.id }, { status: 'dismissed' },
-  ]) await call(reporter, 'POST', '/reports', { job_id: id, category: 'other', ...bad }, 400);
+    ...[undefined, null, 0, -1, 1.5, 2147483648, '1', true].map(revision => ({ revision })),
+  ]) await call(reporter, 'POST', '/reports', { job_id: id, revision: 1, category: 'other', ...bad }, 400);
 
   const details = 'A payment was requested.';
-  await call(reporter, 'POST', '/reports', { job_id: id, category: 'fee_request', details });
+  await call(reporter, 'POST', '/reports', { job_id: id, revision: 1, category: 'fee_request', details });
   await submit(reporter, id, 409);
   await submit(other, id);
   assert.equal((await get(null, path)).job.id, id);
@@ -106,14 +79,16 @@ integration('Paused jobs cannot receive reports, but existing reports allow one 
   assert.equal(history.length, 1);
   assert.equal(history[0].action, 'report_dismissed');
   await call(owner, 'PATCH', '/jobs/' + id, { is_active: true });
-  await get(null, '/jobs/' + id);
+  const { job } = await get(null, '/jobs/' + id);
+  assert.equal((await submit(seeker, id, 409, 1)).code, 'LISTING_CHANGED');
+  assert.equal(job.revision, 3);
 });
 
 integration('The rolling report allowance is shared across parallel requests and isolated per seeker', async () => {
   const { ids } = await fixture(6);
   const seeker = await signup();
   const responses = await Promise.all(ids.map(id => request('/api/reports', {
-    token: seeker.token, method: 'POST', body: { job_id: id, category: 'other' },
+    token: seeker.token, method: 'POST', body: { job_id: id, revision: 1, category: 'other' },
   })));
   assert.equal(responses.filter(result => result.status === 200).length, 5);
   assert.equal(responses.filter(result => result.status === 429).length, 1);

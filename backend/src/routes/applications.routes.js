@@ -15,7 +15,7 @@ router.get('/recruiter', requireAuth, requireRole('recruiter'), applications.rec
 router.get('/:id', requireAuth, requireRole('recruiter'), applications.getOne);
 router.get('/:id/resume', requireAuth, downloadLimit, applications.download);
 router.post('/', requireAuth, requireRole('seeker'), requireVerifiedEmail, applicationLimit,
-  pdfUpload(applications.create, 2));
+  pdfUpload(applications.create, 3));
 router.patch('/:id', requireAuth, requireRole('recruiter'), applications.updateStatus);
 
 module.exports = router;

@@ -80,6 +80,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   if (!res.ok || json?.success !== true) {
     const error = new Error(typeof json?.error === 'string' ? json.error : 'Request failed.');
     error.status = res.status;
+    if (typeof json?.code === 'string') error.code = json.code;
     if (res.ok && method !== 'GET' && json?.success !== false) error.outcomeUnknown = true;
     throw error;
   }

@@ -11,6 +11,13 @@ test('PDF text beyond 6,000 characters is processed for skills without silent tr
   assert.deepEqual(parsed.skills, ['React']);
 });
 
+test('text extraction includes every allowed page and caps the combined character count', async () => {
+  const parsed = await parseResume(pdf(['React and CSS'], 10, 11));
+  assert.equal(parsed.rawText, Array(10).fill('React and CSS').join('\n\n'));
+  assert.deepEqual(parsed.skills, ['React', 'CSS']);
+  await assert.rejects(parseResume(pdf(Array(50).fill('Example text '.repeat(5)), 10)), /30,000/);
+});
+
 test('PDF importer rejects invalid, unreadable, empty and excessive documents', async () => {
   await assert.rejects(parseResume(Buffer.from('plain text')), /Cannot read/);
   await assert.rejects(parseResume(Buffer.from('%PDF-1.4\ninvalid\n%%EOF')), /Cannot read/);

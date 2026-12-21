@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { approvedCompanies } from './onboarding';
+import { approvedCompanies, companyStatus } from './onboarding';
 import LoadState from './LoadState';
 import { Glyph, Heading } from './Workspace';
 
@@ -11,13 +11,15 @@ export default function CompanyAccess({ title, access }) {
 
   const approved = approvedCompanies(data);
   const pending = data.memberships.filter(item => item.review_status === 'pending').length;
-  const needsAttention = data.memberships.length - approved.length - pending;
+  const inactive = data.memberships.filter(item => companyStatus(item) === 'inactive').length;
+  const needsAttention = data.memberships.length - approved.length - pending - inactive;
   let message = 'Verify your first company to start posting jobs.';
   if (!data.email_verified) message = 'Confirm your work email to request company access.';
   else if (data.memberships.length) {
     message = [
       approved.length === 1 ? approved[0].company : approved.length ? `${approved.length} verified companies` : '',
       pending && `${pending} company ${pending === 1 ? 'request' : 'requests'} pending`,
+      inactive && `${inactive} ${inactive === 1 ? 'company needs' : 'companies need'} reverification`,
       needsAttention && `${needsAttention} ${needsAttention === 1 ? 'request needs' : 'requests need'} attention`,
     ].filter(Boolean).join(' · ');
   }

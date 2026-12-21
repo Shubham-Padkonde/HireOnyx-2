@@ -66,7 +66,7 @@ exports.recruiters = reviewerOnly(async (client, req) => {
                 ),
                 'membership_id', r.membership_id, 'company', r.company, 'position', r.position,
                 'website', r.website, 'evidence', r.evidence, 'review_status', r.review_status,
-                'company_verified', r.company_verified, 'review_reason', r.review_reason,
+                'company_verified', r.company_verified, 'reverify_at', r.reverify_at, 'review_reason', r.review_reason,
                 'submitted_at', r.submitted_at, 'reviewed_at', r.reviewed_at, 'revision', r.revision
               ) ORDER BY r.submitted_at DESC, r.membership_id)
               FROM recruitment_links r WHERE r.recruiter_id=u.id
@@ -93,6 +93,7 @@ exports.reports = reviewerOnly(async (client, req) => {
   const { rows } = await client.query(
     `SELECT f.id, f.category, f.details, f.created_at, f.status, f.reason, f.reviewed_at,
             f.status='pending' AS can_review,
+            (f.status='pending' AND j.review_status='approved' AND f.job_snapshot=report_snapshot(j)) AS can_revoke,
             f.job_snapshot || jsonb_build_object('revision',j.revision,
               'review_status',j.review_status,'is_active',j.is_active) AS job
      FROM job_reports f JOIN jobs j ON j.id=f.job_id
@@ -274,13 +275,21 @@ exports.resolve = reviewerOnly(async (client, req) => {
   if (report.seeker_id === req.user.id) return { status: 403, error: 'You cannot review your own report.' };
   const target = await lockJob(client, report.job_id, req.user.id);
   if (target.error) return target;
-  const stale = staleDecision(target.job, { review_status: 'revoked', revision });
-  if (stale) return stale;
-  const pending = await client.query(
-    "SELECT FROM job_reports WHERE id=$1 AND status='pending' FOR UPDATE", [req.params.id]
+  if (target.job.revision !== revision || (status === 'revoked' && target.job.review_status !== 'approved')) {
+    return { status: 409, error: 'This listing changed. Refresh before reviewing.' };
+  }
+  // A legacy report may describe a different version under the same job ID.
+  // A fresh queue view alone is insufficient to revoke its replacement.
+  const { rows: [pending] } = await client.query(
+    `SELECT f.job_snapshot=report_snapshot(j) AS matches_listing
+       FROM job_reports f JOIN jobs j ON j.id=f.job_id
+       WHERE f.id=$1 AND f.status='pending' FOR UPDATE OF f`, [req.params.id]
   );
-  if (!pending.rowCount) return { status: 409, error: 'This report is already closed.' };
+  if (!pending) return { status: 409, error: 'This report is already closed.' };
   if (status === 'revoked') {
+    if (!pending.matches_listing) {
+      return { status: 409, error: 'This report describes earlier content. Review the current job separately.' };
+    }
     // The database closes all pending reports on this listing atomically.
     await recordDecision(client, target, req.user.id, status, reason);
   } else {

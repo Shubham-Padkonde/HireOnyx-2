@@ -93,10 +93,12 @@ function SkeletonDetail() {
 
 export default function JobDetail() {
   const { id } = useParams();
-  return <Listing key={id} id={id} />;
+  const [refresh, setRefresh] = useState(0);
+  // Re-read the public listing and application status without retaining a draft.
+  return <Listing key={id + ':' + refresh} id={id} reload={() => setRefresh(n => n + 1)} />;
 }
 
-function Listing({ id }) {
+function Listing({ id, reload }) {
   const { profile } = useAuth();
   const { state } = useLocation();
   const backSearch = typeof state?.results === 'string' && state.results.startsWith('?') ? state.results : '';
@@ -107,8 +109,10 @@ function Listing({ id }) {
   const [application, setApplication] = useState(null);
   const [checkState, setCheckState] = useState('checking');
   const [modalOpen, setModalOpen] = useState(false);
+  const [staleAction, setStaleAction] = useState('');
   const seeker = profile?.role === 'seeker';
   const verifiedSeeker = seeker && profile.email_verified === true;
+  const hasRevision = Number.isSafeInteger(job?.revision) && job.revision > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -128,7 +132,7 @@ function Listing({ id }) {
   }, [id]);
 
   useEffect(() => {
-    if (!job || !verifiedSeeker || checkState !== 'checking') return;
+    if (!hasRevision || staleAction || !verifiedSeeker || checkState !== 'checking') return;
     let cancelled = false;
     api.applications.check(job.id)
       .then(({ application }) => {
@@ -138,7 +142,7 @@ function Listing({ id }) {
       })
       .catch(() => { if (!cancelled) setCheckState('failed'); });
     return () => { cancelled = true; };
-  }, [job, verifiedSeeker, checkState]);
+  }, [job, hasRevision, staleAction, verifiedSeeker, checkState]);
 
   if (loading) return <SkeletonDetail />;
 
@@ -151,6 +155,19 @@ function Listing({ id }) {
         Browse all roles
       </Link>
     </div>
+  );
+
+  if (staleAction || (verifiedSeeker && !hasRevision)) return (
+    <section className="hx-wrap py-8">
+      <h1 className="font-bold text-[22px] text-text-primary mb-2">
+        {staleAction ? 'This listing has changed' : 'We couldn’t confirm this listing'}
+      </h1>
+      <p role="alert" className="text-text-secondary mb-4">
+        {staleAction && `Your ${staleAction} was not sent. We cleared the draft. `}
+        Review the updated job before starting again.
+      </p>
+      <button type="button" className="hx-action" onClick={reload}>Review updated job</button>
+    </section>
   );
 
   const required = [...new Set((job.skills_required ?? []).filter(skill => typeof skill === 'string' && skill.trim()))];
@@ -230,7 +247,7 @@ function Listing({ id }) {
             <aside aria-label="Applicant safety">
               <h3><Icon name="shield" />Apply safely</h3>
               <p>Never pay for a job or share identity documents, bank details or login codes when applying.</p>
-              {verifiedSeeker && <ReportJob job={job} />}
+              {verifiedSeeker && <ReportJob job={job} onListingChanged={() => setStaleAction('report')} />}
             </aside>
           )}
           {location && (
@@ -266,6 +283,7 @@ function Listing({ id }) {
       {verifiedSeeker && modalOpen && (
         <ApplyModal
           job={job}
+          onListingChanged={() => setStaleAction('application')}
           onClose={() => setModalOpen(false)}
           onSuccess={(app, alreadyOnFile) => {
             setApplication(app);

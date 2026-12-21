@@ -61,7 +61,7 @@ integration('Only open, independently approved listings for that exact employer 
   const path = '/jobs/' + job.id;
   const reviewPath = '/review' + path;
   const approve = { review_status: 'approved', revision: job.revision };
-  const fields = { job_id: job.id, cover_letter: 'Example.' };
+  const fields = { job_id: job.id, revision: job.revision, cover_letter: 'Example.' };
   const apply = (user, status) => call(user, 'POST', '/applications', applicationForm(fields), status);
   const count = async () => (await pool.query(
     'SELECT COUNT(*)::int AS n FROM applications WHERE job_id = $1', [job.id]
@@ -97,11 +97,16 @@ integration('Only open, independently approved listings for that exact employer 
   assert.equal((await get(null, '/jobs')).jobs.some(j => j.id === job.id), true);
   const visible = (await get(null, path)).job;
   assert.equal(visible.id, job.id);
+  assert.equal(visible.revision, revised.revision + 1);
+  fields.revision = visible.revision;
   assert(!('recruiter_id' in visible));
   assert(!('recruiter_email' in visible));
   await patch(owner, path, { is_active: false }); // form was already open
   await unavailable();
   await patch(owner, path, { is_active: true });
+  const expired = await apply(seeker, 409);
+  assert.equal(expired.code, 'LISTING_CHANGED');
+  fields.revision = (await get(null, path)).job.revision;
 
   for (const bad of [
     { job_id: 'not-a-uuid' }, { resume_text: {} }, { resume_text: '   ' },

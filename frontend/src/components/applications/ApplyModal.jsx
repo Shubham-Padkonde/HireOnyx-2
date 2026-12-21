@@ -24,7 +24,7 @@ function TextField({ id, label, limit, value, onChange, ...props }) {
   );
 }
 
-export default function ApplyModal({ job, onClose, onSuccess }) {
+export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }) {
   const [coverLetter, setCoverLetter] = useState('');
   const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -54,6 +54,7 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
       }
       const body = new FormData();
       body.append('job_id', job.id);
+      body.append('revision', String(job.revision));
       if (coverLetter.trim()) body.append('cover_letter', coverLetter.trim());
       body.append('resume', resume, 'resume.pdf');
       const { application } = await api.applications.create(body);
@@ -66,6 +67,8 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
     } catch (err) {
       if (checkBeforeRetry) {
         setError('Could not confirm your application. Check again before submitting.');
+      } else if (err.status === 409 && err.code === 'LISTING_CHANGED') {
+        onListingChanged();
       } else if (err.outcomeUnknown || err.status >= 500 || err.status === 409) {
         setCheckBeforeRetry(true);
         setError(err.status === 409 ? err.message : uncertain);

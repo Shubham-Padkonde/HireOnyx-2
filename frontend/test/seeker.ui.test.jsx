@@ -19,7 +19,7 @@ vi.mock('../src/context/AuthContext', () => ({
 }));
 
 const job = {
-  id: 'job-1', title: 'Engineer', company: 'Example', type: 'internship', location: 'Pune',
+  id: 'job-1', revision: 7, title: 'Engineer', company: 'Example', type: 'internship', location: 'Pune',
 };
 const demoPDF = () => new File(['fictional demo'], 'demo.pdf', { type: 'application/pdf' });
 function upload(file = demoPDF()) {
@@ -51,8 +51,9 @@ describe('PDF applications', () => {
     await user.click(submit);
     const body = api.applications.create.mock.calls[0][0];
     expect(body).toBeInstanceOf(FormData);
-    expect([...body.keys()].sort()).toEqual(['cover_letter', 'job_id', 'resume']);
+    expect([...body.keys()].sort()).toEqual(['cover_letter', 'job_id', 'resume', 'revision']);
     expect(body.get('job_id')).toBe(job.id);
+    expect(body.get('revision')).toBe('7');
     expect(body.get('cover_letter')).toBe('Example letter');
     expect(body.get('resume')).toMatchObject({ name: 'resume.pdf', type: 'application/pdf', size: pdf.size });
     expect(onSuccess).toHaveBeenCalledWith({ id: 'app-1' });
@@ -317,15 +318,69 @@ describe('listing visibility and application status', () => {
 });
 
 describe('confirming application status on an unreliable connection', () => {
-  it('lets the user recheck a status without losing the listing or submitting a document', async () => {
-    api.jobs.getOne.mockResolvedValueOnce({ job });
-    api.applications.check.mockRejectedValueOnce(new Error('Offline'))
-      .mockResolvedValueOnce({ application: { id: 'app-1', job_id: job.id } });
+  function openListing() {
     render(
       <MemoryRouter initialEntries={['/jobs/job-1']}>
         <MatchingProvider><Routes><Route path="/jobs/:id" element={<JobDetail />} /></Routes></MatchingProvider>
       </MemoryRouter>
     );
+  }
+
+  it.each([undefined, '1', 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
+    'withholds actions when the displayed listing revision is invalid (%j)', async revision => {
+      api.jobs.getOne.mockResolvedValueOnce({ job: { ...job, revision } });
+      openListing();
+      await screen.findByRole('button', { name: 'Review updated job' });
+      expect(screen.queryByRole('button', { name: 'Apply Now' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Report job' })).toBeNull();
+      expect(api.applications.check).not.toHaveBeenCalled();
+      expect(api.applications.create).not.toHaveBeenCalled();
+    }
+  );
+
+  it('discards a stale draft and requires a fresh decision and file after reviewing the updated listing', async () => {
+    const updated = { ...job, title: 'Updated role', description: 'Updated responsibilities', revision: 8 };
+    api.jobs.getOne.mockResolvedValueOnce({ job }).mockResolvedValueOnce({ job: updated });
+    api.applications.check.mockResolvedValue({ application: null });
+    api.applications.create
+      .mockRejectedValueOnce(Object.assign(new Error('Listing changed.'), { status: 409, code: 'LISTING_CHANGED' }))
+      .mockResolvedValueOnce({ application: { id: 'app-1' } });
+    openListing();
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply Now' }));
+    upload();
+    fireEvent.change(screen.getByLabelText(/Cover Letter/), { target: { value: 'Previous draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Application' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Your application was not sent');
+    expect(api.applications.create.mock.calls[0][0].get('revision')).toBe('7');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Apply Now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Report job' })).toBeNull();
+    expect(api.jobs.getOne).toHaveBeenCalledTimes(1);
+    expect(api.applications.check).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review updated job' }));
+    await screen.findByRole('heading', { name: updated.title });
+    expect(screen.getByText(updated.description)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply Now' }));
+    expect(api.applications.check).toHaveBeenCalledTimes(2);
+    expect(api.applications.create).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText(/Cover Letter/).value).toBe('');
+    const submit = screen.getByRole('button', { name: 'Submit Application' });
+    expect(submit.disabled).toBe(true);
+    upload();
+    fireEvent.click(submit);
+    await screen.findByText('Application Submitted');
+    const second = api.applications.create.mock.calls[1][0];
+    expect(second.get('revision')).toBe('8');
+    expect(second.has('cover_letter')).toBe(false);
+  });
+
+  it('lets the user recheck a status without losing the listing or submitting a document', async () => {
+    api.jobs.getOne.mockResolvedValueOnce({ job });
+    api.applications.check.mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ application: { id: 'app-1', job_id: job.id } });
+    openListing();
     const retry = await screen.findByRole('button', { name: 'Check again' });
     expect(screen.queryByRole('button', { name: 'Apply Now' })).toBeNull();
     fireEvent.click(retry);

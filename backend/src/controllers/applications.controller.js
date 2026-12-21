@@ -15,10 +15,16 @@ const candidateTables = `FROM applications a
                          JOIN users u ON u.id = p.id`;
 
 exports.create = async (req, res, signal) => {
-  if (!onlyFields(req.body, ['job_id', 'cover_letter']) || !isUuid(req.body.job_id)) {
+  if (!onlyFields(req.body, ['job_id', 'cover_letter', 'revision']) || !isUuid(req.body.job_id)) {
     return failure(res, 400, 'Invalid application or job ID.');
   }
-  const { job_id, cover_letter } = req.body;
+  const { job_id, cover_letter, revision } = req.body;
+  if (typeof revision !== 'string' || !/^[1-9]\d{0,9}$/.test(revision) || Number(revision) > 2147483647) {
+    return failure(res, 400, 'Refresh the listing before applying.');
+  }
+  const changed = () => res.status(409).json({
+    success: false, code: 'LISTING_CHANGED', error: 'This listing has changed. Review the updated job before applying.',
+  });
   if (cover_letter != null && !isText(cover_letter, 5000, { multiline: true, optional: true })) {
     return failure(res, 400, 'Enter a cover letter of up to 5,000 characters.');
   }
@@ -26,10 +32,11 @@ exports.create = async (req, res, signal) => {
   // Avoid rendering repeats or unavailable jobs. The insert trigger rechecks
   // eligibility under locks after rendering, even if an approval changed.
   const { rows: [job] } = await pool.query(
-    `SELECT EXISTS (SELECT FROM applications WHERE job_id=$1 AND seeker_id=$2) AS applied
+    `SELECT revision, EXISTS (SELECT FROM applications WHERE job_id=$1 AND seeker_id=$2) AS applied
      FROM public_jobs WHERE id=$1`, [job_id, req.user.id]
   );
   if (!job) return failure(res, 409, 'This job is no longer accepting applications.');
+  if (job.revision !== Number(revision)) return changed();
   if (job.applied) return failure(res, 409, "You've already applied to this job.");
   if (signal.aborted) return;
   const row = { id: randomUUID(), job_id, seeker_id: req.user.id };
@@ -48,11 +55,13 @@ exports.create = async (req, res, signal) => {
   try {
     const { rows } = await withResumeObject(req.app, row.id, sealed, async objectId => {
       const inserted = await pool.query(
-        `INSERT INTO applications (id, job_id, seeker_id, cover_letter, resume_object_id)
-         SELECT $1, $2, $3, $4, $5 FROM users
-         WHERE id=$3 AND session_version=$6 AND disabled_at IS NULL
-           AND statement_timestamp() < to_timestamp($7) RETURNING ${applicationFields}`,
-        [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, objectId, req.sessionVersion, req.expiresAt]
+        `WITH account AS MATERIALIZED (
+           SELECT id FROM users WHERE id=$3 AND session_version=$6 AND disabled_at IS NULL FOR SHARE
+         )
+         INSERT INTO applications (id, job_id, seeker_id, cover_letter, resume_object_id, job_revision)
+         SELECT $1, $2, id, $4, $5, $8 FROM account
+         WHERE clock_timestamp() < to_timestamp($7) RETURNING ${applicationFields}`,
+        [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, objectId, req.sessionVersion, req.expiresAt, Number(revision)]
       );
       if (!inserted.rowCount) throw Object.assign(new Error('Session ended.'), { code: 'SESSION_ENDED' });
       return inserted;
@@ -62,6 +71,7 @@ exports.create = async (req, res, signal) => {
     if (signal.aborted) return;
     if (err instanceof StorageUnavailable) return failure(res, 503, err.message);
     if (err.code === 'SESSION_ENDED') return failure(res, 401, 'Please sign in again.');
+    if (err.code === 'HX008') return changed();
     if (err.code === 'HX006') return failure(res, 403, 'Verify your email before applying.');
     if (err.code === 'HX001') return failure(res, 409, 'This job is no longer accepting applications.');
     if (err.code === 'HX002') return failure(res, 400, 'Invalid application.');

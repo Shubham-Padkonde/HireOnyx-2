@@ -18,7 +18,7 @@ vi.mock('../src/lib/api', () => ({
   api: { applications: { check: vi.fn(), mine: vi.fn() }, jobs: { getOne: vi.fn(), list: vi.fn() } },
 }));
 
-const job = { id: '11111111-2222-3333-4444-555555555555', title: 'Engineer', company: 'Example', type: 'internship' };
+const job = { id: '11111111-2222-3333-4444-555555555555', revision: 1, title: 'Engineer', company: 'Example', type: 'internship' };
 const jobPath = '/jobs/' + job.id;
 const seeker = { role: 'seeker', email: 'candidate@example.test', email_verified: false };
 const refresh = vi.fn();

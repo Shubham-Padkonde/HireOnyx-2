@@ -49,5 +49,7 @@ jobs:
         run: |
           npm test --prefix backend
           npm run test:journey --prefix backend
+      - name: Restore a synthetic PostgreSQL archive and encrypted PDF
+        run: PATH="$(pg_config --bindir):$PATH" RESTORE_FORMAT=custom node --test --test-concurrency=1 backend/test/restore.js backend/test/load.js
       - run: npm audit --audit-level=high --prefix backend
       - run: npm audit --audit-level=high --prefix frontend

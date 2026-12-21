@@ -4,7 +4,7 @@ import { request } from '../../lib/api';
 
 const fieldClass = 'block w-full mt-2 p-3 rounded-lg bg-surface-container-low border border-border-default text-body-base text-text-primary';
 
-export default function ReportJob({ job }) {
+export default function ReportJob({ job, onListingChanged }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -27,11 +27,14 @@ export default function ReportJob({ job }) {
     try {
       await request('/api/reports', {
         method: 'POST',
-        body: { job_id: job.id, category, ...(details && { details }) },
+        body: { job_id: job.id, revision: job.revision, category, ...(details && { details }) },
       });
       setReceipt('Report submitted for review.');
     } catch (err) {
-      if (err.status === 409) setReceipt('You have already reported this job.');
+      if (err.status === 409 && err.code === 'LISTING_CHANGED') {
+        setOpen(false);
+        onListingChanged();
+      } else if (err.status === 409) setReceipt('You have already reported this job.');
       else setError(err.message || 'Unable to submit your report. Please try again.');
     } finally {
       setPending(false);

@@ -67,7 +67,10 @@ function createModelScorer({ env = process.env, request = fetch, reserve = reser
   const apiKey = env.OPENROUTER_API_KEY?.trim();
   const model = env.OPENROUTER_MODEL?.trim();
   const limit = Number(env.OPENROUTER_DAILY_CALL_LIMIT);
-  const enabled = Boolean(apiKey && model && Number.isInteger(limit) && limit > 0 && limit <= 1000);
+  // A staging inbox is an explicit demo boundary even if production model
+  // variables were accidentally copied into a preview.
+  const enabled = env.STAGING_EMAIL_TO === undefined && env.STAGING_TEST_USERS === undefined &&
+    Boolean(apiKey && model && Number.isInteger(limit) && limit > 0 && limit <= 1000);
   const cache = new Map();
   const pending = new Map();
 

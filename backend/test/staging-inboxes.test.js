@@ -122,7 +122,7 @@ integration('invited test profiles set independent first passwords, verify separ
   );
   await pool.query("UPDATE jobs SET review_status='approved',reviewed_by=$1,reviewed_at=now() WHERE id=$2",
     [reviewer.profile.id, job.id]);
-  const applied = await post('applications', applicationForm({ job_id: job.id }), logins.candidate.token);
+  const applied = await post('applications', applicationForm({ revision: 1, job_id: job.id }), logins.candidate.token);
   assert.equal(applied.status, 200);
   assert.equal(await deliverNext(app()), true);
   assert.equal(messages.at(-1).subject, '[Staging candidate] HireOnyx application received');

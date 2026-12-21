@@ -1,6 +1,10 @@
 // One upload per short-lived child process. The API limits runtime and JS heap.
 // No PDF bytes, metadata, parser exceptions or console output go to the logs.
-const { PDFParse } = require(process.argv[4]);
+const [, , parserPath, native] = process.argv;
+const { PDFParse } = require(parserPath);
+// PDF.js needs the canvas addon during startup, even when extracting text.
+process.permission?.drop?.('addon');
+process.permission?.drop?.('fs.read', native);
 
 async function readDocument(buffer) {
   const parser = new PDFParse({ data: buffer, isEvalSupported: false, stopAtErrors: true, useWasm: false,
@@ -9,9 +13,15 @@ async function readDocument(buffer) {
     const { total } = await parser.getInfo();
     if (total > 10) return { error: 'pages' };
 
-    const { pages } = await parser.getText({ first: 10, pageJoiner: '' });
-    const text = pages.map(page => page.text).join('\n\n').replaceAll('\0', '').trim();
-    if (text.length > 30_000) return { error: 'length' };
+    let text = '';
+    for (let i = 1; i <= total; i++) {
+      const { pages } = await parser.getText({ partial: [i], pageJoiner: '' });
+      const page = pages[0].text.replaceAll('\0', '').trim();
+      if (!page) continue;
+      if (text) text += '\n\n';
+      if (text.length + page.length > 30_000) return { error: 'length' };
+      text += page;
+    }
     if (!/[\p{L}\p{N}]/u.test(text)) return { error: 'empty' };
     return { text };
   } finally {

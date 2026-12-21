@@ -194,6 +194,12 @@ test('a sign-in that finishes after the page is frozen cannot resurrect its sess
   expect(getToken()).toBeNull();
 });
 
+test('a changed listing can be distinguished from a duplicate submission', async () => {
+  setToken('session');
+  fetch.mockResolvedValueOnce(json({ success: false, code: 'LISTING_CHANGED', error: 'Review the latest listing.' }, 409));
+  await expect(api.applications.create(new FormData())).rejects.toMatchObject({ status: 409, code: 'LISTING_CHANGED' });
+});
+
 test('a lost write response is distinct from a confirmed rejection, and only null means no submission', async () => {
   setToken('session');
   fetch.mockRejectedValueOnce(new TypeError('offline'))

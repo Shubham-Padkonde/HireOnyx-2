@@ -192,3 +192,10 @@ test('simultaneous comparisons share work only within one account and release th
   assert.equal(requests, 3);
   assert.equal(reservations, 3);
 });
+
+test('external scoring cannot run in invited staging even with a provider configuration', async () => {
+  for (const extra of [{ STAGING_EMAIL_TO: 'operator@example.test' }, { STAGING_TEST_USERS: '{}' }]) {
+    const scorer = createModelScorer({ env: { ...env, ...extra } });
+    assert.equal(scorer.enabled, false);
+  }
+});

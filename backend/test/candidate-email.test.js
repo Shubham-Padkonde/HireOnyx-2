@@ -19,8 +19,8 @@ integration('the mailbox gate covers public API writes, processing and database 
   );
   await pool.query("UPDATE jobs SET review_status='approved', reviewed_by=$1, reviewed_at=now() WHERE id=$2",
     [admin.profile.id, job.id]);
-  const apply = () => post('applications', applicationForm({ job_id: job.id }));
-  const report = () => post('reports', { job_id: job.id, category: 'other' });
+  const apply = () => post('applications', applicationForm({ revision: 1, job_id: job.id }));
+  const report = () => post('reports', { job_id: job.id, revision: 1, category: 'other' });
   async function denied() {
     for (const attempt of [apply(), post('applications', { job_id: job.id, resume_text: 'Sample candidate' }),
       report(), post('ai/parse-resume'), post('ai/match-single')]) {
@@ -30,7 +30,7 @@ integration('the mailbox gate covers public API writes, processing and database 
     }
     await assert.rejects(pool.query("INSERT INTO applications(job_id,seeker_id,resume_text) VALUES ($1,$2,'Sample')",
       [job.id, seeker.profile.id]), { code: 'HX006' });
-    await assert.rejects(pool.query("INSERT INTO job_reports(job_id,seeker_id,category) VALUES ($1,$2,'other')",
+    await assert.rejects(pool.query("INSERT INTO job_reports(job_id,job_revision,seeker_id,category) VALUES ($1,1,$2,'other')",
       [job.id, seeker.profile.id]), { code: 'HX006' });
   }
   await denied();

@@ -6,8 +6,12 @@ export const onboarding = {
   resubmitJob: (id, body) => request('/api/jobs/' + encodeURIComponent(id) + '/resubmit', { method: 'POST', body }),
 };
 
-// The server independently checks the current mailbox and employer at submission.
+// Approval is a past decision. Current authority also depends on email and renewal.
+export function companyStatus(link) {
+  return link.review_status === 'approved' && link.company_verified !== true ? 'inactive' : link.review_status;
+}
+
 export function approvedCompanies(access) {
   if (access?.email_verified !== true) return [];
-  return access.memberships.filter(link => link.review_status === 'approved' && link.company_verified === true);
+  return access.memberships.filter(link => companyStatus(link) === 'approved');
 }

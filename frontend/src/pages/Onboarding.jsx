@@ -7,6 +7,7 @@ import CompanyRequest from './recruiter/CompanyRequest';
 import { Glyph, Heading } from './recruiter/Workspace';
 import LoadState from './recruiter/LoadState';
 import EmailVerification from '../components/auth/EmailVerification';
+import ReverificationDate from '../components/auth/ReverificationDate';
 import { approvedCompanies, onboarding } from './recruiter/onboarding';
 import useResource from './recruiter/useResource';
 
@@ -51,10 +52,16 @@ function Companies({ access, reload }) {
                 <p className="text-body-sm text-text-secondary">{link.position && `${link.position} · `}Submitted {formatDate(link.submitted_at)}</p>
               </div>
               <span className={`rounded-full px-3 py-1 text-body-sm font-medium ${active ? 'bg-score-high-bg text-score-high-text' : retry ? 'bg-surface-container-low text-error' : 'bg-score-mid-bg text-score-mid-text'}`}>
-                {needsReview ? 'Verification required' : labels[link.review_status]}
+                {needsReview ? 'Reverification required' : labels[link.review_status]}
               </span>
             </div>
             {link.reviewed_at && <p className="text-body-sm text-text-secondary">Reviewed {formatDate(link.reviewed_at)}</p>}
+            <ReverificationDate membership={link} className="text-body-sm text-text-secondary" />
+            {needsReview && (
+              <p className="text-body-sm text-text-primary">
+                Hiring access is inactive. Reapply with current evidence. Previously approved jobs will return to the review queue and need individual approval.
+              </p>
+            )}
             {link.evidence && editing !== link.membership_id && (
               <details className="text-body-sm text-text-secondary">
                 <summary className="cursor-pointer text-primary">View submitted evidence</summary>
@@ -72,7 +79,7 @@ function Companies({ access, reload }) {
             )}
             {retry && verified && !editing && (
               <button type="button" onClick={() => setEditing(link.membership_id)} className="hr-btn">
-                Update request
+                {needsReview ? 'Reapply for access' : 'Update request'}
               </button>
             )}
             {verified && editing === link.membership_id && (
@@ -101,7 +108,7 @@ export default function Onboarding() {
               <ol>
                 <li><Glyph>domain</Glyph><div>
                   <strong>Company approval</strong>
-                  <p>An administrator checks your authority to hire for each company.</p>
+                  <p>An administrator verifies your hiring authority for each company. Approval lasts up to 180 days. When it expires, reapply here.</p>
                 </div></li>
                 <li><Glyph>work_outline</Glyph><div>
                   <strong>Job approval</strong>

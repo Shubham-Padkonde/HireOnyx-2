@@ -55,7 +55,11 @@ function createApp() {
   app.use(cors({ origin: [...origins], methods: ['GET', 'POST', 'PATCH', 'DELETE'], allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] }));
   app.use('/api/health', require('./src/routes/health.routes'));
   app.use(apiLimit);
+  const maintain = production
+    ? require('./src/services/maintenance').maintenance(app, require('./src/db/pool'), process.env)
+    : null;
   app.use('/api', (req, res, next) => {
+    if (maintain) void maintain();
     wakeOnTraffic(app);
     next();
   });

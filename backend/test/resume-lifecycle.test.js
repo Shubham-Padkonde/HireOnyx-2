@@ -65,12 +65,12 @@ test('a completed upload following cancellation queues cleanup and never submits
   const put = t.mock.fn(async () => cancel.abort());
   const app = { locals: { resumeBucket: { put }, resumeKey: randomBytes(32) } };
   const req = {
-    app, body: { job_id: randomUUID() }, user: { id: randomUUID() }, file: { buffer },
+    app, body: { job_id: randomUUID(), revision: '1' }, user: { id: randomUUID() }, file: { buffer },
     expiresAt: Math.floor(Date.now() / 1000) + 600,
   };
   let originalErased;
   reservation(t, () => { originalErased = buffer.every(value => value === 0); });
-  const query = t.mock.method(pool, 'query', async () => ({ rows: [{ applied: false }] }));
+  const query = t.mock.method(pool, 'query', async () => ({ rows: [{ applied: false, revision: 1 }] }));
   await applications.create(req, {}, cancel.signal);
   assert.equal(originalErased, true);
   assert.equal(put.mock.callCount(), 1);
