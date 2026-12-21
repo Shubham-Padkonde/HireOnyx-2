@@ -4,7 +4,7 @@
   --hr-line: var(--c-border);
   --hr-surface: var(--c-surface);
   --hr-highlight: var(--signal-text, #af391b);
-  --hr-pad: clamp(16px, 2vw, 24px);
+  --hr-pad: clamp(14px, 1.45vw, 20px);
   font-size: 14px;
   line-height: 1.5;
   color: var(--c-text);
@@ -14,14 +14,14 @@
 }
 .hiring {
   display: grid;
-  grid-template-columns: clamp(194px, 17vw, 232px) minmax(0, 1fr);
-  min-height: calc(100dvh - 72px);
+  grid-template-columns: var(--rail-size) minmax(0, 1fr);
+  min-height: calc(100dvh - var(--bar-height));
   background: var(--c-bg);
 }
 .hiring :where(div, section, form, label, aside, header, article, p, select, button, a),
 .hr-inspector :where(div, p, section, button) { min-width: 0 }
 :is(.hiring, .hr-inspector) .material-symbols-outlined { font-size: 18px }
-.hiring h1 { font-size: clamp(26px, 3.1cqi, 34px); line-height: 1.14; font-weight: 650; letter-spacing: -.05em }
+.hiring h1 { font-size: clamp(24px, 3cqi, 31px); line-height: 1.14; font-weight: 650; letter-spacing: -.05em }
 .hiring h2 { font-size: 18px; line-height: 1.35; font-weight: 630; letter-spacing: -.035em }
 .hiring h3, .hr-inspector h3 { font-size: 15px; font-weight: 610; letter-spacing: -.022em; line-height: 1.4 }
 .hiring a, .hiring button, .hr-inspector button { transition: color .14s, background-color .14s, border-color .14s }
@@ -45,14 +45,14 @@
 .hr-nav a[aria-current] .material-symbols-outlined { color: var(--hr-highlight) }
 .hr-nav a .material-symbols-outlined { font-size: 20px }
 .hr-short { display: none }
-.hr-body { width: 100%; max-width: 1280px; margin: 0 auto; padding: clamp(30px, 3.2vw, 48px) clamp(24px, 4vw, 58px) 72px }
-.hr-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(18px, 2.2vw, 28px); container: workspace / inline-size }
+.hr-body { width: 100%; padding: 22px var(--desk-pad) 44px }
+.hr-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; container: workspace / inline-size }
 .hr-heading, .hr-between, .hr-actions, .hr-list-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between }
 .hr-heading { gap: 16px 24px }
 .hr-heading > div:first-child { flex: 1 1 300px }
-.hr-heading p { color: var(--hr-muted); margin-top: 7px; max-width: 66ch }
+.hr-heading p { color: var(--hr-muted); margin-top: 3px; max-width: 66ch }
 .hr-actions { justify-content: flex-end; gap: 10px }
-.hr-btn, .hr-link, .hr-details summary {
+.hr-btn, .hr-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -68,9 +68,9 @@
 }
 .hr-btn { background: var(--hr-surface); border: 1px solid var(--hr-line); border-radius: 8px; box-shadow: 0 1px 2px #17181108 }
 .hr-btn:not(:disabled):hover { border-color: var(--c-border-strong); background: var(--c-s1) }
-.hr-link, .hr-details summary { min-height: 36px; font-size: 13px; padding: 0; gap: 6px }
-.hr-link:hover, .hr-details summary:hover { text-decoration: underline; text-underline-offset: 3px }
-.hr-link .material-symbols-outlined, .hr-details summary .material-symbols-outlined { font-size: 16px }
+.hr-link { min-height: 36px; font-size: 13px; padding: 0; gap: 6px }
+.hr-link:hover { text-decoration: underline; text-underline-offset: 3px }
+.hr-link .material-symbols-outlined { font-size: 16px }
 .hr-link.hr-back { margin-bottom: 12px; color: var(--hr-muted) }
 .hr-primary { color: var(--c-on-primary); border-color: var(--c-primary); background: var(--c-primary) }
 .hr-primary:not(:disabled):hover {
@@ -95,10 +95,8 @@
 
 /* List controls, disclosures and empty states. */
 .hr-listings, .hr-candidates { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) }
-.hr-quick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: -8px }
-.hr-quick > p, .hr-note { font-size: 13px; color: var(--hr-muted); line-height: 1.6 }
-.hr-quick > p { flex: 1 1 300px }
-.hr-quick > .hr-tools { width: min(100%, 330px) }
+.hr-quick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 0 }
+.hr-note { font-size: 13px; color: var(--hr-muted); line-height: 1.6 }
 .hr-tools { display: flex; align-items: center; gap: 10px }
 .hr-filters { display: flex; align-items: center; gap: 2px; flex-shrink: 0 }
 .hr-filters button {
@@ -142,8 +140,8 @@
 .hr-list > :first-child { border-radius: 11px 11px 0 0 }
 .hr-list > :last-child { border-radius: 0 0 11px 11px }
 .hr-job-line, .hr-person, .hr-volume { display: grid; align-items: center; gap: 12px clamp(14px, 2cqi, 28px) }
-.hr-job-line { grid-template-columns: minmax(0, 1fr) minmax(100px, 14%) minmax(100px, 14%) 230px }
-.hr-person, .hr-volume { padding: 16px var(--hr-pad) }
+.hr-job-line { grid-template-columns: minmax(0, 1fr) minmax(96px, 14%) minmax(85px, 12%) minmax(84px, 12%) minmax(100px, 13%) }
+.hr-person, .hr-volume { padding: 12px var(--hr-pad) }
 .hr-person { grid-template-columns: minmax(0, 1fr) minmax(0, .86fr) minmax(120px, 15%) 94px }
 .hr-volume { grid-template-columns: minmax(0, 1fr) minmax(135px, 23%) minmax(90px, 16%) minmax(100px, 14%) }
 .hr-table-head {
@@ -156,8 +154,8 @@
 .hr-table-head > :last-child, .hr-volume > p { text-align: right }
 .hr-identity { display: grid; gap: 3px }
 .hr-identity p, .hr-submitted, .hr-volume > p { font-size: 13px; color: var(--hr-muted) }
-.hr-job { padding: 17px var(--hr-pad) 8px }
-.hr-job:has(details[open]) { background: color-mix(in srgb, var(--c-s1) 32%, var(--hr-surface)) }
+.hr-job { padding: 10px var(--hr-pad) }
+.hr-job:has([aria-expanded="true"]) { background: color-mix(in srgb, var(--c-s1) 32%, var(--hr-surface)) }
 .hr-job .hr-actions { gap: 8px }
 .hr-job .hr-actions:empty { display: none }
 .hr-job-status { display: grid; gap: 3px; justify-items: start }
@@ -178,13 +176,10 @@
 .hr-status[data-status="Open"] { color: var(--c-score-high-text); background: var(--c-score-high-bg) }
 .hr-status[data-status="Pending"] { color: var(--hr-highlight); background: color-mix(in srgb, var(--signal, #ff532a) 9%, var(--hr-surface)) }
 .hr-status:is([data-status="Rejected"], [data-status="Revoked"]) { color: var(--c-error); background: color-mix(in srgb, var(--c-error) 7%, var(--hr-surface)) }
-.hr-pause { width: 82px }
+.hr-pause { width: 96px }
 .hr-submitted span { display: none }
 .hr-job > .hr-note, .hr-job > .hr-feedback { margin-block: 10px }
 .hr-feedback { white-space: pre-wrap; padding: 12px 15px; border-left: 2px solid var(--signal); background: var(--c-s1); font-size: 13px }
-.hr-details summary { color: var(--hr-muted); cursor: pointer; list-style: none }
-.hr-details summary::-webkit-details-marker { display: none }
-.hr-details[open] summary .material-symbols-outlined { transform: rotate(180deg) }
 .hr-detail-copy { border-top: 1px solid var(--hr-line); margin: 6px 0 12px; padding-top: 14px; font-size: 13px; line-height: 1.6 }
 .hr-detail-copy > p { margin-bottom: 5px; font-weight: 530 }
 .hr-detail-copy :is(p, h3) { max-width: 76ch }
@@ -315,9 +310,9 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   .hr-metrics > * > span:first-child { gap: 5px }
   .hr-metrics a > .material-symbols-outlined { right: 17px; bottom: 17px }
   .hr-post { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) }
-  .hr-job-line { grid-template-columns: minmax(0, 1fr) 90px 94px 211px }
+  .hr-job-line { grid-template-columns: minmax(0, 1fr) 94px 80px 84px 100px }
   .hr-job .hr-btn { padding-inline: 10px }
-  .hr-job .hr-pause { width: 78px }
+  .hr-job .hr-pause { width: 96px }
 }
 @container workspace (max-width: 810px) {
   .hr-post, .hr-onboard, .hr-onboard:has(#verification-code), .hr-charts { grid-template-columns: minmax(0, 1fr) }
@@ -347,7 +342,6 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   .hr-person .hr-stage, .hr-volume .hr-status { grid-column: 2; grid-row: 1; justify-self: end }
   .hr-volume .hr-rank { grid-column: 1; grid-row: 2; font-size: 13px; gap: 5px }
   .hr-volume .hr-rank strong { min-width: 0 }
-  .hr-quick > .hr-tools { width: 100% }
   .hr-search { max-width: none }
 }
 @container workspace (max-width: 535px) {
@@ -376,9 +370,7 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   .hr-bars :is(span, small) { font-size: 12px }
   .hr-days { gap: 6px }
   .hr-days > div { font-size: 11px }
-  .hr-job-line .hr-identity p { font-size: 12px }
   .hr-list-foot { gap: 4px }
-  .hr-quick > p { font-size: 12px }
 }
 @container workspace (max-width: 348px) {
   .hr-quick { margin-top: 0 }
@@ -402,8 +394,8 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   form:has(#verification-code) > div { flex-direction: column }
 }
 @media (max-width: 900px) {
-  .hiring { display: block; min-height: calc(100dvh - 64px) }
-  .hr-body { padding: 26px clamp(15px, 4.5vw, 32px) calc(88px + env(safe-area-inset-bottom)) }
+  .hiring { display: block; min-height: calc(100dvh - var(--bar-height)) }
+  .hr-body { padding: 18px var(--gutter) calc(88px + env(safe-area-inset-bottom)) }
   .hr-nav {
     position: fixed;
     inset: auto 0 0;
@@ -426,4 +418,156 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
 }
 @media (prefers-reduced-motion: reduce) {
   :is(.hiring, .hr-inspector) :is(a, button) { transition: none }
+}
+
+/* Workspace chrome shares both edges with the masthead. */
+.hr-resources,.hr-pattern {display:none}
+@media (min-width:901px) {
+  .hr-nav {background:var(--rail-bg);border:none;color:#fff}
+  .hr-nav-inner {top:var(--bar-height);padding:22px 10px 0;align-content:start;
+    min-height:calc(100dvh - var(--bar-height));grid-template-rows:repeat(7,auto) 1fr;overflow:hidden}
+  .hr-nav-label {font-size:11px;text-transform:uppercase;color:#acacb3;letter-spacing:.085em;font-weight:580;padding:0 12px 6px}
+  .hr-nav a {color:#cdced2;font-size:14px;min-height:40px}
+  .hr-nav a[aria-current],.hr-nav a:hover {background:#343437;color:white}
+  .hr-nav a[aria-current] .material-symbols-outlined {color:#ff784b}
+  .hr-resources {display:grid;gap:3px;margin-top:17px;padding-top:21px;border-top:1px solid #ffffff1c}
+  .hr-pattern {display:block;align-self:end;width:calc(100% + 20px);margin:24px -10px 0;color:#fc6339;opacity:.68;mask-image:linear-gradient(180deg,#000,transparent 108%)}
+  .hr-heading .hr-btn {min-height:38px;padding:8px 14px;font-size:13px}
+  .hr-body {min-width:0}
+}
+.hr-heading .hr-primary {background:#ff5926;color:#20120b;border-color:#ef5022;font-weight:635}
+.hr-heading .hr-primary:not(:disabled):hover {background:#ff744c}
+.hr-content {align-content:start}
+.hr-insights {display:grid;grid-template-columns:1.32fr 1fr;gap:16px}
+.hr-insights section {padding:12px var(--hr-pad) 14px;min-width:0}
+.hr-insights h2, .hr-quick h2 {font-size:17px}
+.hr-quick h2 span,.hr-activity h2 span {font-size:12px;color:var(--hr-muted);font-weight:580;background:var(--c-s1);padding:2px 7px;border-radius:5px;vertical-align:2px;letter-spacing:0;margin-left:3px}
+.hr-activity select,.hr-select {color:var(--c-text);background:var(--hr-surface);border:1px solid var(--hr-line);border-radius:7px;padding:5px 6px;font-weight:520;font-size:12px;min-height:32px}
+.hr-insights .hr-between {min-height:36px;gap:6px}
+.hr-insights .hr-link {width:34px;min-height:34px;border-radius:6px}
+.hr-insights .hr-link:hover {background:var(--c-s1)}
+.hr-activity p {display:grid;place-items:center;color:var(--hr-muted);font-size:13px;min-height:142px}
+.hr-histogram {display:flex;gap:clamp(6px,1cqi,14px);position:relative;isolation:isolate;padding-top:26px}
+.hr-histogram::before {content:"";position:absolute;inset:26px 0 23px;z-index:-1;background:repeating-linear-gradient(to bottom,var(--hr-line) 0 1px,transparent 1px 25%);opacity:.75}
+.hr-histogram li {flex:1;min-width:0;text-align:center}
+.hr-histogram li>div {display:flex;align-items:flex-end;justify-content:center;height:96px}
+.hr-histogram li>div span {position:relative;display:block;background:#ff6232;min-height:3px;width:min(90%,44px);border-radius:4px 4px 1px 1px;transition:background-color .14s}
+.hr-histogram li>div span:not(:has(b)) {background:var(--c-border-strong)}
+.hr-histogram li:last-child div span:has(b) {background:repeating-linear-gradient(120deg,#ff7848 0 3px,#ef4d1e 3px 6px)}
+.hr-histogram li:hover div span:has(b) {background:var(--signal-text)}
+.hr-histogram b {position:absolute;bottom:100%;font-size:12px;font-weight:630;left:50%;transform:translateX(-50%);padding-bottom:2px}
+.hr-histogram small {display:block;white-space:nowrap;width:max-content;position:relative;left:50%;transform:translateX(-50%);margin-top:6px;font-size:11px;color:var(--hr-muted)}
+.hr-split {display:grid;grid-template-columns:44% 1fr;gap:7%;align-items:center;min-height:145px}
+.hr-ring {display:grid;max-width:134px;justify-self:center;width:100%;text-align:center}
+.hr-ring svg,.hr-ring div {grid-area:1/1}
+.hr-ring svg {transform:rotate(-90deg)}
+.hr-ring div {place-self:center}
+.hr-ring strong,.hr-ring small {display:block}
+.hr-ring strong {font-size:28px;font-weight:630;letter-spacing:-.045em;line-height:1.05}
+.hr-ring small {font-size:11px;color:var(--hr-muted)}
+.hr-stage-links a {display:flex;align-items:center;padding:6px 4px;gap:9px;font-size:13px;border-radius:5px;color:var(--hr-muted)}
+.hr-stage-links a>span {width:9px;height:9px;border-radius:3px;flex:none}
+.hr-stage-links a:hover {background:var(--c-s1);color:var(--c-text)}
+.hr-stage-links strong {margin-left:auto;font-weight:620;color:var(--c-text)}
+.hr-listings {gap:10px}
+.hr-quick {display:grid;grid-template-columns:1fr minmax(170px,260px) auto auto;gap:10px}
+.hr-select {min-height:38px;padding-inline:10px;font-size:13px}
+.hr-quick .hr-link {margin-left:8px}
+.hr-quick .hr-search {max-width:100%}
+.hr-preview-link,.hr-apps a {display:flex;align-items:center;gap:11px;text-align:left}
+.hr-preview-link {min-height:42px}
+.hr-preview-link[aria-expanded="true"]>.material-symbols-outlined {transform:rotate(180deg)}
+.hr-preview-link>.material-symbols-outlined {font-size:16px;color:var(--hr-muted)}
+.hr-preview-link:hover strong,.hr-apps a:hover {text-decoration:underline;text-underline-offset:3px}
+.hr-job-icon {width:34px;height:34px;flex:none;display:grid;place-items:center;background:#f1efff;border-radius:9px;color:#5847b0}
+.hr-job:nth-child(3n) .hr-job-icon {background:#fff0e5;color:#b74613}
+.hr-job:nth-child(3n + 1) .hr-job-icon {background:#dcf7ed;color:#10664b}
+.hr-preview-link .hr-identity {min-width:0;gap:1px}
+.hr-preview-link strong {font-size:14px;letter-spacing:-.018em;font-weight:610}
+.hr-preview-link .hr-identity>span {font-size:12px;color:var(--hr-muted)}
+.hr-apps a {gap:6px;min-height:36px;width:fit-content;font-variant-numeric:tabular-nums;font-size:13px;font-weight:570}
+.hr-apps a span:nth-child(2) {display:none}
+.hr-apps a span:last-child {color:var(--hr-muted);font-size:13px}
+.hr-apps>span,.hr-apps a span:first-child {color:var(--hr-muted)}
+.hr-job .hr-pause {font-size:13px;gap:5px;min-height:32px;padding:6px}
+.hr-job .hr-pause .material-symbols-outlined {font-size:16px}
+.hr-job .hr-status {padding:3px 8px;border-radius:14px}
+.hr-job .hr-status[data-status=Pending] {background:#fff2d4;color:#854500}
+.hr-job .hr-status[data-status=Open] {background:#def8ec;color:#116644}
+.dark .hr-status[data-status=Open] {background:#1a3c32;color:#76dca6}
+.dark .hr-status[data-status=Pending] {background:#48311b;color:#fcbd66}
+.hr-job-line.hr-table-head {background:var(--c-s1);padding-block:9px}
+@container workspace (max-width:790px) {
+  .hr-insights {gap:10px;grid-template-columns:1.1fr 1fr}
+  .hr-split {gap:5%}
+  .hr-insights h2 {font-size:16px}
+  .hr-histogram small {font-size:10px}
+}
+@container workspace (max-width:745px) {
+  .hr-job {padding:11px 14px}
+  .hr-job-line {grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px 12px}
+  .hr-preview-link {grid-column:1/3;gap:8px}
+  .hr-job .hr-actions {grid-column:3;grid-row:2;margin-top:0;justify-content:flex-end}
+  .hr-apps {grid-column:1;grid-row:2}
+  .hr-apps a {min-height:40px}
+  .hr-apps a span:nth-child(2) {display:inline}
+  .hr-apps>span {display:none}
+  .hr-job-line .hr-submitted {grid-column:2;grid-row:2;margin:0}
+  .hr-submitted span {display:none}
+  .hr-job .hr-pause {min-height:42px}
+  .hr-quick {grid-template-columns:minmax(0,1fr) auto;gap:6px 8px}
+  .hr-quick .hr-link {grid-area:1/2;justify-self:end}
+  .hr-quick .hr-tools {grid-row:2;grid-column:1}
+}
+@container workspace (max-width:650px) {
+  .hr-insights {grid-template-columns:1fr}
+  .hr-insights .hr-panel {padding:9px 13px 12px}
+  .hr-histogram li>div {height:66px}
+  .hr-histogram li>div span {width:min(90%,32px)}
+  .hr-histogram {padding-top:23px}
+  .hr-split {grid-template-columns:94px auto;gap:7%;min-height:105px}
+  .hr-ring strong {font-size:23px}
+  .hr-stage-links {display:grid;grid-template-columns:1fr 1fr;column-gap:10px}
+  .hr-stage-links a {font-size:12px;gap:5px;padding:10px 1px}
+  .hr-activity p {min-height:68px}
+}
+@container workspace (max-width:535px) {
+  .hr-heading {gap:11px}
+  .hr-heading>.hr-actions {display:flex;gap:8px}
+  .hr-heading .hr-actions .hr-btn {flex:1 1 0;padding:8px 4px;min-height:42px}
+  .hr-stage-links {grid-template-columns:1fr}
+  .hr-stage-links a {min-height:34px;padding:3px 8px;font-size:13px;gap:9px}
+  .hr-split {grid-template-columns:38% auto;gap:6%}
+  .hr-ring {max-width:113px}
+  .hr-select {min-height:44px}
+  .hr-job-icon {display:none}
+  .hr-preview-link {gap:4px}
+  .hr-insights select {min-height:38px}
+  .hr-apps a span:last-child {display:none}
+}
+@container workspace (max-width:360px) {
+  .hr-apps a span:nth-child(2) {display:none}
+  .hr-job-line {column-gap:6px}
+  .hr-activity h2 span {padding:2px 4px; margin:0}
+  .hr-insights select {font-size:11px;padding-inline:2px}
+  .hr-insights h2 {font-size:15px}
+  .hr-quick .hr-tools {gap:5px}
+}
+
+.hr-preview-link>.material-symbols-outlined {margin-left:auto;margin-right:1em}
+.hr-preview-link:hover .material-symbols-outlined {color:var(--c-text)}
+@container workspace (max-width:745px) {
+  .hr-preview-link>.material-symbols-outlined {margin-right:0}
+  .hr-apps:has(>span) + .hr-submitted {grid-column:1/3}
+  .hr-apps:has(>span) + .hr-submitted span {display:inline}
+  .hr-apps:has(>span) {display:none}
+}
+@container workspace (max-width:326px) {
+  .hr-quick .hr-tools {display:contents}
+  .hr-quick {grid-template-columns:minmax(0,1fr) auto auto}
+  .hr-quick h2 {grid-column:1/3}
+  .hr-quick .hr-link {grid-column:3}
+  .hr-quick .hr-select {grid-row:3;grid-column:1/-1}
+  .hr-quick .hr-search {grid-column:1/3;width:100%}
+  .hr-quick .hr-icon {justify-self:end}
 }

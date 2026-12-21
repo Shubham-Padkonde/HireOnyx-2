@@ -1,0 +1,80 @@
+import { afterEach, expect, test, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Routes, Route, MemoryRouter } from 'react-router-dom';
+import { api, request } from '../src/lib/api';
+import RecruiterDashboard from '../src/pages/recruiter/RecruiterDashboard';
+import Candidates from '../src/pages/recruiter/Candidates';
+import Listings from '../src/pages/recruiter/Listings';
+
+vi.mock('../src/lib/api', () => ({
+  request: vi.fn(),
+  api: {
+    jobs: { mine: vi.fn() },
+    applications: { summary: vi.fn(), recruiterAll: vi.fn() },
+  },
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+function show(jobs) {
+  request.mockResolvedValue({ email_verified: true, memberships: [] });
+  api.jobs.mine.mockResolvedValue({ jobs });
+  render(
+    <MemoryRouter initialEntries={['/recruiter/dashboard']}>
+      <Routes>
+        <Route path="/recruiter/dashboard" element={<RecruiterDashboard />} />
+        <Route path="/recruiter/candidates" element={<Candidates />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+test('new employers get a verification action without requesting applicant information', async () => {
+  show([]);
+  expect(await screen.findByText('No jobs submitted yet.')).toBeTruthy();
+  expect(screen.getByText(/Verify your first company/)).toBeTruthy();
+  expect(api.applications.summary).not.toHaveBeenCalled();
+});
+
+test('My jobs opens only the just-submitted listing and lets the recruiter collapse it', () => {
+  const details = { company: 'Example', location: 'Pune', type: 'full-time',
+    review_status: 'pending', company_verified: true, is_active: true };
+  const jobs = [{ ...details, id: 'a', title: 'Analyst' }, { ...details, id: 'b', title: 'Designer' }];
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/recruiter/jobs', state: { submittedJob: 'b' } }]}>
+      <Listings jobs={jobs} reload={vi.fn()} />
+    </MemoryRouter>
+  );
+  expect(screen.getByText(/Company authority verified · Listing pending/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'View listing for Analyst' }).getAttribute('aria-expanded')).toBe('false');
+  const selected = screen.getByRole('button', { name: 'View listing for Designer' });
+  expect(selected.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(selected);
+  expect(screen.queryByText(/Company authority verified/)).toBeNull();
+});
+
+test('overview uses anonymous counts and opens candidates filtered to the chosen stage', async () => {
+  const recent = { job_id: 'role', status: 'applied', applied_at: new Date().toISOString() };
+  const older = { ...recent, status: 'selected', applied_at: new Date(Date.now() - 3 * 86400000).toISOString() };
+  api.applications.summary.mockResolvedValue({ applications: [recent, older] });
+  api.applications.recruiterAll.mockResolvedValue({ applications: [
+    { ...recent, id: '1', job_title: 'Engineer', profiles: { full_name: 'Candidate One' } },
+    { ...older, id: '2', job_title: 'Engineer', profiles: { full_name: 'Candidate Two' } },
+  ] });
+  show([{ id: 'role', title: 'Engineer', company: 'Example', location: 'Pune', is_active: true,
+    company_verified: true, review_status: 'approved', application_count: 2 }]);
+  const range = await screen.findByLabelText('Application activity range');
+  expect(api.applications.recruiterAll).not.toHaveBeenCalled();
+  const activity = within(screen.getByRole('list', { name: 'Applications by time' }));
+  expect(activity.getAllByRole('listitem')).toHaveLength(12);
+  expect(activity.getAllByText('1')).toHaveLength(1);
+  fireEvent.change(range, { target: { value: 'week' } });
+  expect(activity.getAllByRole('listitem')).toHaveLength(7);
+  expect(activity.getAllByText('1')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('link', { name: /Selected 1/ }));
+  expect(await screen.findByText('Candidate Two')).toBeTruthy();
+  expect(screen.queryByText('Candidate One')).toBeNull();
+});

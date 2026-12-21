@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
 import { daysAgo } from '../../lib/utils';
@@ -13,7 +13,9 @@ const options = statuses.map(status => ({ key: status, text: status }));
 export default function Listings({ jobs, reload, compact = false }) {
   const [params, setParams] = useSearchParams();
   const selected = params.get('status');
-  const filter = !compact && statuses.includes(selected) ? selected : 'All';
+  const filter = statuses.includes(selected) ? selected : 'All';
+  const { state } = useLocation();
+  const [expanded, setExpanded] = useState(() => compact ? null : state?.submittedJob ?? null);
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const query = search.trim().toLowerCase();
@@ -22,6 +24,11 @@ export default function Listings({ jobs, reload, compact = false }) {
     [job.title, job.company, job.location].some(text => text?.toLowerCase().includes(query))
   );
   const visible = compact ? filtered.slice(0, 5) : filtered;
+  const counts = { All: jobs.length };
+  for (const job of jobs) {
+    const status = listingStatus(job);
+    counts[status] = (counts[status] || 0) + 1;
+  }
 
   function setFilter(next) {
     const updated = new URLSearchParams(params);
@@ -45,16 +52,16 @@ export default function Listings({ jobs, reload, compact = false }) {
 
   return (
     <section className="hr-listings" aria-label="Job listings">
-      {compact && (
-        <div className="hr-between">
-          <h2>Your listings</h2>
-          <Link to="/recruiter/jobs" className="hr-link">Manage all jobs ({jobs.length}) <Glyph>arrow_forward</Glyph></Link>
-        </div>
-      )}
       <div className={compact ? 'hr-quick' : ''}>
-        {compact && <p>Applications are available for approved jobs while company access is active.</p>}
+        {compact && <h2>Job listings <span>{jobs.length}</span></h2>}
         <Filters options={compact ? null : options} active={filter} onChange={setFilter} search={search}
-          onSearch={setSearch} label="Search by job title or company" placeholder="Search jobs or companies" reload={reload} disabled={saving} />
+          onSearch={setSearch} label="Search by job title or company" placeholder="Search jobs" reload={reload} disabled={saving} />
+        {compact && <select className="hr-select" aria-label="Filter job listings" value={filter} onChange={e => setFilter(e.target.value)}>
+          {options.map(({ key }) => (
+            <option key={key} value={key}>{key === 'All' ? 'All statuses' : key} ({counts[key] || 0})</option>
+          ))}
+        </select>}
+        {compact && <Link to="/recruiter/jobs" className="hr-link">View all <Glyph>arrow_forward</Glyph></Link>}
       </div>
       <div className="hr-panel hr-list">
         {visible.length === 0 ? (
@@ -67,7 +74,7 @@ export default function Listings({ jobs, reload, compact = false }) {
           </EmptyList>
         ) : (
           <div className="hr-job-line hr-table-head" aria-hidden="true">
-            <span>Role and company</span><span>Status</span><span>Submitted</span><span>Actions</span>
+            <span>Role and company</span><span>Status</span><span>Applicants</span><span>Submitted</span><span>Actions</span>
           </div>
         )}
         {visible.map(job => {
@@ -75,28 +82,45 @@ export default function Listings({ jobs, reload, compact = false }) {
           return (
             <article className="hr-job" key={job.id}>
               <div className="hr-job-line">
-                <div className="hr-identity">
-                  <h3><bdi>{job.title}</bdi></h3>
-                  <p><bdi>{job.company}</bdi> · <bdi>{job.location}</bdi></p>
-                </div>
+                <button className="hr-preview-link" onClick={() => setExpanded(expanded === job.id ? null : job.id)}
+                  aria-expanded={expanded === job.id} aria-label={'View listing for ' + job.title}>
+                  <span className="hr-job-icon"><Glyph>{
+                    /design/i.test(job.title) ? 'draw' : /engineer|developer/i.test(job.title) ? 'code' :
+                    /analyst|data/i.test(job.title) ? 'query_stats' : 'work_outline'
+                  }</Glyph></span>
+                  <span className="hr-identity">
+                    <strong><bdi>{job.title}</bdi></strong>
+                    <span><bdi>{job.company}</bdi> · <bdi>{job.location}</bdi></span>
+                  </span>
+                  <Glyph>expand_more</Glyph>
+                </button>
                 <div className="hr-job-status">
                   <span className="hr-status" data-status={status}>{status}</span>
                   {!job.is_active && status !== 'Paused' && <small>Also paused</small>}
                 </div>
+                <div className="hr-apps">
+                  {canReviewApplications(job) ? (
+                    <Link to={`/recruiter/jobs/${encodeURIComponent(job.id)}/applicants`}
+                      aria-label={`Applicants (${job.application_count})`}>
+                      <Glyph>group</Glyph>{job.application_count} <span>{job.application_count === 1 ? 'applicant' : 'applicants'}</span><Glyph>north_east</Glyph>
+                    </Link>
+                  ) : <span aria-label="Unavailable">—</span>}
+                </div>
                 <p className="hr-submitted"><span>Submitted </span>{daysAgo(job.created_at)}</p>
                 <div className="hr-actions">
+                  {!job.can_resubmit && ['rejected', 'revoked'].includes(job.review_status) && (
+                    <button className="hr-link" onClick={() => setExpanded(expanded === job.id ? null : job.id)}>
+                      {expanded === job.id ? 'Hide details' : 'Details'}
+                    </button>
+                  )}
                   {job.can_resubmit && (
                     <Link to={`/post-job?resubmit=${encodeURIComponent(job.id)}`} className="hr-btn hr-small">
                       Edit and resubmit
                     </Link>
                   )}
-                  {canReviewApplications(job) && (
-                    <Link to={`/recruiter/jobs/${encodeURIComponent(job.id)}/applicants`} className="hr-btn hr-small">
-                      Applicants ({job.application_count})
-                    </Link>
-                  )}
                   {!['rejected', 'revoked'].includes(job.review_status) && (
                     <button onClick={() => toggle(job)} disabled={saving} className="hr-btn hr-small hr-pause">
+                      <Glyph>{job.is_active ? 'pause' : 'play_arrow'}</Glyph>
                       {job.is_active ? 'Pause' : 'Resume'}
                     </button>
                   )}
@@ -108,13 +132,12 @@ export default function Listings({ jobs, reload, compact = false }) {
               {job.review_reason && (
                 <p className="hr-feedback"><strong>Reviewer feedback</strong><br /><bdi>{job.review_reason}</bdi></p>
               )}
-              <details className="hr-details">
-                <summary><Glyph>expand_more</Glyph>View listing</summary>
+              {expanded === job.id && (
                 <div className="hr-detail-copy">
                   <p>{job.company_verified ? 'Company authority verified' : 'Company authority unverified'} · Listing {job.review_status}</p>
                   <ListingDetails job={job} />
                 </div>
-              </details>
+              )}
             </article>
           );
         })}

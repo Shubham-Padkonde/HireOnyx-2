@@ -1,4 +1,10 @@
-<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
- <rect width="48" height="48" rx="10" fill="#171816"/>
- <g transform="translate(5 7)"><path fill="#fff" d="M7 1h10l-3 13h11l3-13h10l-7 32H21l3-13H13l-3 13H0z"/><path fill="#ff532a" d="M19.8 1H25l-2.3 10h-5.2z"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <path fill="#ff5324" d="M16 0 30 8v16l-14 8L2 24V8Z"/>
+  <path fill="#ff8c49" d="M2 8 16 0l14 8-7 4-7-4-7 4Z"/>
+  <path fill="#de3512" d="m16 32 14-8-7-4-7 4Z"/>
+  <path fill="#b8240c" d="M30 8v16l-7-4v-8Z"/>
+  <path fill="#ff6934" d="m2 24 7-4 7 4v8Z"/>
+  <path fill="#74200e" d="m9 12 7-4 7 4-7 4Z"/>
+  <path fill="#c5360a" d="m9 12 7 4v8l-7-4Z"/>
+  <path fill="#ffad69" d="M23 12v8l-7 4v-8Z"/>
 </svg>

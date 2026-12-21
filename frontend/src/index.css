@@ -24,7 +24,11 @@
 
 :root {
   color-scheme: light;
-  --gutter: clamp(18px, 5vw, 90px);
+  --gutter: clamp(16px, 3vw, 54px);
+  --rail-size: clamp(212px, 16.5vw, 232px);
+  --bar-height: 60px;
+  --desk-pad: clamp(24px, 2.1vw, 32px);
+  --rail-bg: #1a1a1b;
   --signal: #ff532a;
   --signal-text: #b73513;
   --c-bg: #f8f8f6;

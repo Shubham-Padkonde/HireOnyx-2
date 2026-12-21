@@ -168,10 +168,11 @@ function RoleForm({ companies, initialCompany, job }) {
         salary_min: min,
         salary_max: max,
       };
-      if (job) await onboarding.resubmitJob(job.id, payload);
-      else await api.jobs.create(payload);
+      const result = job
+        ? await onboarding.resubmitJob(job.id, payload)
+        : await api.jobs.create(payload);
       toast.success('Submitted for review. You can track approval in My jobs.');
-      navigate('/recruiter/jobs');
+      navigate('/recruiter/jobs', { state: { submittedJob: result?.job?.id } });
     } catch (error) {
       toast.error(error.message || 'Could not submit this job.');
     } finally {

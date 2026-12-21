@@ -17,6 +17,10 @@ export default function Navbar() {
   const verify = profile?.email_verified === false && !profile.is_reviewer;
   const inside = recruiter && (location.pathname.startsWith('/recruiter/') || location.pathname === '/post-job');
 
+  const section = location.pathname.split('/')[2];
+  const page = location.pathname === '/post-job' ? 'Post a job' :
+    ({ dashboard: 'Dashboard', onboarding: 'Companies', jobs: 'My jobs', candidates: 'Candidates', reports: 'Reports' })[section];
+
   function close() {
     setMenu(null);
     opener.current?.focus();
@@ -25,17 +29,23 @@ export default function Navbar() {
   const links = (
     <>
       <div className="hx-links">
-        <NavLink to="/jobs">Find jobs</NavLink>
+        {inside ? <span className="hx-crumb"><span>Recruiter</span>
+          <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>{page}
+        </span> : <>
+          <NavLink to="/" end>Explore</NavLink>
+          <NavLink to="/jobs">Find jobs</NavLink>
+        </>}
         {!inside && <NavLink to="/locations">Locations</NavLink>}
         {!profile && <Link to="/#how-it-works">How it works</Link>}
         {seeker && <NavLink to="/dashboard">Applications</NavLink>}
         {seeker && verify && <NavLink to="/verify-email">Verify email</NavLink>}
         {recruiter && !inside && <NavLink to="/recruiter/dashboard">Dashboard</NavLink>}
-        {recruiter && <NavLink to={verify ? '/recruiter/onboarding' : '/post-job'}>{verify ? 'Verify account' : 'Post Job'}</NavLink>}
+        {recruiter && !inside && <NavLink to={verify ? '/recruiter/onboarding' : '/post-job'}>{verify ? 'Verify account' : 'Post Job'}</NavLink>}
         {profile?.is_reviewer && <NavLink to="/admin">Admin</NavLink>}
       </div>
       <div className="hx-tools">
         {profile ? <>
+          {inside && <NavLink className="hx-return" to="/jobs">Find jobs<span aria-hidden="true" className="material-symbols-outlined">north_east</span></NavLink>}
           <NavLink to="/account" title={profile.full_name || profile.email}>
             <span className="hx-avatar" aria-hidden="true">{(profile.full_name || profile.email || '?').split(/\s+/).map(n => n[0]).join('').slice(0,2).toUpperCase()}</span>Account
           </NavLink>
@@ -51,7 +61,7 @@ export default function Navbar() {
   );
 
   return (
-    <header className="hx-header" onKeyDown={e => { if (expanded && e.key === 'Escape') close(); }}
+    <header className={'hx-header' + (inside ? ' hx-workbar' : '')} onKeyDown={e => { if (expanded && e.key === 'Escape') close(); }}
       onBlur={e => { if (expanded && !e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}>
       <a href="#main" className="hx-skip">Skip to content</a>
       <div className="hx-wrap hx-headerRow">

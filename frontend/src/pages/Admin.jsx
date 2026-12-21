@@ -11,7 +11,7 @@ import Icon from './admin/Icon';
 import '../styles/admin.css';
 
 const sections = {
-  overview: ['Overview', 'space_dashboard', 'Review hiring access, listings and safety concerns.'],
+  overview: ['Overview', 'space_dashboard', 'Check pending requests and investigate safety concerns.'],
   recruiters: ['Recruiters', 'group', 'Confirm hiring authority separately for each company.'],
   jobs: ['Jobs', 'work_outline', 'Check the employer, responsibilities and hiring terms before publication.'],
   reports: ['Reports', 'outlined_flag', 'Treat claims and links as untrusted. Keep reporter information private.'],
@@ -95,52 +95,93 @@ function Overview({ data }) {
     ['Disabled accounts', data.disabled_accounts, 'recruiters?status=disabled', 'person_off'],
     ['Public jobs', data.open_jobs, 'jobs?status=public', 'work_outline'],
   ];
+  const history = [
+    ['companies', 'Company decisions', 'domain'],
+    ['jobs', 'Job decisions', 'work_outline'],
+    ['reports', 'Report outcomes', 'flag'],
+    ['accounts', 'Account changes', 'manage_accounts'],
+    ['security', 'Admin access', 'shield'],
+  ];
   return (
-    <>
-      <section className="ops-panel ops-overview" aria-label="Pending reviews">
-        <div className="ops-ring">
-          <svg viewBox="0 0 120 120" aria-hidden="true" fill="none" strokeWidth="9">
-            <circle cx="60" cy="60" r="53" stroke="var(--c-s2)" />
-            {queues.map(([key,,count,,color], i) => {
-              const offset = queues.slice(0, i).reduce((sum, row) => sum + share(row[2]), 0);
-              const width = share(count);
-              return width > 0 && <circle key={key} cx="60" cy="60" r="53" transform="rotate(-90 60 60)"
-                stroke={color} pathLength="100" strokeDasharray={width + ' 100'} strokeDashoffset={-offset} />;
-            })}
-          </svg>
-          <strong>{total}</strong>
-          <span>Awaiting review</span>
+    <div className="ops-summary">
+      <section>
+        <h2 className="ops-subhead">Review queue</h2>
+        <div className="ops-panel ops-overview">
+          <div className="ops-ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true" fill="none" strokeWidth="9">
+              <circle cx="60" cy="60" r="53" stroke="var(--c-s2)" />
+              {queues.map(([key,,count,,color], i) => {
+                const offset = queues.slice(0, i).reduce((sum, row) => sum + share(row[2]), 0);
+                const width = share(count);
+                return width > 0 && <circle key={key} cx="60" cy="60" r="53" transform="rotate(-90 60 60)"
+                  stroke={color} pathLength="100" strokeDasharray={width + ' 100'} strokeDashoffset={-offset} />;
+              })}
+            </svg>
+            <strong>{total}</strong>
+            <span>Awaiting review</span>
+          </div>
+          <div className="ops-links">
+            {queues.map(([key, name, count, label, color]) => (
+              <Link key={key} to={'/admin/' + key + '?status=pending'} aria-label={[name, count, label].join(' ')}>
+                <i style={{ background: color }} aria-hidden="true" />
+                <h3>{name}</h3>
+                <strong>{count ?? '—'}</strong>
+                <span>{label} <Icon name="arrow_forward" /></span>
+              </Link>
+            ))}
+          </div>
         </div>
-        <div className="ops-links">
-          {queues.map(([key, name, count, label, color]) => (
-            <Link key={key} to={'/admin/' + key + '?status=pending'} aria-label={[name, count, label].join(' ')}>
-              <i style={{ background: color }} aria-hidden="true" />
-              <h2>{name}</h2>
+      </section>
+      <section>
+        <h2 className="ops-subhead">Accounts and listings</h2>
+        <div className="ops-panel ops-totals">
+          {totals.map(([label, count, path, icon]) => (
+            <Link key={path} to={'/admin/' + path}>
+              <Icon name={icon} />
+              <span>{label}</span>
               <strong>{count ?? '—'}</strong>
-              <span>{label} <Icon name="arrow_forward" /></span>
+              <Icon name="chevron_right" />
             </Link>
           ))}
         </div>
       </section>
-      <h2 className="ops-subhead">Accounts and listings</h2>
-      <div className="ops-panel ops-totals">
-        {totals.map(([label, count, path, icon]) => (
-          <Link key={path} to={'/admin/' + path}>
-            <Icon name={icon} />
-            <span>{label}</span>
-            <strong>{count ?? '—'}</strong>
-            <Icon name="arrow_outward" />
-          </Link>
-        ))}
-      </div>
-      <div className="ops-note">
-        <Icon name="verified_user" />
-        <div>
-          <h2>Before approving a recruiter</h2>
-          <p>Check hiring authority through a company contact you found independently. A confirmed email only proves mailbox access. Treat submitted links and notes as untrusted.</p>
+      <section>
+        <h2 className="ops-subhead">Review checklist</h2>
+        <div className="ops-panel ops-guide">
+          <div>
+            <Icon name="verified_user" />
+            <div>
+              <h3>Confirm hiring authority</h3>
+              <p>Use a company contact you found independently. A verified email only confirms mailbox access.</p>
+            </div>
+          </div>
+          <div>
+            <Icon name="fact_check" />
+            <div>
+              <h3>Check each listing</h3>
+              <p>Confirm the role belongs to the employer. Read the full description, pay and requirements before publishing.</p>
+            </div>
+          </div>
+          <div>
+            <Icon name="privacy_tip" />
+            <div>
+              <h3>Protect the reporter</h3>
+              <p>Treat submitted links and notes as untrusted. Keep names and private details out of reasons the employer can see.</p>
+            </div>
+          </div>
         </div>
-      </div>
-    </>
+      </section>
+      <section>
+        <h2 className="ops-subhead">Review history</h2>
+        <div className="ops-panel ops-history">
+          {history.map(([filter, label, icon]) => (
+            <Link key={filter} to={'/admin/history?status=' + filter}>
+              <Icon name={icon} />{label}<Icon name="chevron_right" />
+            </Link>
+          ))}
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -159,7 +200,7 @@ function AdminPage({ page }) {
     const controller = new AbortController();
     const { signal } = controller;
     loadAdminPage(page, signal).then(
-      data => { if (!signal.aborted) setResult({ data, revision }); },
+      data => { if (!signal.aborted) setResult({ data, revision, updatedAt: new Date() }); },
       error => { if (!signal.aborted) setResult({ error, revision }); },
     );
     return () => controller.abort();
@@ -175,10 +216,17 @@ function AdminPage({ page }) {
     <section className="ops-page">
       <header className="ops-heading">
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
-        <button type="button" disabled={loading} className="ops-btn"
-          onClick={() => refresh()} aria-label="Refresh">
-          <Icon name="refresh" /><span>Refresh</span>
-        </button>
+        <div className="ops-refresh">
+          {!loading && result.updatedAt && (
+            <time dateTime={result.updatedAt.toISOString()} title={result.updatedAt.toLocaleString()}>
+              Updated {result.updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            </time>
+          )}
+          <button type="button" disabled={loading} className="ops-btn"
+            onClick={() => refresh()} aria-label="Refresh">
+            <Icon name="refresh" /><span>Refresh</span>
+          </button>
+        </div>
         <p>{description}</p>
       </header>
       {notice && <p role="status" className="ops-success"><Icon name="check_circle" />{notice}</p>}
@@ -203,7 +251,8 @@ export default function Admin() {
   return (
     <div className="ops">
       <header className="ops-bar">
-        <div className="ops-brand"><Brand /><span>Admin</span></div>
+        <Link to="/" className="ops-brand" aria-label="HireOnyx home"><Brand /></Link>
+        <span className="ops-context">Admin workspace</span>
         <div className="ops-actions">
           {theme && <button type="button" className="ops-quiet" onClick={theme.toggle}
             aria-label={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}>
@@ -223,7 +272,6 @@ export default function Admin() {
       {!adminActive ? <Unlock email={profile.email} /> : (
         <div className="ops-layout">
           <aside className="ops-side">
-            <Link to="/" className="ops-back" aria-label="Back to HireOnyx"><Icon name="arrow_back" /><span>Back to HireOnyx</span></Link>
             <nav aria-label="Admin">
               {Object.entries(sections).map(([key, [name, icon]]) => (
                 <NavLink key={key} end to={key === 'overview' ? '/admin' : '/admin/' + key}>
@@ -231,6 +279,7 @@ export default function Admin() {
                 </NavLink>
               ))}
             </nav>
+            <Link to="/" className="ops-back"><Icon name="arrow_back" />Back to HireOnyx</Link>
             <div className="ops-reviewer">
               <Icon name="admin_panel_settings" />
               <span>Reviewer</span>

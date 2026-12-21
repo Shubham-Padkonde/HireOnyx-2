@@ -57,10 +57,11 @@ function ApplicationRow({ application, onWithdraw }) {
         <CompanyMark name={company} />
         <div className="min-w-0">
           <Title to={job?.available ? '/jobs/' + id : undefined} className="ap-title">{title}</Title>
-          <p>{company}{job?.location && ' · ' + job.location}</p>
+          <p>{company}{job?.location && <span className="ap-inline-place"> · {job.location}</span>}</p>
           {!job?.available && <p>Listing unavailable</p>}
         </div>
       </div>
+      <span className="ap-place">{job?.location || '—'}</span>
       <StatusBadge status={status} />
       <time dateTime={date} title={formatDate(date)}>
         <span className="ap-date-label">Applied </span>{daysAgo(date)}
@@ -84,7 +85,7 @@ function Inbox({ applications, onWithdraw }) {
       <div className="ap-tools">
         <label className="ap-search">
           <span aria-hidden="true" className="material-symbols-outlined">search</span>
-          <input type="search" placeholder="Search applications" aria-label="Search by job, company or location"
+          <input type="search" placeholder="Search" aria-label="Search by job, company or location"
             maxLength={160} value={query} onChange={event => setQuery(event.target.value)} />
         </label>
         <label className="ap-filter">
@@ -101,7 +102,10 @@ function Inbox({ applications, onWithdraw }) {
       {visible.length > 0 ? (
         <>
           <div className="ap-row ap-head" aria-hidden="true">
-            <span>Role &amp; company</span><span>Status</span><span>Applied</span>
+            <span>Role &amp; company</span>
+            <span className="ap-place">Location</span>
+            <span>Status</span>
+            <span>Applied</span>
           </div>
           <ul aria-label="Applications">
             {visible.map(application => (
@@ -154,10 +158,14 @@ export default function SeekerDashboard() {
     <div className="ap-page">
       <div className="ap-dashboard hx-wrap">
         <header className="ap-page-heading">
-          <div>
-            <h1>My Applications</h1>
-            {apps.length > 0 && <p>{apps.length} total · {reviewCount} in review · {selectedCount} selected</p>}
-          </div>
+          <h1>My Applications</h1>
+          {apps.length > 0 && (
+            <p className="ap-counts">
+              <span><strong>{apps.length}</strong> total</span>
+              <span><strong>{reviewCount}</strong> in review</span>
+              <span><strong>{selectedCount}</strong> selected</span>
+            </p>
+          )}
           {apps.length > 0 && <BrowseJobs />}
         </header>
         {profile.email_verified !== true && (

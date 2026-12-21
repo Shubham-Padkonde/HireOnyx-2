@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
@@ -97,7 +97,11 @@ function ApplicationDetails({ id, onUpdate, reloadList }) {
 
 function CandidateList({ initialApplications, job, reload }) {
   const [apps, setApps] = useState(initialApplications);
-  const [filter, setFilter] = useState('all');
+  const [params, setParams] = useSearchParams();
+  const filter = Object.hasOwn(STATUS_LABELS, params.get('status')) ? params.get('status') : 'all';
+  function setFilter(next) {
+    setParams(next === 'all' ? {} : { status: next }, { replace: true });
+  }
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const query = search.trim().toLowerCase();

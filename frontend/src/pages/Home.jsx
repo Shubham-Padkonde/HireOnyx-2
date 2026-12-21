@@ -49,17 +49,17 @@ function Destinations() {
   }, []);
   function move(direction) {
     const el = rail.current;
-    const stride = el.children[1].offsetLeft - el.children[0].offsetLeft;
-    const step = Math.max(1, Math.floor(el.clientWidth / stride));
+    const stride = el.children[1].offsetLeft - el.children[0].offsetLeft || el.children[2].offsetLeft - el.children[0].offsetLeft;
+    const step = Math.max(1, Math.round(el.clientWidth / stride));
     el.scrollBy({ left: step * stride * direction, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }
 
   return (
-    <section className="hx-places hx-wrap" aria-labelledby="cities-title">
+    <section className="hx-places" aria-labelledby="cities-title">
       <div className="hx-sectionHead">
-        <h2 id="cities-title">Explore by location</h2>
+        <h2 id="cities-title">By location</h2>
         <div className="hx-railActions">
-          <Link to="/locations">All locations</Link>
+
           <button type="button" aria-label="Previous locations" disabled={edges.start} onClick={() => move(-1)}>
             <span aria-hidden="true" className="material-symbols-outlined">arrow_back</span>
           </button>
@@ -76,7 +76,7 @@ function Destinations() {
           </Link>
         ))}
       </div>
-      <Link to="/locations" className="hx-allPlaces">Search another city <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
+      <Link to="/locations" className="hx-allPlaces">All locations <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
     </section>
   );
 }
@@ -87,17 +87,17 @@ function Openings() {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    api.jobs.list({ limit: 5 },controller.signal)
+    api.jobs.list({ limit: 6 },controller.signal)
       .then(result => { if (!controller.signal.aborted) setJobs(result.jobs); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [attempt]);
 
   return (
-    <section className="hx-open hx-wrap">
+    <section className="hx-open">
       <div className="hx-sectionHead">
-        <h2>Latest openings</h2>
-        <Link to="/jobs">View all jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
+        <h2>Latest jobs</h2>
+        <Link to="/jobs">All jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
       </div>
       {failed ? (
         <p role="alert">Jobs could not be loaded.{' '}
@@ -114,15 +114,23 @@ export default function Home() {
   return (
     <>
       <section className="hx-campaign">
-        <img src="/images/stride.webp" width="1942" height="809" fetchPriority="high" alt="" />
+        <img src="/images/stride.webp" width="1550" height="775" fetchPriority="high" alt="" />
         <div className="hx-wrap">
-          <h1>Make your<br />next move<span>.</span></h1>
-          <p>Discover jobs and internships across India.</p>
+          <h1>Find your<br />next <em>role</em><span>.</span></h1>
+          <p>Explore jobs and internships across India.</p>
           <JobSearch />
+          <nav aria-label="Quick searches" className="hx-suggestions">
+            <Link to="/jobs?role=engineer">Engineering</Link>
+            <Link to="/jobs?role=design">Design</Link>
+            <Link to="/jobs?type=internship">Internships</Link>
+            <Link to="/jobs?location=Remote">Remote</Link>
+          </nav>
         </div>
       </section>
-      <Destinations />
-      <Openings />
+      <div className="hx-edition hx-wrap">
+        <Openings />
+        <Destinations />
+      </div>
       <HiringGuide />
       <Footer />
     </>
