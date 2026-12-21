@@ -13,23 +13,24 @@ export default function VerifyEmail() {
   }
 
   return (
-    <div className="max-w-xl mx-auto px-4 py-10 md:py-16 space-y-6">
+    <section className="auth-settings" aria-labelledby="verify-heading">
       <header>
-        <h1 className="font-bold text-[26px] text-text-primary">Verify your email</h1>
-        <p className="text-body-base text-text-secondary mt-2">
-          Confirm your email before importing a PDF, comparing skills, applying or reporting a job. We use this address for application confirmations and status updates.
+        <h1 id="verify-heading" className="auth-title">Verify your email</h1>
+        <p className="auth-description">
+          Confirm your email before importing a PDF, comparing skills, applying or reporting a job.
+          We use this address for application confirmations and status updates.
         </p>
         {previous?.startsWith('/jobs/') && (
-          <p className="text-body-sm text-text-secondary mt-2">You’ll return to this job after verification.</p>
+          <p className="auth-description">You’ll return to this job after verification.</p>
         )}
       </header>
       <EmailVerification heading="Account email" verified={false} />
-      <div className="flex flex-wrap items-center justify-between gap-4 text-body-sm">
-        <Link className="text-primary font-medium hover:underline" to={previous ?? '/jobs'}>
+      <div className="auth-line">
+        <Link className="auth-link" to={previous ?? '/jobs'}>
           {previous?.startsWith('/jobs/') ? 'Back to job' : 'Browse jobs'}
         </Link>
-        <Link className="text-primary font-medium hover:underline" to="/dashboard">My applications</Link>
+        <Link className="auth-link" to="/dashboard">My applications</Link>
       </div>
-    </div>
+    </section>
   );
 }

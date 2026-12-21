@@ -2,47 +2,140 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
-import { daysAgo } from '../../lib/utils';
+import { daysAgo, formatDate } from '../../lib/utils';
 import StatusBadge from '../../components/applications/StatusBadge';
+import CompanyMark from '../../components/jobs/CompanyMark';
 import ResumeUpload from '../../components/ai/ResumeUpload';
 import Footer from '../../components/layout/Footer';
 import SubmissionDialog from './SubmissionDialog';
+import '../../styles/application.css';
 
-function SkeletonRow() {
+const stages = { applied: 'Applied', reviewing: 'In review', selected: 'Selected', rejected: 'Rejected' };
+
+function focusNotice(node) {
+  node?.focus();
+}
+
+function BrowseJobs() {
   return (
-    <div className="flex items-center px-4 gap-3 min-h-[64px] py-3 border-b border-border-default last:border-0 animate-pulse md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] md:px-6 md:gap-4 md:min-h-[56px]">
-      <div className="flex-1 space-y-1.5 min-w-0">
-        <div className="h-3.5 bg-surface-container-high rounded w-40" />
-        <div className="h-2.5 bg-surface-container-high rounded w-24 md:hidden" />
-      </div>
-      <div className="hidden md:flex items-center gap-3">
-        <div className="w-7 h-7 rounded bg-surface-container-high flex-shrink-0" />
-        <div className="h-3 bg-surface-container-high rounded w-24" />
-      </div>
-      <div className="hidden md:block h-5 bg-surface-container-high rounded-full w-20" />
-      <div className="hidden md:block h-3 bg-surface-container-high rounded w-16 font-mono" />
-      <div className="h-5 bg-surface-container-high rounded-full w-20 flex-shrink-0" />
+    <Link to="/jobs" className="ap-btn ap-btn-primary">
+      Browse jobs <span aria-hidden="true" className="material-symbols-outlined">arrow_forward</span>
+    </Link>
+  );
+}
+
+function EmptyInbox() {
+  return (
+    <div className="ap-state">
+      <svg viewBox="0 0 140 104" width="140" height="104" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M15 87h110M28 87V57l13-13h58l13 13v30" fill="var(--c-s2)" />
+        <g transform="rotate(-12 67 55)">
+          <rect x="43" y="14" width="50" height="60" rx="4" fill="var(--c-surface)" />
+          <path d="M52 26h14" stroke="var(--signal)" strokeWidth="4" />
+          <path d="M52 35h32m-32 6h32m-32 6h18" />
+        </g>
+        <path d="M28 57h24l6 10h24l6-10h24v27q0 3-3 3H31q-3 0-3-3Z" fill="var(--c-surface)" />
+        <path d="M60 75h20v4H60Z" fill="var(--signal)" />
+        <path d="M99 15l5-6m1 13 9-2M27 32l-7-4" stroke="var(--signal)" strokeWidth="2.5" />
+      </svg>
+      <h2>No applications yet</h2>
+      <p>Track each application here and review a copy of what you sent.</p>
+      <BrowseJobs />
     </div>
   );
 }
 
-const AVATAR_COLORS = [
-  'bg-accent-light text-primary',
-  'bg-surface-container-high text-text-secondary',
-  'bg-score-mid-bg text-score-mid-text',
-  'bg-score-high-bg text-score-high-text',
-];
+function ApplicationRow({ application, onWithdraw }) {
+  const { jobs: job, applied_at: date, status, job_id: id } = application;
+  const company = job?.company || 'Company unavailable';
+  const title = job?.title || 'Role unavailable';
+  const Title = job?.available ? Link : 'span';
+
+  return (
+    <li className="ap-row">
+      <div className="ap-role">
+        <CompanyMark name={company} />
+        <div className="min-w-0">
+          <Title to={job?.available ? '/jobs/' + id : undefined} className="ap-title">{title}</Title>
+          <p>{company}{job?.location && ' · ' + job.location}</p>
+          {!job?.available && <p>Listing unavailable</p>}
+        </div>
+      </div>
+      <StatusBadge status={status} />
+      <time dateTime={date} title={formatDate(date)}>
+        <span className="ap-date-label">Applied </span>{daysAgo(date)}
+      </time>
+      <SubmissionDialog application={application} onWithdraw={onWithdraw} />
+    </li>
+  );
+}
+
+function Inbox({ applications, onWithdraw }) {
+  const [query, setQuery] = useState('');
+  const [stage, setStage] = useState('');
+  const search = query.trim().toLowerCase();
+  const visible = applications.filter(({ status, jobs }) =>
+    (!stage || stage === status) &&
+    (!search || [jobs?.title, jobs?.company, jobs?.location].some(value => value?.toLowerCase().includes(search)))
+  );
+
+  return (
+    <>
+      <div className="ap-tools">
+        <label className="ap-search">
+          <span aria-hidden="true" className="material-symbols-outlined">search</span>
+          <input type="search" placeholder="Search applications" aria-label="Search by job, company or location"
+            maxLength={160} value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <label className="ap-filter">
+          <select aria-label="Filter by status" value={stage} onChange={event => setStage(event.target.value)}>
+            <option value="">All statuses</option>
+            {Object.entries(stages).map(([key, name]) => (
+              <option key={key} value={key}>{name} ({applications.filter(item => item.status === key).length})</option>
+            ))}
+          </select>
+          <span aria-hidden="true" className="material-symbols-outlined">expand_more</span>
+        </label>
+      </div>
+      <p className="sr-only" role="status">{visible.length} results</p>
+      {visible.length > 0 ? (
+        <>
+          <div className="ap-row ap-head" aria-hidden="true">
+            <span>Role &amp; company</span><span>Status</span><span>Applied</span>
+          </div>
+          <ul aria-label="Applications">
+            {visible.map(application => (
+              <ApplicationRow key={application.id} application={application} onWithdraw={onWithdraw} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <div className="ap-state">
+          <h2>No matching applications</h2>
+          <button type="button" className="ap-btn" onClick={() => { setStage(''); setQuery(''); }}>Clear filters</button>
+        </div>
+      )}
+    </>
+  );
+}
 
 export default function SeekerDashboard() {
   const { profile } = useAuth();
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [withdrawn, setWithdrawn] = useState(null);
 
   function handleWithdraw(id) {
     setApps(current => current.filter(app => app.id !== id));
     setWithdrawn(id);
+  }
+
+  function retry() {
+    setError('');
+    setLoading(true);
+    setAttempt(n => n + 1);
   }
 
   useEffect(() => {
@@ -52,126 +145,53 @@ export default function SeekerDashboard() {
       .catch(err => { if (!cancelled) setError(err.message || 'Could not load applications.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [attempt]);
 
   const reviewCount = apps.filter(a => a.status === 'reviewing').length;
   const selectedCount = apps.filter(a => a.status === 'selected').length;
 
   return (
-    <div className="min-h-screen bg-page-bg">
-      <div className="max-w-[1280px] mx-auto px-4 md:px-margin-page pt-8 md:pt-10 pb-24 md:pb-20">
-
-        {/* Page header */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-8">
+    <div className="ap-page">
+      <div className="ap-dashboard hx-wrap">
+        <header className="ap-page-heading">
           <div>
-            <h1 className="font-bold text-[26px] text-text-primary">My Applications</h1>
-            {!loading && !error && <div className="flex items-center gap-3 mt-2 text-body-sm text-text-secondary flex-wrap">
-              <span className="font-medium text-text-primary">{apps.length}</span>
-              <span className="text-text-muted">total</span>
-              <span className="text-border-strong">·</span>
-              <span className="font-medium text-text-primary">{reviewCount}</span>
-              <span className="text-text-muted">in review</span>
-              <span className="text-border-strong">·</span>
-              <span className="font-medium text-text-primary">{selectedCount}</span>
-              <span className="text-text-muted">selected</span>
-            </div>}
+            <h1>My Applications</h1>
+            {apps.length > 0 && <p>{apps.length} total · {reviewCount} in review · {selectedCount} selected</p>}
           </div>
-          <Link to="/jobs"
-            className="flex items-center gap-1 text-body-sm font-medium text-primary hover:underline flex-shrink-0">
-            Browse Jobs
-            <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-          </Link>
-        </div>
-
+          {apps.length > 0 && <BrowseJobs />}
+        </header>
         {profile.email_verified !== true && (
-          <aside className="mb-6 bg-accent-light p-4 rounded-xl text-body-base">
-            <p className="text-text-primary">Confirm your email to compare skills, apply for jobs, report a listing and receive status updates.</p>
-            <Link to="/verify-email" className="inline-block text-primary font-semibold underline mt-2">Verify email</Link>
+          <aside className="ap-verify">
+            <p>Confirm your email to compare skills, apply for jobs, report a listing and receive status updates.</p>
+            <Link to="/verify-email" className="ap-btn">Verify email</Link>
           </aside>
         )}
-        {profile.email_verified === true && (
-          <div className="mb-8">
-            <ResumeUpload />
-          </div>
-        )}
-
-        {withdrawn && (
-          <p key={withdrawn} role="status" className="mb-4 rounded-lg bg-score-high-bg text-score-high-text text-body-base px-4 py-3">
-            Application withdrawn. Your submission has been deleted.
-          </p>
-        )}
-
-        {/* Applications Table */}
-        {loading ? (
-          <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
-            {/* Table header skeleton */}
-            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
-              {['ROLE', 'COMPANY', 'STAGE', 'APPLIED', ''].map((h, i) => (
-                <span key={i} className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.06em]">{h}</span>
-              ))}
-            </div>
-            {Array.from({ length: 4 }).map((_, i) => <SkeletonRow key={i} />)}
-          </div>
-        ) : error ? (
-          <p role="alert" className="text-body-sm text-error">{error}</p>
-        ) : apps.length === 0 ? (
-          <div className="bg-surface-card border border-border-default rounded-xl flex flex-col items-center justify-center py-20 gap-4">
-            <p className="text-body-base text-text-secondary">No applications to show.</p>
-            <p className="text-body-sm text-text-muted">Explore open roles and apply when you are ready.</p>
-            <Link to="/jobs"
-              className="h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
-              Browse roles →
-            </Link>
-          </div>
-        ) : (
-          <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
-            {/* Column headers */}
-            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
-              {['ROLE', 'COMPANY', 'STAGE', 'APPLIED', ''].map((h, i) => (
-                <span key={i} className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.06em]">{h}</span>
-              ))}
-            </div>
-
-            <div className="divide-y divide-border-default">
-              {apps.map(a => {
-                const initial = a.jobs?.company?.[0]?.toUpperCase() || '?';
-                const colorCls = AVATAR_COLORS[initial.charCodeAt(0) % AVATAR_COLORS.length];
-                const available = a.jobs?.available;
-                const Title = available ? Link : 'div';
-                return (
-                  <div key={a.id}
-                    className="grid items-center px-4 gap-x-3 min-h-[64px] py-3 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] md:px-6 md:gap-4 md:min-h-[56px]">
-                    {/* Closed jobs still have accessible submissions. */}
-                    <Title to={available ? `/jobs/${a.job_id}` : undefined} className="min-w-0">
-                      <div className={`font-medium text-[14px] truncate ${available ? 'text-primary hover:underline' : 'text-text-primary'}`}>
-                        {!available && <span className="text-text-muted">Unavailable · </span>}{a.jobs?.title}
-                      </div>
-                      <div className="text-[12px] text-text-secondary truncate">
-                        {a.jobs?.company}{a.jobs?.location ? ` · ${a.jobs?.location}` : ''}
-                      </div>
-                    </Title>
-                    {/* Company — desktop only */}
-                    <div className="hidden md:flex items-center gap-3">
-                      <div className={`w-7 h-7 flex items-center justify-center font-bold text-[11px] rounded border border-border-default flex-shrink-0 ${colorCls}`}>
-                        {initial}
-                      </div>
-                      <span className="text-body-sm text-text-secondary truncate">{a.jobs?.company}</span>
-                    </div>
-                    {/* Stage — always visible, flex-shrink-0 on mobile */}
-                    <div className="flex-shrink-0"><StatusBadge status={a.status} /></div>
-                    {/* Applied — desktop only */}
-                    <div className="hidden md:block font-mono text-[12px] text-text-muted">{daysAgo(a.applied_at)}</div>
-                    <div className="col-span-2 md:col-span-1 md:text-right">
-                      <SubmissionDialog application={a} onWithdraw={handleWithdraw} />
-                    </div>
-                  </div>
-                );
-              })}
+        <div className={profile.email_verified === true ? 'ap-layout' : undefined}>
+          <div className="min-w-0">
+            {withdrawn && (
+              <p key={withdrawn} role="status" tabIndex={-1} ref={focusNotice} className="ap-withdrawn">
+                Application withdrawn. Your submission has been deleted.
+              </p>
+            )}
+            <div className="ap-inbox">
+              {loading ? (
+                <div role="status">
+                  <span className="sr-only">Loading applications…</span>
+                  {[1, 2, 3, 4].map(i => <div key={i} className="ap-loading" />)}
+                </div>
+              ) : error ? (
+                <div className="ap-state">
+                  <p role="alert">{error}</p>
+                  <button type="button" className="ap-btn" onClick={retry}>Try again</button>
+                </div>
+              ) : apps.length ? (
+                <Inbox applications={apps} onWithdraw={handleWithdraw} />
+              ) : <EmptyInbox />}
             </div>
           </div>
-        )}
+          {profile.email_verified === true && <ResumeUpload />}
+        </div>
       </div>
-
       <Footer />
     </div>
   );

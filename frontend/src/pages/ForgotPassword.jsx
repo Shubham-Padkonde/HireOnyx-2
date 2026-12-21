@@ -1,11 +1,9 @@
+import { PasswordField } from '../components/auth/AuthFrame';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { request } from '../lib/api';
 
-const field = 'block w-full mt-1 min-h-11 px-3 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary focus:ring-2 focus:ring-primary';
-const primary = 'w-full min-h-11 px-4 py-2 font-semibold bg-primary-container text-white rounded-lg hover:opacity-90 disabled:opacity-50';
-const action = 'text-primary font-semibold hover:underline disabled:opacity-60';
 const titles = { request: 'Forgot password?', reset: 'Reset your password', complete: 'Password reset complete' };
 
 export default function ForgotPassword() {
@@ -99,63 +97,56 @@ export default function ForgotPassword() {
   }
 
   return (
-    <section aria-labelledby="reset-heading" className="max-w-md mx-auto px-4 py-10 text-text-primary">
-      <div className="bg-surface-card border border-border-default rounded-2xl p-5 sm:p-8 shadow-sm space-y-5 text-body-sm">
-        <h1 id="reset-heading" ref={heading} tabIndex={-1} className="font-bold text-[22px] tracking-tight">{titles[step]}</h1>
-        {step === 'request' && (
-          <form method="post" onSubmit={begin} className="space-y-4">
-            <p className="text-text-secondary">Enter the email address you used to sign up for HireOnyx.</p>
-            <label className="block font-medium">
-              Email address
-              <input required type="email" autoComplete="username" maxLength={254} className={field}
-                readOnly={!!busy} value={email} onChange={e => setEmail(e.target.value)} />
-            </label>
-            <button type="submit" disabled={!!busy} className={primary}>{busy ? 'Requesting…' : 'Send reset code'}</button>
-            <button type="submit" value="existing" disabled={!!busy} className={action}>I already have a code</button>
-          </form>
-        )}
-        {step === 'reset' && (
-          <form method="post" onSubmit={reset} className="space-y-4">
-            <p className="text-text-secondary [overflow-wrap:anywhere]">
+    <section aria-labelledby="reset-heading" className="auth-recovery">
+      <h1 id="reset-heading" ref={heading} tabIndex={-1} className="auth-title">{titles[step]}</h1>
+      {step === 'request' && (
+        <form method="post" onSubmit={begin} className="auth-form">
+          <p className="auth-muted">Enter the email address you used to sign up for HireOnyx.</p>
+          <label className="auth-field">
+            Email address
+            <input required type="email" autoComplete="username" maxLength={254} className="auth-input"
+              placeholder="you@example.com" readOnly={!!busy} value={email} onChange={e => setEmail(e.target.value)} />
+          </label>
+          <button type="submit" disabled={!!busy} className="auth-primary">{busy ? 'Requesting…' : 'Send reset code'}</button>
+          <button type="submit" value="existing" disabled={!!busy} className="auth-secondary">I already have a code</button>
+        </form>
+      )}
+      {step === 'reset' && (
+        <form method="post" onSubmit={reset} className="auth-form">
+          <div>
+            <p className="auth-muted">
               If an eligible account uses <strong>{email.trim()}</strong>, check its inbox for the latest eight-digit code.
               Each code expires in ten minutes and allows five attempts.
             </p>
-            <button type="button" className={action} onClick={editEmail} disabled={!!busy}>Change email address</button>
-            <input hidden type="text" autoComplete="username" value={email.trim()} readOnly />
-            <label className="block font-medium">
-              Reset code
-              <input required name="code" ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code"
-                pattern="[0-9]{8}" maxLength={8} placeholder="8 digits" className={field} readOnly={!!busy} />
-            </label>
-            <div>
-              <label className="block font-medium">
-                New password
-                <input required name="newPassword" type="password" autoComplete="new-password" aria-describedby="reset-rules"
-                  readOnly={!!busy} className={field} />
-              </label>
-              <p id="reset-rules" className="mt-1 text-text-secondary">Use at least 15 characters and at most 72 UTF-8 bytes.</p>
-            </div>
-            <label className="block font-medium">
-              Confirm new password
-              <input required name="confirmation" type="password" autoComplete="new-password" className={field} readOnly={!!busy} />
-            </label>
-            <button type="submit" disabled={!!busy} className={primary}>{busy === 'reset' ? 'Resetting…' : 'Reset password'}</button>
-            <div>
-              <button type="button" disabled={!!busy || remaining > 0} className={action} onClick={sendCode}>
+            <button type="button" className="auth-link" onClick={editEmail} disabled={!!busy}>Change email address</button>
+          </div>
+          <input hidden type="text" autoComplete="username" value={email.trim()} readOnly />
+          <div className="auth-field">
+            <div className="auth-line">
+              <label htmlFor="reset-code">Reset code</label>
+              <button type="button" disabled={!!busy || remaining > 0} className="auth-inline" onClick={sendCode}>
                 {busy === 'send' ? 'Requesting…' : 'Resend code'}{remaining > 0 && ` (${remaining}s)`}
               </button>
-              <p className="text-text-secondary mt-1">Up to five requests per hour. A new code replaces the previous one.</p>
             </div>
-          </form>
-        )}
-        {step === 'complete' && (
-          <p role="status" className="text-text-secondary">You’re signed out on every device. Sign in with your new password.</p>
-        )}
-        {error && <p role="alert" className="text-error">{error}</p>}
-        <Link to="/login" state={{ from: state?.from }} className={'inline-block ' + action}>
-          {step === 'complete' ? 'Sign in' : 'Back to sign in'}
-        </Link>
-      </div>
+            <input required id="reset-code" name="code" ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code"
+              pattern="[0-9]{8}" maxLength={8} placeholder="8 digits" className="auth-input auth-code"
+              aria-describedby="resend-limit" readOnly={!!busy} />
+            <p id="resend-limit" className="auth-hint">Up to five requests per hour. A new code replaces the previous one.</p>
+          </div>
+          <PasswordField label="New password" id="new-password" name="newPassword" autoComplete="new-password"
+            aria-describedby="reset-rules" readOnly={!!busy}
+            hint={<p id="reset-rules" className="auth-hint">Use at least 15 characters and at most 72 UTF-8 bytes.</p>} />
+          <PasswordField label="Confirm new password" id="confirm-password" name="confirmation" autoComplete="new-password" readOnly={!!busy} />
+          <button type="submit" disabled={!!busy} className="auth-primary">{busy === 'reset' ? 'Resetting…' : 'Reset password'}</button>
+        </form>
+      )}
+      {step === 'complete' && (
+        <p role="status" className="auth-muted">You’re signed out on every device. Sign in with your new password.</p>
+      )}
+      {error && <p role="alert" className="auth-error">{error}</p>}
+      <Link to="/login" state={{ from: state?.from }} className={step === 'complete' ? 'auth-primary' : 'auth-link'}>
+        {step === 'complete' ? 'Sign in' : 'Back to sign in'}
+      </Link>
     </section>
   );
 }

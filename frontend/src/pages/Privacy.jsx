@@ -1,3 +1,4 @@
+import '../styles/auth.css';
 import { Link } from 'react-router-dom';
 
 const sections = [
@@ -15,16 +16,23 @@ const sections = [
 
 export default function Privacy() {
   return (
-    <article className="max-w-2xl mx-auto px-5 py-12 text-text-primary">
-      <h1 className="text-3xl font-bold tracking-tight mb-3">How the demo uses data</h1>
-      <p>Use fictional details only. Keep real résumés and personal information out of this demo.</p>
-      {sections.map(([title, text]) => (
-        <section key={title} className="mt-7">
-          <h2 className="text-lg font-semibold mb-1">{title}</h2>
-          <p className="leading-relaxed text-text-secondary">{text}</p>
-        </section>
-      ))}
-      <Link to="/" className="inline-block mt-8 underline text-primary">Back to HireOnyx</Link>
+    <article className="auth-privacy">
+      <header>
+        <h1 className="auth-title">How the demo uses data</h1>
+        <p className="auth-description">Use fictional details only. Keep real résumés and personal information out of this demo.</p>
+      </header>
+      <nav aria-label="Privacy topics">
+        {sections.map(([title], i) => <a key={title} href={`#topic-${i + 1}`}>{title}</a>)}
+      </nav>
+      <div className="auth-topics">
+        {sections.map(([title, text], i) => (
+          <section key={title} id={`topic-${i + 1}`} tabIndex={-1}>
+            <h2 className="auth-subtitle">{title}</h2>
+            <p>{text}</p>
+          </section>
+        ))}
+        <Link to="/" className="auth-link">Back to HireOnyx</Link>
+      </div>
     </article>
   );
 }

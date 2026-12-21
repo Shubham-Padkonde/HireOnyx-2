@@ -11,6 +11,7 @@ import ProtectedRoute from './components/layout/ProtectedRoute';
 import Navbar from './components/layout/Navbar';
 import ErrorBoundary from './components/ErrorBoundary';
 
+import Locations from './pages/Locations';
 import Home from './pages/Home';
 import Account from './pages/Account';
 import Privacy from './pages/Privacy';
@@ -30,6 +31,7 @@ import Candidates from './pages/recruiter/Candidates';
 import Reports from './pages/recruiter/Reports';
 
 import './styles/globals.css';
+import './styles/explore.css';
 
 const Admin = lazy(() => import('./pages/Admin'));
 
@@ -52,7 +54,7 @@ export default function App() {
 }
 
 const titles = {
-  '/': 'Hiring demo', '/jobs': 'Browse jobs', '/login': 'Sign in', '/signup': 'Create account',
+  '/': 'Find work in India', '/locations': 'Locations', '/jobs': 'Browse jobs', '/login': 'Sign in', '/signup': 'Create account',
   '/verify-email': 'Verify email', '/forgot-password': 'Reset password',
   '/account': 'Account security', '/privacy': 'How data is used', '/post-job': 'Submit a role', '/dashboard': 'My applications',
   '/recruiter/dashboard': 'Recruiter dashboard', '/recruiter/candidates': 'Candidates',
@@ -60,7 +62,11 @@ const titles = {
 };
 
 function SessionContent() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#how-it-works') document.getElementById('how-it-works')?.scrollIntoView?.();
+    else if (hash !== '#main') document.documentElement.scrollTop = 0;
+  }, [pathname, hash]);
   const admin = /^\/admin(?:\/|$)/i.test(pathname);
   usePageTitle(admin ? 'Admin' : titles[pathname] || (pathname.startsWith('/jobs/') ? 'Job details' : 'Hiring demo'));
   const { user } = useAuth();
@@ -68,12 +74,13 @@ function SessionContent() {
     <ErrorBoundary key={user?.id || 'guest'}>
       <MatchingProvider>
         {!admin && <Navbar />}
-        <main style={{ flex: 1 }}>
+        <main id="main" tabIndex={-1} style={{ flex: 1 }}>
           <Routes>
             <Route path="/review" element={<Navigate replace to="/admin" />} />
             <Route path="/admin/*" element={<ProtectedRoute reviewer><AdminRoute /></ProtectedRoute>} />
             <Route path="/recruiter/onboarding" element={<ProtectedRoute requiredRole="recruiter"><Onboarding /></ProtectedRoute>} />
             <Route path="/" element={<Home />} />
+            <Route path="/locations" element={<Locations />} />
             <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/login" element={<Login />} />

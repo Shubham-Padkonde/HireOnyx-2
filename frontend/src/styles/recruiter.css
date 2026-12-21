@@ -1,0 +1,429 @@
+/* Hiring workspace. Container queries respond to usable space beside the nav. */
+.hiring, .hr-inspector {
+  --hr-muted: var(--c-text-muted);
+  --hr-line: var(--c-border);
+  --hr-surface: var(--c-surface);
+  --hr-highlight: var(--signal-text, #af391b);
+  --hr-pad: clamp(16px, 2vw, 24px);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--c-text);
+  letter-spacing: -.012em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.hiring {
+  display: grid;
+  grid-template-columns: clamp(194px, 17vw, 232px) minmax(0, 1fr);
+  min-height: calc(100dvh - 72px);
+  background: var(--c-bg);
+}
+.hiring :where(div, section, form, label, aside, header, article, p, select, button, a),
+.hr-inspector :where(div, p, section, button) { min-width: 0 }
+:is(.hiring, .hr-inspector) .material-symbols-outlined { font-size: 18px }
+.hiring h1 { font-size: clamp(26px, 3.1cqi, 34px); line-height: 1.14; font-weight: 650; letter-spacing: -.05em }
+.hiring h2 { font-size: 18px; line-height: 1.35; font-weight: 630; letter-spacing: -.035em }
+.hiring h3, .hr-inspector h3 { font-size: 15px; font-weight: 610; letter-spacing: -.022em; line-height: 1.4 }
+.hiring a, .hiring button, .hr-inspector button { transition: color .14s, background-color .14s, border-color .14s }
+:is(.hiring, .hr-inspector) button:disabled { cursor: default; opacity: .55 }
+:is(.hiring, .hr-inspector) :is(button, summary, a):focus-visible { outline-offset: 2px; outline: 2px solid var(--c-primary) }
+.hr-nav { border-right: 1px solid var(--hr-line); background: var(--hr-surface) }
+.hr-nav-inner { display: grid; gap: 3px; position: sticky; top: 0; padding: 34px 15px }
+.hr-nav-label { color: var(--hr-muted); font-size: 12px; font-weight: 540; padding: 0 12px 10px }
+.hr-nav a {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--hr-muted);
+  font-weight: 510;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.hr-nav a[aria-current], .hr-nav a:hover { color: var(--c-text); background: var(--c-s1) }
+.hr-nav a[aria-current] { font-weight: 620 }
+.hr-nav a[aria-current] .material-symbols-outlined { color: var(--hr-highlight) }
+.hr-nav a .material-symbols-outlined { font-size: 20px }
+.hr-short { display: none }
+.hr-body { width: 100%; max-width: 1280px; margin: 0 auto; padding: clamp(30px, 3.2vw, 48px) clamp(24px, 4vw, 58px) 72px }
+.hr-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(18px, 2.2vw, 28px); container: workspace / inline-size }
+.hr-heading, .hr-between, .hr-actions, .hr-list-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between }
+.hr-heading { gap: 16px 24px }
+.hr-heading > div:first-child { flex: 1 1 300px }
+.hr-heading p { color: var(--hr-muted); margin-top: 7px; max-width: 66ch }
+.hr-actions { justify-content: flex-end; gap: 10px }
+.hr-btn, .hr-link, .hr-details summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 16px;
+  font-weight: 560;
+  font-size: 14px;
+  letter-spacing: -.016em;
+  line-height: 1.32;
+  text-align: center;
+  color: var(--c-text);
+}
+.hr-btn { background: var(--hr-surface); border: 1px solid var(--hr-line); border-radius: 8px; box-shadow: 0 1px 2px #17181108 }
+.hr-btn:not(:disabled):hover { border-color: var(--c-border-strong); background: var(--c-s1) }
+.hr-link, .hr-details summary { min-height: 36px; font-size: 13px; padding: 0; gap: 6px }
+.hr-link:hover, .hr-details summary:hover { text-decoration: underline; text-underline-offset: 3px }
+.hr-link .material-symbols-outlined, .hr-details summary .material-symbols-outlined { font-size: 16px }
+.hr-link.hr-back { margin-bottom: 12px; color: var(--hr-muted) }
+.hr-primary { color: var(--c-on-primary); border-color: var(--c-primary); background: var(--c-primary) }
+.hr-primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--c-primary) 85%, var(--c-on-primary));
+  border-color: transparent;
+}
+.hr-small { min-height: 38px; padding: 8px 12px; font-size: 13px }
+.hr-icon { width: 38px; height: 38px; padding: 0; flex: none }
+.hr-panel, .hr-metrics { border: 1px solid var(--hr-line); border-radius: 12px; background: var(--hr-surface) }
+.hr-pad { padding: var(--hr-pad) }
+.hr-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) }
+.hr-metrics > * { position: relative; padding: var(--hr-pad); display: grid; align-content: start; gap: 10px; border-right: 1px solid var(--hr-line) }
+.hr-metrics > :last-child { border: none }
+.hr-metrics > :first-child { border-radius: 11px 0 0 11px }
+.hr-metrics > :last-child { border-radius: 0 11px 11px 0 }
+.hr-metrics > a:hover { background: var(--c-s1) }
+.hr-metrics > * > span:first-child { font-weight: 510; font-size: 13px; display: flex; align-items: center; gap: 8px; color: var(--hr-muted) }
+.hr-metrics strong { font-weight: 600; font-size: clamp(27px, 3.1cqi, 36px); line-height: 1.08; letter-spacing: -.052em }
+.hr-metrics small { margin-top: -3px; font-size: 12px; color: var(--hr-muted) }
+.hr-metrics a > .material-symbols-outlined { position: absolute; bottom: var(--hr-pad); right: var(--hr-pad); font-size: 17px; color: var(--hr-muted) }
+.hr-metrics a:hover > .material-symbols-outlined { color: var(--hr-highlight) }
+
+/* List controls, disclosures and empty states. */
+.hr-listings, .hr-candidates { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) }
+.hr-quick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: -8px }
+.hr-quick > p, .hr-note { font-size: 13px; color: var(--hr-muted); line-height: 1.6 }
+.hr-quick > p { flex: 1 1 300px }
+.hr-quick > .hr-tools { width: min(100%, 330px) }
+.hr-tools { display: flex; align-items: center; gap: 10px }
+.hr-filters { display: flex; align-items: center; gap: 2px; flex-shrink: 0 }
+.hr-filters button {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  color: var(--hr-muted);
+  font-weight: 520;
+  font-size: 13px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.hr-filters button[aria-pressed="true"] { color: var(--c-text); background: var(--hr-surface); border-color: var(--hr-line); box-shadow: 0 1px 2px #17181108 }
+.hr-filters button:hover { color: var(--c-text) }
+.hr-filters button span { color: var(--hr-muted); font-size: 12px }
+.hr-search { display: flex; align-items: center; position: relative; flex: 1; max-width: 310px; margin-left: auto }
+.hr-search .material-symbols-outlined { position: absolute; left: 11px; font-size: 18px; color: var(--hr-muted); pointer-events: none }
+.hr-picker, .hr-search input, .hr-input, .hr-skill-entry {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--hr-line);
+  border-radius: 8px;
+  background: var(--hr-surface);
+  color: var(--c-text);
+  font-size: 13px;
+  font-weight: 430;
+}
+.hr-search input { padding-left: 36px; line-height: 20px }
+.hr-picker { display: none }
+.hiring :is(input, textarea)::placeholder { color: var(--hr-muted); opacity: 1 }
+.hiring :is(.hr-search input, .hr-picker, .hr-input):focus, .hr-skill-entry:focus-within {
+  outline: none;
+  border-color: var(--c-text-muted);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-text-muted) 14%, transparent);
+}
+.hr-list > * + * { border-top: 1px solid var(--hr-line) }
+.hr-list > :first-child { border-radius: 11px 11px 0 0 }
+.hr-list > :last-child { border-radius: 0 0 11px 11px }
+.hr-job-line, .hr-person, .hr-volume { display: grid; align-items: center; gap: 12px clamp(14px, 2cqi, 28px) }
+.hr-job-line { grid-template-columns: minmax(0, 1fr) minmax(100px, 14%) minmax(100px, 14%) 230px }
+.hr-person, .hr-volume { padding: 16px var(--hr-pad) }
+.hr-person { grid-template-columns: minmax(0, 1fr) minmax(0, .86fr) minmax(120px, 15%) 94px }
+.hr-volume { grid-template-columns: minmax(0, 1fr) minmax(135px, 23%) minmax(90px, 16%) minmax(100px, 14%) }
+.hr-table-head {
+  color: var(--hr-muted);
+  background: var(--c-elevated, var(--c-s1));
+  font-size: 12px;
+  font-weight: 550;
+  padding: 11px var(--hr-pad);
+}
+.hr-table-head > :last-child, .hr-volume > p { text-align: right }
+.hr-identity { display: grid; gap: 3px }
+.hr-identity p, .hr-submitted, .hr-volume > p { font-size: 13px; color: var(--hr-muted) }
+.hr-job { padding: 17px var(--hr-pad) 8px }
+.hr-job:has(details[open]) { background: color-mix(in srgb, var(--c-s1) 32%, var(--hr-surface)) }
+.hr-job .hr-actions { gap: 8px }
+.hr-job .hr-actions:empty { display: none }
+.hr-job-status { display: grid; gap: 3px; justify-items: start }
+.hr-job-status small { color: var(--hr-muted); font-size: 12px }
+.hr-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  justify-self: start;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 4px 9px;
+  background: var(--c-s1);
+  color: var(--hr-muted);
+  border-radius: 6px;
+}
+.hr-status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+.hr-status[data-status="Open"] { color: var(--c-score-high-text); background: var(--c-score-high-bg) }
+.hr-status[data-status="Pending"] { color: var(--hr-highlight); background: color-mix(in srgb, var(--signal, #ff532a) 9%, var(--hr-surface)) }
+.hr-status:is([data-status="Rejected"], [data-status="Revoked"]) { color: var(--c-error); background: color-mix(in srgb, var(--c-error) 7%, var(--hr-surface)) }
+.hr-pause { width: 82px }
+.hr-submitted span { display: none }
+.hr-job > .hr-note, .hr-job > .hr-feedback { margin-block: 10px }
+.hr-feedback { white-space: pre-wrap; padding: 12px 15px; border-left: 2px solid var(--signal); background: var(--c-s1); font-size: 13px }
+.hr-details summary { color: var(--hr-muted); cursor: pointer; list-style: none }
+.hr-details summary::-webkit-details-marker { display: none }
+.hr-details[open] summary .material-symbols-outlined { transform: rotate(180deg) }
+.hr-detail-copy { border-top: 1px solid var(--hr-line); margin: 6px 0 12px; padding-top: 14px; font-size: 13px; line-height: 1.6 }
+.hr-detail-copy > p { margin-bottom: 5px; font-weight: 530 }
+.hr-detail-copy :is(p, h3) { max-width: 76ch }
+.hr-list-foot { color: var(--hr-muted); font-size: 12px }
+.hr-empty { display: grid; justify-items: center; gap: 9px; padding: 44px 18px; text-align: center }
+.hr-empty p { color: var(--hr-muted); max-width: 46ch; font-size: 13px }
+.hr-empty > .material-symbols-outlined { font-size: 26px; color: var(--hr-muted); margin-bottom: 6px }
+.hr-empty .hr-btn { margin-top: 7px }
+
+/* Candidate records and the on-demand document inspector. */
+.hr-person-name { display: flex; gap: 13px; align-items: center }
+.hr-initials { flex: none; width: 38px; height: 38px; display: grid; place-items: center; background: var(--c-s2); color: var(--c-text); border-radius: 50%; font-size: 12px; font-weight: 570 }
+.hr-person .hr-view { justify-self: end }
+.hr-person .hr-view .material-symbols-outlined { font-size: 16px }
+.hr-person article:hover, .hr-volume[href]:hover { background: var(--c-s1) }
+.hr-stage > span { border-radius: 6px; font-family: inherit; font-size: 12px; line-height: 16px; letter-spacing: -.01em; text-transform: none }
+.hr-inspector {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(528px, 100%);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--hr-line);
+  background: var(--hr-surface);
+  box-shadow: -8px 0 50px #10100e12;
+  overflow-y: auto;
+}
+.hr-inspector > :first-child { flex-shrink: 0; padding: var(--hr-pad) }
+.hr-inspector h2 { line-height: 1.3; font-size: 21px; font-weight: 620; letter-spacing: -.037em; margin-bottom: 6px }
+.hr-docs { padding: var(--hr-pad); display: grid; gap: 24px; grid-template-columns: minmax(0, 1fr); align-content: start; line-height: 1.65; color: var(--hr-muted); flex: 1 }
+.hr-docs .hr-between, .hr-docs h3 { color: var(--c-text) }
+.hr-docs p { white-space: pre-wrap }
+.hr-decisions { flex-shrink: 0; position: sticky; bottom: 0; background: var(--hr-surface); border-top: 1px solid var(--hr-line); padding: 14px var(--hr-pad) max(var(--hr-pad), env(safe-area-inset-bottom)) }
+.hr-decisions p { font-size: 13px; color: var(--hr-muted) }
+.hr-decisions .hr-actions { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; margin-top: 16px }
+.hr-decisions .hr-btn { padding: 9px; height: 100%; font-size: 13px }
+.hr-reject { color: var(--c-error) }
+@media (max-height: 480px) { .hr-decisions { position: static } }
+
+
+/* Verification, listing editor, and live candidate-facing summary. */
+.hr-onboard, .hr-post { display: grid; gap: clamp(18px, 2.5cqi, 34px); align-items: start }
+.hr-onboard { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) }
+.hr-post { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) }
+.hr-onboard:has(#verification-code) { grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr) }
+.hr-onboard > div:first-child { display: grid; gap: 22px }
+.hr-onboard section[aria-label="Work email"] { padding: var(--hr-pad); container: email / inline-size }
+.hr-onboard button.bg-primary-container { color: var(--c-on-primary); background: var(--c-primary) }
+.hr-guide { padding: 4px var(--hr-pad) }
+.hr-guide h2 { font-size: 16px }
+.hr-guide ol { display: grid; gap: 20px; margin-top: 20px }
+.hr-guide li { display: flex; align-items: flex-start; gap: 14px }
+.hr-guide li .material-symbols-outlined { margin-top: 2px; color: var(--hr-muted) }
+.hr-guide strong { font-weight: 570 }
+.hr-guide p { color: var(--hr-muted); font-size: 13px; margin-top: 3px; line-height: 1.6 }
+.hr-companies, .hr-company, .hr-company-form, .hr-role-form, .hr-preview { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) }
+.hr-company { gap: 12px }
+.hr-company > .hr-btn { justify-self: start }
+.hr-company summary { display: inline-flex; align-items: center; min-height: 32px; gap: 6px; font-weight: 530 }
+.hr-company summary::before { content: '+'; font-size: 16px }
+.hr-company details[open] summary::before { content: '−' }
+.hr-company details p { word-break: break-word }
+.hr-company .hr-company-form { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--hr-line) }
+.hr-role-form, .hr-company-form { container: form / inline-size; gap: 18px }
+.hr-role-form > h2 { margin-top: 5px; padding-top: 20px; border-top: 1px solid var(--hr-line); font-size: 17px }
+.hr-role-form > .hr-actions { padding-top: 18px; border-top: 1px solid var(--hr-line) }
+.hr-fields, .hr-pay { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: end }
+.hr-pay { gap: 12px }
+.hr-company-form label, .hr-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; font-weight: 560; font-size: 13px }
+.hr-field label span { color: var(--hr-highlight) }
+.hr-field .hr-note, .hr-company-form #evidence-help { font-size: 12px; font-weight: 440 }
+.hr-company-form #evidence-help { margin-top: -10px; color: var(--hr-muted); line-height: 1.6 }
+.hr-input { min-height: 44px; font-size: 14px; border-color: var(--c-border-strong); line-height: 1.45 }
+.hr-input:disabled, .hr-input[readonly] { color: var(--hr-muted); background: var(--c-s1) }
+textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
+.hr-skill-entry { min-height: 46px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-color: var(--c-border-strong) }
+.hr-skill-entry .hr-remove { min-width: 24px; min-height: 24px; color: var(--c-text) }
+.hr-skill-entry > span { max-width: 100%; border-radius: 6px; border: none; background: var(--c-s1); font-family: inherit; padding: 3px 5px 3px 10px }
+.hr-skill-entry input { min-width: 90px }
+.hr-skill-entry input:focus-visible { outline: none }
+.hr-skill-entry > button { min-height: 30px }
+.hr-preview { position: sticky; top: 24px; gap: 20px }
+.hr-preview .hr-between { border-bottom: 1px solid var(--hr-line); padding-bottom: 14px }
+.hr-preview .hr-between .material-symbols-outlined { color: var(--hr-muted) }
+.hr-preview h2 { font-size: 15px; letter-spacing: -.02em }
+.hr-role h3 { font-size: 22px; letter-spacing: -.035em; line-height: 1.25; font-weight: 610 }
+.hr-role p { color: var(--hr-muted); margin-top: 5px }
+.hr-preview ul { display: grid; gap: 10px }
+.hr-preview li, .hr-preview .hr-note, .hr-companies .hr-note { display: flex; align-items: flex-start; gap: 10px }
+.hr-preview li .material-symbols-outlined, .hr-preview .hr-note .material-symbols-outlined { margin-top: 2px; color: var(--hr-muted) }
+.hr-preview .hr-note { border-top: 1px solid var(--hr-line); padding-top: 16px }
+.hr-tags { display: flex; flex-wrap: wrap; gap: 6px }
+.hr-tags span { padding: 5px 9px; border-radius: 6px; background: var(--c-s1); font-size: 12px }
+.hr-locked { width: min(100%, 640px); margin-inline: auto }
+.hr-locked h1 { font-size: 25px }
+
+/* The report uses anonymous summaries supplied by the existing report API. */
+.hr-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.hr-charts section { padding: var(--hr-pad); display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) }
+.hr-charts section + section { border-left: 1px solid var(--hr-line) }
+.hr-charts section > p { color: var(--hr-muted); font-size: 13px; margin-top: 5px }
+.hr-charts .hr-empty { padding-block: 32px }
+.hr-bars { display: grid; gap: 20px; margin-top: 28px }
+.hr-bars > div { display: grid; align-items: center; gap: 12px; grid-template-columns: 80px minmax(0, 1fr) 32px 40px; font-size: 13px }
+.hr-bars strong, .hr-bars small { text-align: right; font-size: 13px }
+.hr-bars small { color: var(--hr-muted) }
+.hr-track { height: 7px; background: var(--c-s2); border-radius: 3px; overflow: hidden }
+.hr-track > div { background: var(--c-primary); height: 100%; border-radius: inherit }
+.hr-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-top: 24px }
+.hr-days > div { display: grid; gap: 8px; justify-items: center; font-size: 12px; color: var(--hr-muted) }
+.hr-days strong { font-size: 13px; color: var(--c-text) }
+.hr-days > div:hover strong { color: var(--hr-highlight) }
+.hr-column { display: flex; align-items: flex-end; background: var(--c-s1); width: min(100%, 32px); height: 96px; border-radius: 4px }
+.hr-column div { background: var(--c-primary); width: 100%; border-radius: 4px }
+.hr-days > div:last-child .hr-column div { background: var(--signal, #ff532a) }
+.hr-days > div:last-child span { color: var(--hr-highlight); font-weight: 600 }
+.hr-rank { display: flex; align-items: center; gap: 10px }
+.hr-rank strong { min-width: 2ch; font-weight: 560 }
+.hr-rank > span { display: none }
+.hr-rank .hr-track { flex: 1; max-width: 110px }
+.hr-between + .hr-list { margin-top: 12px }
+
+@container workspace (max-width: 937px) {
+  .hr-filters { display: none }
+  .hr-picker { display: block; width: min(35%, 180px) }
+  .hr-metrics > * { padding: 17px }
+  .hr-metrics > * > span:first-child { gap: 5px }
+  .hr-metrics a > .material-symbols-outlined { right: 17px; bottom: 17px }
+  .hr-post { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) }
+  .hr-job-line { grid-template-columns: minmax(0, 1fr) 90px 94px 211px }
+  .hr-job .hr-btn { padding-inline: 10px }
+  .hr-job .hr-pause { width: 78px }
+}
+@container workspace (max-width: 810px) {
+  .hr-post, .hr-onboard, .hr-onboard:has(#verification-code), .hr-charts { grid-template-columns: minmax(0, 1fr) }
+  .hr-preview { position: static }
+  .hr-charts section + section { border-left: 0; border-top: 1px solid var(--hr-line) }
+  .hr-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .hr-metrics > :nth-child(2) { border-right: none; border-radius: 0 11px 0 0 }
+  .hr-metrics > :nth-child(n+3) { border-top: 1px solid var(--hr-line) }
+  .hr-metrics > :first-child { border-radius: 11px 0 0 }
+  .hr-metrics > :nth-child(3) { border-radius: 0 0 0 11px }
+  .hr-metrics > :last-child { border-radius: 0 0 11px }
+  .hr-guide { padding-inline: 0 }
+  .hr-guide ol { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+@container workspace (max-width: 745px) {
+  .hr-heading > div:first-child { flex-basis: 220px }
+  .hr-job-line.hr-table-head, .hr-person.hr-table-head, .hr-volume.hr-table-head { display: none }
+  .hr-list > .hr-table-head + * { border-top: none; border-start-start-radius: 11px; border-start-end-radius: 11px }
+  .hr-job-line, .hr-volume, .hr-person { grid-template-columns: minmax(0, 1fr) auto; gap: 10px }
+  .hr-job-line { align-items: start }
+  .hr-job .hr-actions { grid-column: 1/-1; justify-content: flex-start; margin-top: 4px }
+  .hr-submitted { grid-column: 1/-1; margin-top: -6px; font-size: 12px }
+  .hr-submitted span, .hr-rank > span { display: inline }
+  .hr-rank .hr-track { display: none }
+  .hr-job-status { justify-items: end }
+  .hr-person > .hr-identity { grid-column: 1; grid-row: 2; padding-left: 51px }
+  .hr-person .hr-stage, .hr-volume .hr-status { grid-column: 2; grid-row: 1; justify-self: end }
+  .hr-volume .hr-rank { grid-column: 1; grid-row: 2; font-size: 13px; gap: 5px }
+  .hr-volume .hr-rank strong { min-width: 0 }
+  .hr-quick > .hr-tools { width: 100% }
+  .hr-search { max-width: none }
+}
+@container workspace (max-width: 535px) {
+  .hr-heading > div:first-child { flex-basis: 100% }
+  .hr-heading > .hr-actions, .hr-heading > .hr-btn { width: 100% }
+  .hr-heading > .hr-actions .hr-btn { flex-grow: 1; padding-inline: 10px; font-size: 13px }
+  .hr-heading p { font-size: 13px }
+  .hr-metrics > * { padding: 15px; gap: 10px }
+  .hr-metrics > * > span:first-child { display: block; font-size: 13px }
+  .hr-metrics > * > span:first-child .material-symbols-outlined { display: none }
+  .hr-metrics a > .material-symbols-outlined { right: 15px; bottom: 15px }
+  .hr-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px }
+  .hr-picker { width: 100%; grid-column: 1/-1; grid-row: 2 }
+  .hr-search { margin-left: 0 }
+  .hr-search input, .hr-picker { min-height: 44px; font-size: 16px }
+  .hr-search input::placeholder { font-size: 13px }
+  .hr-tools .hr-icon { width: 44px; height: 44px }
+  .hr-person .hr-identity p { font-size: 12px }
+  .hr-person-name { grid-column: 1/-1; align-items: center }
+  .hr-person > .hr-identity { padding-left: 0 }
+  .hr-person .hr-stage { grid-column: 1; grid-row: 3; justify-self: start }
+  .hr-person .hr-view { grid-column: 2; grid-row: 3 }
+  .hr-person .hr-identity:nth-child(2) { grid-column: 1/-1 }
+  .hr-guide ol { grid-template-columns: minmax(0, 1fr) }
+  .hr-bars > div { grid-template-columns: 68px minmax(0, 1fr) 28px 35px; gap: 7px }
+  .hr-bars :is(span, small) { font-size: 12px }
+  .hr-days { gap: 6px }
+  .hr-days > div { font-size: 11px }
+  .hr-job-line .hr-identity p { font-size: 12px }
+  .hr-list-foot { gap: 4px }
+  .hr-quick > p { font-size: 12px }
+}
+@container workspace (max-width: 348px) {
+  .hr-quick { margin-top: 0 }
+  .hr-listings > .hr-between { display: grid; gap: 0; justify-items: start }
+  .hr-metrics > * { padding: 12px }
+  .hr-metrics > * > span:first-child { font-size: 12px }
+  .hr-metrics a > .material-symbols-outlined { bottom: 12px; right: 12px }
+  .hr-heading > .hr-actions { display: grid; grid-template-columns: minmax(0, 1fr) }
+  .hr-heading > .hr-actions .hr-primary { grid-row: 1 }
+}
+@container form (max-width: 545px) {
+  .hr-fields { grid-template-columns: minmax(0, 1fr); gap: 18px }
+}
+@container form (max-width: 345px) {
+  .hr-role-form > .hr-actions { display: grid; grid-template-columns: minmax(0, 1fr) }
+  .hr-role-form > .hr-actions .hr-primary { grid-row: 1 }
+  .hr-pay { grid-template-columns: minmax(0, 1fr) }
+}
+@container email (max-width: 420px) {
+  #verification-code { width: 100% }
+  form:has(#verification-code) > div { flex-direction: column }
+}
+@media (max-width: 900px) {
+  .hiring { display: block; min-height: calc(100dvh - 64px) }
+  .hr-body { padding: 26px clamp(15px, 4.5vw, 32px) calc(88px + env(safe-area-inset-bottom)) }
+  .hr-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 50;
+    border: none;
+    border-top: 1px solid var(--hr-line);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .hr-nav-inner { position: static; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0; gap: 0 }
+  .hr-nav a { min-height: 60px; font-size: clamp(10px, 2.65vw, 12px); padding: 6px 0; flex-direction: column; justify-content: center; gap: 4px; border-radius: 0 }
+  .hr-nav a[aria-current] { background: transparent }
+  .hr-nav a .material-symbols-outlined { font-size: 22px }
+  .hr-short { display: inline }
+  .hr-nav-label, .hr-long { display: none }
+  .hiring :is(input, textarea, select) { font-size: 16px }
+}
+@media (max-width: 380px) {
+  .hr-decisions .hr-actions { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .hr-decisions .hr-actions button:first-child { grid-column: 1/-1 }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.hiring, .hr-inspector) :is(a, button) { transition: none }
+}

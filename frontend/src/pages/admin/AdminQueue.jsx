@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { formatDate } from '../../lib/utils';
+import Icon from './Icon';
 
 const filters = {
   recruiters: ['pending', 'approved', 'rejected', 'revoked', 'awaiting email', 'no request', 'disabled'],
@@ -21,22 +22,20 @@ const categories = {
 const labels = {
   recruiters: 'Name, email or company',
   jobs: 'Title, company or recruiter',
-  reports: 'Title, company, category or ID',
+  reports: 'Role, company or ID',
   history: 'Action, name or ID',
 };
-const button = 'rounded-lg text-body-sm font-semibold px-3 py-2 min-h-10 border border-border-strong hover:bg-surface-container-low disabled:opacity-50';
-const reviewButton = 'rounded-lg text-body-sm font-semibold px-3 py-2 min-h-10 bg-primary-container hover:bg-accent-hover text-white';
-const field = 'px-3 py-2 h-11 bg-surface-card text-text-primary rounded-lg border border-border-strong min-w-0';
-const article = 'bg-surface-card rounded-xl border border-border-default p-4 sm:p-5 text-body-sm text-text-secondary';
+const button = 'ops-btn';
+const reviewButton = 'ops-btn ops-primary';
 const size = 12;
 
 function Badge({ status }) {
-  const tone = {
-    approved: 'score-high', public: 'score-high', pending: 'score-low', disabled: 'bg-error-container text-on-error-container',
-    rejected: 'bg-error-container text-on-error-container', revoked: 'bg-error-container text-on-error-container',
+  const glyph = {
+    approved: 'check_circle', pending: 'schedule', disabled: 'block',
+    rejected: 'cancel', revoked: 'block', dismissed: 'task_alt', reviewer: 'verified_user',
   };
   return (
-    <span className={'rounded-md py-1 px-2 text-xs font-semibold capitalize ' + (tone[status] || 'score-none')}>{status}</span>
+    <span className="ops-status" data-state={status}><Icon name={glyph[status] || 'info'} />{status}</span>
   );
 }
 
@@ -81,38 +80,44 @@ function filterCompanies(recruiter, filter, query) {
 }
 
 function RecruiterCard({ recruiter, open, own }) {
+  const initials = recruiter.full_name.trim().split(/\s+/).slice(0, 2).map(n => Array.from(n)[0]).join('');
   return (
-    <article className={article}>
-      <div className="flex justify-between items-start gap-3 flex-wrap">
+    <article className="ops-person">
+      <div className="ops-person-head">
+        <span className="ops-monogram" aria-hidden="true">{initials}</span>
         <div>
-          <h2 className="font-semibold text-base text-text-primary"><bdi>{recruiter.full_name}</bdi></h2>
-          <p className="my-1"><bdi>{recruiter.email}</bdi></p>
-          <p>Joined {formatDate(recruiter.created_at)} · {recruiter.email_verified ? 'Email confirmed' : 'Awaiting email confirmation'}</p>
+          <div className="ops-row">
+            <h2><bdi>{recruiter.full_name}</bdi></h2>
+            {recruiter.disabled_at && <Badge status="disabled" />}
+            {recruiter.is_reviewer && <Badge status="reviewer" />}
+          </div>
+          <bdi>{recruiter.email}</bdi>
         </div>
-        <div className="flex gap-2 items-center flex-wrap">
-          {recruiter.disabled_at && <Badge status="disabled" />}
-          {recruiter.is_reviewer && <Badge status="reviewer" />}
-          {!own && recruiter.is_reviewer === false && recruiter.can_review === true && (
-            <button type="button" onClick={() => open({ type: 'account', recruiter })} className={button}>
-              {recruiter.disabled_at ? 'Restore account' : 'Disable account'}
-            </button>
-          )}
+        <div className="ops-mail">
+          <span><Icon name={recruiter.email_verified ? 'mark_email_read' : 'mail'} />
+            {recruiter.email_verified ? 'Email confirmed' : 'Awaiting email confirmation'}
+          </span>
+          <span>Joined {formatDate(recruiter.created_at)}</span>
         </div>
+        {!own && recruiter.is_reviewer === false && recruiter.can_review === true && (
+          <button type="button" onClick={() => open({ type: 'account', recruiter })} className="ops-quiet">
+            {recruiter.disabled_at ? 'Restore account' : 'Disable account'}
+          </button>
+        )}
       </div>
-      {own && <p className="mt-3">Another reviewer must handle your company requests.</p>}
-      {!own && !recruiter.is_reviewer && !recruiter.can_review && <p className="mt-3">Another reviewer must handle account access.</p>}
-      {!recruiter.memberships.length && <p className="mt-3 border-t border-border-default pt-3">No company request yet.</p>}
+      {own && <p className="ops-hint">Another reviewer must handle your company requests.</p>}
+      {!own && !recruiter.is_reviewer && !recruiter.can_review && <p className="ops-hint">Another reviewer must handle account access.</p>}
+      {!recruiter.memberships.length && <p className="ops-hint">No company request yet.</p>}
       {recruiter.memberships.map(item => (
-        <div key={item.membership_id} className="pt-3 mt-3 border-t border-border-default flex flex-wrap items-center justify-between gap-3">
-          <div className="flex-1 basis-56 space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-text-primary text-body-base font-semibold"><bdi>{item.company}</bdi></h3>
-              <Badge status={item.review_status} />
-            </div>
+        <div key={item.membership_id} className="ops-membership">
+          <Icon name="subdirectory_arrow_right" />
+          <div>
+            <h3><bdi>{item.company}</bdi></h3>
             {item.position && <p><bdi>{item.position}</bdi></p>}
             {item.submitted_at && <p>Requested {formatDate(item.submitted_at)}</p>}
             {item.review_reason && <p>Decision reason · <bdi>{item.review_reason}</bdi></p>}
           </div>
+          <Badge status={item.review_status} />
           {!own && (item.can_review === true ? (
             <button type="button" className={item.review_status === 'pending' ? reviewButton : button}
               onClick={() => open({ type: 'company', item, recruiter })}>
@@ -128,25 +133,24 @@ function RecruiterCard({ recruiter, open, own }) {
 function JobCard({ job, open, own }) {
   const publicJob = job.review_status === 'approved' && job.company_verified && job.is_active;
   return (
-    <article className={article}>
-      <div className="flex gap-4 flex-wrap items-center justify-between">
-        <div className="flex-1 basis-64">
-          <div className="flex gap-2 items-center flex-wrap">
-            <h2 className="font-semibold text-base text-text-primary"><bdi>{job.title}</bdi></h2>
-            <Badge status={job.review_status} />
-          </div>
-          <p className="my-1"><bdi>{job.company}</bdi> · <bdi>{job.recruiter_name}</bdi></p>
-          <p>Submitted {formatDate(job.created_at)} · {publicJob ? 'Public' : job.is_active ? 'Hidden' : 'Paused'}</p>
-          {!job.company_verified && <p className="mt-2 text-error">Recruiter approval required</p>}
-          {job.review_reason && <p className="mt-2">Decision reason · <bdi>{job.review_reason}</bdi></p>}
-        </div>
-        {own || job.can_review !== true ? <p>Another reviewer must handle {own ? 'your' : 'this'} listing.</p> : (
-          <button type="button" className={job.review_status === 'pending' ? reviewButton : button}
-            onClick={() => open({ type: 'job', item: job })}>
-            {job.review_status === 'pending' ? 'Review job' : 'View job'}
-          </button>
-        )}
+    <article className="ops-record">
+      <div>
+        <h2><bdi>{job.title}</bdi></h2>
+        <p><bdi>{job.company}</bdi> · <bdi>{job.recruiter_name}</bdi></p>
+        {!job.company_verified && <p className="ops-hint">Recruiter approval required</p>}
+        {job.review_reason && <p>Decision reason · <bdi>{job.review_reason}</bdi></p>}
       </div>
+      <div className="ops-date">
+        <p>Submitted {formatDate(job.created_at)}</p>
+        <span>{publicJob ? 'Public' : job.is_active ? 'Hidden' : 'Paused'}</span>
+      </div>
+      <Badge status={job.review_status} />
+      {own || job.can_review !== true ? <p>Another reviewer must handle {own ? 'your' : 'this'} listing.</p> : (
+        <button type="button" className={job.review_status === 'pending' ? reviewButton : button}
+          onClick={() => open({ type: 'job', item: job })}>
+          {job.review_status === 'pending' ? 'Review job' : 'View job'}
+        </button>
+      )}
     </article>
   );
 }
@@ -155,23 +159,22 @@ function ReportCard({ report, open }) {
   const pending = report.status === 'pending';
   const category = categories[report.category] || categories.other;
   return (
-    <article className={article}>
-      <div className="flex gap-4 flex-wrap items-center justify-between">
-        <div className="flex-1 basis-64">
-          <div className="flex gap-2 items-center flex-wrap">
-            <h2 className="font-semibold text-base text-text-primary"><bdi>{report.job.title}</bdi></h2>
-            <Badge status={report.status} />
-          </div>
-          <p className="my-1"><bdi>{report.job.company}</bdi> · {category}</p>
-          <p>Reported {formatDate(report.created_at)}{report.reviewed_at && ' · Reviewed ' + formatDate(report.reviewed_at)}</p>
-        </div>
-        {pending && report.can_review !== true ? <p>Another reviewer must handle this report.</p> : (
-          <button type="button" className={pending ? reviewButton : button}
-            onClick={() => open({ type: 'report', item: report, category })}>
-            {pending ? 'Review report' : 'View report'}
-          </button>
-        )}
+    <article className="ops-record">
+      <div>
+        <h2><bdi>{report.job.title}</bdi></h2>
+        <p><bdi>{report.job.company}</bdi> · {category}</p>
       </div>
+      <div className="ops-date">
+        <p>Reported {formatDate(report.created_at)}</p>
+        {report.reviewed_at && <p>Reviewed {formatDate(report.reviewed_at)}</p>}
+      </div>
+      <Badge status={report.status} />
+      {pending && report.can_review !== true ? <p>Another reviewer must handle this report.</p> : (
+        <button type="button" className={pending ? reviewButton : button}
+          onClick={() => open({ type: 'report', item: report, category })}>
+          {pending ? 'Review report' : 'View report'}
+        </button>
+      )}
     </article>
   );
 }
@@ -180,26 +183,29 @@ function HistoryEntry({ event }) {
   const security = event.actor_id && !event.user_id;
   const subject = [event.job_title, event.company, event.recruiter_name || event.user_id].filter(Boolean);
   return (
-    <article className={article}>
-      <div className="flex justify-between gap-2 flex-wrap">
-        <h2 className="font-semibold text-body-base text-text-primary">{eventNames[event.action] || event.action}</h2>
-        <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time>
-      </div>
-      <p className="mt-2">{subject.map((value, i) => <span key={i}>{i > 0 && ' · '}<bdi>{value}</bdi></span>)}</p>
-      <p className="mt-1">{security ? 'Reviewer' : 'Reviewed by'} <bdi>{event.reviewer_name || event.actor_id || event.reviewer_id}</bdi></p>
-      <details className="mt-3">
-        <summary className="text-primary cursor-pointer w-fit font-semibold">Event details</summary>
-        <div className="mt-3 space-y-2">
-          {event.reason && <p><bdi>{event.reason}</bdi></p>}
-          <p>Reviewer ID · {event.actor_id || event.reviewer_id}</p>
-          {(event.user_id || event.recruiter_id) && <p>Account ID · {event.user_id || event.recruiter_id}</p>}
-          {event.authority_verified && <p>Hiring authority confirmed</p>}
-          {event.mailbox_verified && <p>Work mailbox confirmed</p>}
-          {event.membership_id && <p>Company request ID · {event.membership_id}</p>}
-          {event.job_id && <p>Job ID · {event.job_id}</p>}
-          {event.report_id && <p>Report ID · {event.report_id}</p>}
+    <article className="ops-event">
+      <Icon name={security ? 'shield' : event.user_id ? 'person' : event.report_id ? 'flag' : event.job_id ? 'work' : 'domain'} />
+      <div>
+        <div className="ops-row">
+          <h2>{eventNames[event.action] || event.action}</h2>
+          <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time>
         </div>
-      </details>
+        {subject.length > 0 && <p>{subject.map((value, i) => <span key={i}>{i > 0 && ' · '}<bdi>{value}</bdi></span>)}</p>}
+        <p>{security ? 'Reviewer' : 'Reviewed by'} <bdi>{event.reviewer_name || event.actor_id || event.reviewer_id || 'Unknown'}</bdi></p>
+        <details>
+          <summary>Event details</summary>
+          <div>
+            {event.reason && <p><bdi>{event.reason}</bdi></p>}
+            <p>Reviewer ID · {event.actor_id || event.reviewer_id}</p>
+            {(event.user_id || event.recruiter_id) && <p>Account ID · {event.user_id || event.recruiter_id}</p>}
+            {event.authority_verified && <p>Hiring authority confirmed</p>}
+            {event.mailbox_verified && <p>Work mailbox confirmed</p>}
+            {event.membership_id && <p>Company request ID · {event.membership_id}</p>}
+            {event.job_id && <p>Job ID · {event.job_id}</p>}
+            {event.report_id && <p>Report ID · {event.report_id}</p>}
+          </div>
+        </details>
+      </div>
     </article>
   );
 }
@@ -221,35 +227,50 @@ export default function AdminQueue({ page, items, open, search, setSearch, index
   }
 
   return (
-    <div className="space-y-3">
-      <div className="grid sm:grid-cols-[1fr_12rem] gap-3 text-body-base">
-        <input className={field} type="search" autoComplete="off" placeholder={labels[page]} aria-label={'Search ' + page}
-          value={search} onChange={event => { setSearch(event.target.value); setIndex(0); }} />
-        <select className={field} aria-label="Filter records" value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="">All records</option>
-          {filters[page].map(value => (
-            <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>
-          ))}
-        </select>
+    <>
+      <div className="ops-filters">
+        <label>
+          <Icon name="search" />
+          <input type="search" autoComplete="off" placeholder={labels[page]} aria-label={'Search ' + page}
+            value={search} onChange={event => { setSearch(event.target.value); setIndex(0); }} />
+        </label>
+        <label>
+          <Icon name="filter_list" />
+          <select aria-label="Filter records" value={filter} onChange={event => setFilter(event.target.value)}>
+            <option value="">All records</option>
+            {filters[page].map(value => (
+              <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>
+            ))}
+          </select>
+          <Icon name="expand_more" />
+        </label>
       </div>
-      <div className="flex items-center justify-between gap-3 text-body-sm text-text-secondary">
+      <div className="ops-count">
         <p aria-live="polite">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</p>
-        {(filter || search) && <button className="text-primary font-semibold underline" onClick={() => { setSearch(''); setFilter(''); }}>Clear filters</button>}
+        {(filter || search) && <button type="button" onClick={() => { setSearch(''); setFilter(''); }}>
+          <Icon name="close" />Clear filters
+        </button>}
       </div>
-      {visible.length === 0 && <p className={article}>{items.length ? 'No records match these filters.' : 'No records yet.'}</p>}
-      {visible.map(item => {
-        if (page === 'recruiters') return <RecruiterCard key={item.id} recruiter={item} open={open} own={item.id === profile.id} />;
-        if (page === 'jobs') return <JobCard key={item.id} job={item} open={open} own={item.recruiter_id === profile.id} />;
-        if (page === 'reports') return <ReportCard key={item.id} report={item} open={open} />;
-        return <HistoryEntry key={item.action + item.id} event={item} />;
-      })}
+      <div className="ops-panel ops-list">
+        {!visible.length && <div className="ops-empty">
+          <Icon name={items.length ? 'search_off' : 'inbox'} />
+          <h2>{items.length ? 'No records match these filters.' : 'No records yet.'}</h2>
+          <p>{items.length ? 'Try a different search or clear the filters.' : 'Refresh to check for new activity.'}</p>
+        </div>}
+        {visible.map(item => {
+          if (page === 'recruiters') return <RecruiterCard key={item.id} recruiter={item} open={open} own={item.id === profile.id} />;
+          if (page === 'jobs') return <JobCard key={item.id} job={item} open={open} own={item.recruiter_id === profile.id} />;
+          if (page === 'reports') return <ReportCard key={item.id} report={item} open={open} />;
+          return <HistoryEntry key={item.action + item.id} event={item} />;
+        })}
+      </div>
       {last > 0 && (
-        <nav aria-label="Result pages" className="flex justify-center items-center gap-3 text-body-sm">
-          <button disabled={current === 0} onClick={() => setIndex(current - 1)} className={button}>Previous</button>
+        <nav aria-label="Result pages" className="ops-pager">
+          <button type="button" disabled={current === 0} onClick={() => setIndex(current - 1)} className={button}>Previous</button>
           <span aria-live="polite">Page {current + 1} of {last + 1}</span>
-          <button disabled={current === last} onClick={() => setIndex(current + 1)} className={button}>Next</button>
+          <button type="button" disabled={current === last} onClick={() => setIndex(current + 1)} className={button}>Next</button>
         </nav>
       )}
-    </div>
+    </>
   );
 }

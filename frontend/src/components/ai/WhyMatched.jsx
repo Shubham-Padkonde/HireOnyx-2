@@ -1,8 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { canUseAI, matchSingleJob } from '../../lib/aiMatchingApi';
 import MatchBadge from './MatchBadge';
+import '../../styles/application.css';
 
-export default function WhyMatched({ skills, jobId }) {
+function SkillList({ heading, skills }) {
+  if (!skills?.length) return null;
+  return (
+    <div>
+      <h3>{heading}</h3>
+      <ul className="ap-skills-list">
+        {skills.map(skill => <li key={skill}>{skill}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+function Comparison({ skills, jobId }) {
   const [match, setMatch] = useState(null);
   const [loading, setLoading] = useState(true);
   const [aiEnabled, setAiEnabled] = useState(false);
@@ -14,10 +27,10 @@ export default function WhyMatched({ skills, jobId }) {
     const controller = new AbortController();
     const { signal } = controller;
     matchSingleJob(skills, jobId, false, signal)
-      .then(setMatch)
+      .then(result => { if (!signal.aborted) setMatch(result); })
       .catch(() => { if (!signal.aborted) setError('Could not compare skills for this role.'); })
       .finally(() => { if (!signal.aborted) setLoading(false); });
-    canUseAI(signal).then(setAiEnabled).catch(() => {});
+    canUseAI(signal).then(enabled => { if (!signal.aborted) setAiEnabled(enabled); }).catch(() => {});
     return () => {
       controller.abort();
       aiRequest.current?.abort();
@@ -34,17 +47,18 @@ export default function WhyMatched({ skills, jobId }) {
     setLoading(true);
     try {
       const result = await matchSingleJob(skills, jobId, true, controller.signal);
+      if (controller.signal.aborted) return;
       setMatch(result);
       if (!result.aiAvailable) setError('AI unavailable. Showing keyword match only.');
     } catch {
-      setError('AI unavailable. Showing keyword match only.');
+      if (!controller.signal.aborted) setError('AI unavailable. Showing keyword match only.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }
 
   return (
-    <section className="space-y-2 text-body-sm text-text-secondary" aria-live="polite">
+    <section className="ap-comparison" aria-live="polite" aria-label="How your skills compare">
       <MatchBadge match={match} loading={loading} />
       {error && <p>{error}</p>}
       {match?.reason && <p>{match.reason}</p>}
@@ -53,19 +67,19 @@ export default function WhyMatched({ skills, jobId }) {
           <p>
             {match.aiAvailable
               ? `40% keyword overlap (${match.keywordScore}%) + 60% AI estimate (${match.aiScore}%), rounded.`
-              : 'This percentage shows how many required skills were detected in your PDF.'}
-            {' '}For your reference only. Recruiters do not see these scores.
+              : 'This score is the percentage of required skills found in your PDF.'}
+            {' '}Only you can see your score.
           </p>
-          {!!match.strengths?.length && <p><strong>Detected</strong> · {match.strengths.join(', ')}</p>}
-          {!!match.missingSkills?.length && <p><strong>Not detected</strong> · {match.missingSkills.join(', ')}</p>}
+          <SkillList heading="Detected" skills={match.strengths} />
+          <SkillList heading="Not detected" skills={match.missingSkills} />
           {aiEnabled && !requested && (
-            <div className="border-t border-border-default pt-3">
-              <p className="mb-2">
-                Optional AI estimate. Allow HireOnyx to send recognized skill names from your profile and this listing
-                to OpenRouter and its model provider. AI estimates can be wrong.
+            <div className="ap-consent">
+              <h3>Optional AI estimate</h3>
+              <p>
+                This sends recognized skill names from your profile and this listing to OpenRouter
+                and its model provider. AI estimates can be wrong.
               </p>
-              <button type="button" disabled={loading} onClick={requestAI}
-                className="font-medium text-primary hover:underline">
+              <button type="button" disabled={loading} onClick={requestAI} className="ap-btn">
                 Share skills for this job only
               </button>
             </div>
@@ -74,4 +88,9 @@ export default function WhyMatched({ skills, jobId }) {
       )}
     </section>
   );
+}
+
+// Discard responses and consent whenever the listing or the compared skills change.
+export default function WhyMatched({ skills, jobId }) {
+  return <Comparison key={JSON.stringify([jobId, skills])} skills={skills} jobId={jobId} />;
 }

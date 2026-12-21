@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { parseResume } from '../../lib/aiMatchingApi';
+import '../../styles/application.css';
 
 export default function PdfImport({ onParsed, onBusy, disabled, label, hint }) {
   const input = useRef(null);
   const pending = useRef(null);
+  const helpId = useId();
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -31,27 +34,34 @@ export default function PdfImport({ onParsed, onBusy, disabled, label, hint }) {
   }
 
   return (
-    <div>
-      <p className="text-body-sm text-text-secondary mb-2">
-        Demo only. Use a fictional, text-based PDF up to 5 MB and 10 pages.
-        HireOnyx processes it on the server to extract up to 30,000 characters.
-        Larger documents are rejected. The PDF is discarded after processing.
-      </p>
+    <div className="ap-pdf">
       <input ref={input} type="file" accept="application/pdf" hidden disabled={disabled || busy}
         onChange={event => {
           const file = event.target.files[0];
           event.target.value = '';
           readPdf(file);
         }} />
-      <button type="button" disabled={disabled || busy}
+      <button type="button" disabled={disabled || busy} aria-describedby={helpId} aria-busy={busy}
         onClick={() => input.current.click()}
-        onDragOver={event => event.preventDefault()}
-        onDrop={event => { event.preventDefault(); readPdf(event.dataTransfer.files[0]); }}
-        className="inline-flex items-center gap-2 py-2 px-3 text-primary font-medium text-body-sm border border-dashed border-primary rounded-lg hover:bg-accent-light disabled:opacity-60">
-        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">upload_file</span>
-        {busy ? 'Reading PDF…' : label}
+        onDragOver={event => {
+          event.preventDefault();
+          if (!disabled && !busy) setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => {
+          event.preventDefault();
+          setDragging(false);
+          readPdf(event.dataTransfer.files[0]);
+        }}
+        className={dragging ? 'ap-drop ap-dragging' : 'ap-drop'}>
+        <span className="material-symbols-outlined" aria-hidden="true">{busy ? 'hourglass_top' : 'upload_file'}</span>
+        <span>{busy ? 'Reading PDF…' : label}</span>
       </button>
-      {error && <p role="alert" className="text-body-sm text-error mt-2">{error} {hint}</p>}
+      <p id={helpId} className="ap-note">
+        Use a fictional, text-based PDF (max 5 MB, 10 pages, 30,000 characters).
+        Our server extracts the text, then discards the PDF.
+      </p>
+      {error && <p role="alert">{error} {hint}</p>}
     </div>
   );
 }

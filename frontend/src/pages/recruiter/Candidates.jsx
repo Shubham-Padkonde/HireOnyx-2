@@ -7,6 +7,7 @@ import { formatDate } from '../../lib/utils';
 import StatusBadge from '../../components/applications/StatusBadge';
 import RecruiterLayout from '../../components/layout/RecruiterLayout';
 import LoadState from './LoadState';
+import { EmptyList, Filters, Glyph, Heading } from './Workspace';
 import useResource from './useResource';
 
 const STATUS_LABELS = { applied: 'Applied', reviewing: 'Reviewing', selected: 'Selected', rejected: 'Rejected' };
@@ -37,22 +38,22 @@ function ApplicationDetails({ id, onUpdate, reloadList }) {
   return (
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 bg-black/40 z-[60]" />
-      <Dialog.Content className="fixed inset-y-0 right-0 z-[70] w-full sm:max-w-[480px] bg-surface-card border-l border-border-default flex flex-col shadow-2xl [overflow-wrap:anywhere]">
+      <Dialog.Content className="hr-inspector">
         <div className="p-5 border-b border-border-default flex items-start justify-between gap-3">
           <div>
-            <Dialog.Title className="text-headline-sm font-semibold text-text-primary">{app?.profiles.full_name || 'Application'}</Dialog.Title>
+            <Dialog.Title className="text-headline-sm font-semibold text-text-primary">{app?.profiles?.full_name || 'Application'}</Dialog.Title>
             <Dialog.Description className="text-body-sm text-text-secondary">
               {app ? `${app.job_title} · Applied ${formatDate(app.applied_at)}` : 'Application details'}
             </Dialog.Description>
           </div>
-          <Dialog.Close aria-label="Close application" className="rounded-lg hover:bg-surface-container-low text-text-secondary p-1">
+          <Dialog.Close aria-label="Close application" className="hr-btn hr-icon hr-small">
             <span className="material-symbols-outlined" aria-hidden="true">close</span>
           </Dialog.Close>
         </div>
         {loading || error ? <LoadState label="application" error={error} reload={reload} /> : (
           <>
-            <div className="flex-1 overflow-y-auto p-5 space-y-5 text-body-base text-text-secondary">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="hr-docs">
+              <div className="hr-between">
                 <span>{app.profiles.email}</span>
                 <StatusBadge status={status} />
               </div>
@@ -65,25 +66,27 @@ function ApplicationDetails({ id, onUpdate, reloadList }) {
                 <p className="bg-surface-container-low rounded-lg p-4 whitespace-pre-wrap">{app.resume_text || 'No résumé text provided.'}</p>
               </section>
             </div>
-            <div className="p-4 border-t border-border-default flex flex-wrap gap-2 text-body-sm font-medium text-text-primary">
-              {status !== 'applied' && (
-                <button onClick={() => updateStatus('applied')} disabled={saving}
-                  className="py-2 px-3 text-text-secondary hover:underline disabled:opacity-50">
-                  Reset to applied
+            <div className="hr-decisions">
+              <div className="hr-between">
+                <strong>Application status</strong>
+                {status !== 'applied' && (
+                  <button onClick={() => updateStatus('applied')} disabled={saving} className="hr-link">
+                    Reset to applied
+                  </button>
+                )}
+              </div>
+              <p>Changes are visible to the candidate.</p>
+              <div className="hr-actions">
+                <button onClick={() => updateStatus('reviewing')} disabled={saving || status === 'reviewing'} className="hr-btn">
+                  Mark reviewing
                 </button>
-              )}
-              <button onClick={() => updateStatus('reviewing')} disabled={saving || status === 'reviewing'}
-                className="flex-1 py-2 px-3 border border-border-default rounded-lg hover:bg-surface-container-low disabled:opacity-50">
-                Mark reviewing
-              </button>
-              <button onClick={() => updateStatus('selected')} disabled={saving || status === 'selected'}
-                className="flex-1 py-2 px-3 bg-primary-container text-white rounded-lg hover:opacity-90 disabled:opacity-50">
-                Select
-              </button>
-              <button onClick={() => updateStatus('rejected')} disabled={saving || status === 'rejected'}
-                className="flex-1 py-2 px-3 border border-border-default rounded-lg text-error hover:bg-surface-container-low disabled:opacity-50">
-                Reject
-              </button>
+                <button onClick={() => updateStatus('rejected')} disabled={saving || status === 'rejected'} className="hr-btn hr-reject">
+                  Reject
+                </button>
+                <button onClick={() => updateStatus('selected')} disabled={saving || status === 'selected'} className="hr-btn hr-primary">
+                  Select
+                </button>
+              </div>
             </div>
           </>
         )}
@@ -109,53 +112,54 @@ function CandidateList({ initialApplications, job, reload }) {
     setApps(current => current.map(app => app.id === id ? { ...app, status } : app));
   }
 
+  const options = Object.entries({ all: 'All', ...STATUS_LABELS }).map(([key, text]) => ({ key, text, count: counts[key] }));
   return (
-    <div className="[overflow-wrap:anywhere]">
-      <h1 className="font-bold text-[26px] text-text-primary tracking-tight">{job ? job.title : 'Candidates'}</h1>
-      <p className="text-body-sm text-text-secondary mt-1 mb-5">
-        {job && `${job.company} · `}{apps.length} applications · {counts.reviewing} in review · {counts.selected} selected
-      </p>
-
-      <div className="flex flex-wrap items-center gap-3 mb-5">
-        <div className="flex flex-wrap items-center gap-1">
-          {Object.entries({ all: 'All', ...STATUS_LABELS }).map(([value, label]) => (
-            <button key={value} onClick={() => setFilter(value)} aria-pressed={filter === value}
-              className={`px-3 py-2 rounded-lg text-body-sm font-medium ${filter === value ? 'bg-accent-light text-primary' : 'text-text-secondary hover:text-primary'}`}>
-              {label} ({counts[value]})
-            </button>
-          ))}
-        </div>
-        <input value={search} onChange={e => setSearch(e.target.value)} type="search" aria-label="Search candidates" placeholder="Search candidates…"
-          className="flex-1 basis-48 min-w-0 h-10 px-3 bg-surface-card border border-border-default rounded-lg text-body-sm text-text-primary" />
-        <button onClick={reload} className="text-body-sm text-primary hover:underline">Refresh</button>
-      </div>
-
+    <section className="hr-candidates">
+      <Heading title={job ? job.title : 'Candidates'}
+        description={`${job ? job.company + ' · ' : ''}${apps.length} ${apps.length === 1 ? 'application' : 'applications'} · ${counts.reviewing} in review · ${counts.selected} selected`} />
+      <Filters options={options} active={filter} onChange={setFilter} search={search} onSearch={setSearch}
+        label="Search candidates" reload={reload} />
       <Dialog.Root open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}>
-        <div className="bg-surface-card border border-border-default rounded-xl divide-y divide-border-default">
+        <div className="hr-panel hr-list">
           {filtered.length === 0 ? (
-            <p className="text-body-base text-text-secondary py-16 px-4 text-center">
-              {apps.length === 0 ? 'No applications to show.' : 'No candidates match these filters.'}
-            </p>
-          ) : filtered.map(app => (
-            <article key={app.id} className="flex flex-wrap items-center justify-between gap-3 p-4 sm:px-6">
-              <div className="min-w-0 flex-1 basis-52">
-                <p className="font-semibold text-body-base text-text-primary">{app.profiles.full_name}</p>
-                <p className="text-body-sm text-text-secondary">{app.profiles.email}</p>
-                <p className="text-body-sm text-text-secondary">{!job && `${app.job_title} · `}Applied {formatDate(app.applied_at)}</p>
+            <EmptyList icon={apps.length ? 'search_off' : 'group'}
+              title={apps.length ? 'No candidates match these filters.' : 'No applications to show.'}
+              detail={!apps.length && 'Applications for approved jobs appear here while your company access is active.'}>
+              {apps.length ? (
+                <button className="hr-btn hr-small" onClick={() => { setSearch(''); setFilter('all'); }}>Clear filters</button>
+              ) : <Link className="hr-btn hr-small" to="/recruiter/jobs">Check job listings</Link>}
+            </EmptyList>
+          ) : (
+            <div className="hr-person hr-table-head" aria-hidden="true">
+              <span>Candidate</span><span>{job ? 'Applied' : 'Role and date'}</span><span>Status</span><span>Review</span>
+            </div>
+          )}
+          {filtered.map(app => (
+            <article key={app.id} className="hr-person">
+              <div className="hr-person-name">
+                <span className="hr-initials" aria-hidden="true">
+                  {app.profiles.full_name.trim().split(/\s+/).slice(0, 2).map(name => Array.from(name)[0]).join('').toUpperCase()}
+                </span>
+                <div className="hr-identity">
+                  <h3><bdi>{app.profiles.full_name}</bdi></h3>
+                  <p><bdi>{app.profiles.email}</bdi></p>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <StatusBadge status={app.status} />
-                <button onClick={() => setSelected(app.id)} aria-label={`View application from ${app.profiles.full_name}`}
-                  className="py-2 px-4 text-body-sm font-medium text-primary bg-accent-light rounded-lg hover:underline">
-                  View
-                </button>
+              <div className="hr-identity">
+                {!job && <bdi>{app.job_title}</bdi>}
+                <p>Applied {formatDate(app.applied_at)}</p>
               </div>
+              <div className="hr-stage"><StatusBadge status={app.status} /></div>
+              <button onClick={() => setSelected(app.id)} aria-label={`View application from ${app.profiles.full_name}`}
+                className="hr-btn hr-small hr-view">
+                View <Glyph>arrow_forward</Glyph>
+              </button>
             </article>
           ))}
         </div>
         {selected && <ApplicationDetails key={selected} id={selected} onUpdate={onUpdate} reloadList={reload} />}
       </Dialog.Root>
-    </div>
+    </section>
   );
 }
 
@@ -164,8 +168,8 @@ export default function Candidates({ jobId }) {
   const { data, loading, error, reload } = useResource(loader, jobId);
   return (
     <RecruiterLayout>
-      <div className="px-4 md:px-margin-page py-8 max-w-[1280px] mx-auto">
-        {jobId && <Link to="/recruiter/jobs" className="text-body-sm text-primary hover:underline inline-block mb-4">Back to my jobs</Link>}
+      <div>
+        {jobId && <Link to="/recruiter/jobs" className="hr-link hr-back"><Glyph>arrow_back</Glyph>Back to my jobs</Link>}
         {loading || error ? <LoadState label="applications" error={error} reload={reload} /> : (
           <CandidateList initialApplications={jobId ? data.applicants : data.applications} job={data.job} reload={reload} />
         )}

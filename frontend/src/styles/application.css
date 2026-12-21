@@ -1,0 +1,355 @@
+/* Application list, forms, and skill comparisons shared with the job pages. */
+.ap-dashboard, .ap-dialog, .ap-skills, .ap-comparison {
+  color: var(--c-text);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+:is(.ap-dashboard, .ap-dialog, .ap-skills, .ap-comparison, .ap-pdf) [role="alert"],
+.ap-over { color: var(--c-error); }
+:is(.ap-dashboard, .ap-dialog, .ap-skills, .ap-comparison) :focus-visible {
+  outline: 2px solid var(--signal-text, var(--c-primary));
+  outline-offset: 2px;
+}
+.ap-btn, .ap-view, .ap-close, .ap-clear, .ap-drop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 8px;
+  line-height: 1.3;
+  font-weight: 550;
+  transition: background-color .15s, border-color .15s;
+}
+.ap-btn {
+  min-height: 44px;
+  padding: 9px 16px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  border: 1px solid var(--c-border-strong);
+}
+.ap-btn:hover:not(:disabled), .ap-close:hover, .ap-view:hover { background: var(--c-s1); }
+.ap-btn-primary {
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  border-color: transparent;
+}
+.ap-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-primary) 85%, var(--c-on-primary));
+}
+.ap-btn-danger { color: var(--c-error); border-color: var(--c-border); }
+.ap-btn-destructive { background: #b42318; color: #fff; border-color: transparent; }
+.ap-btn-destructive:hover:not(:disabled) { background: #961c12; }
+:is(.ap-dialog, .ap-skills, .ap-comparison) button:disabled { cursor: not-allowed; opacity: .6; }
+:is(.ap-btn, .ap-view, .ap-filter) .material-symbols-outlined { font-size: 18px; }
+
+/* Candidate inbox */
+.ap-page { display: flex; flex-direction: column; min-height: calc(100svh - 72px); }
+@media (max-width: 1020px) { .ap-page { min-height: calc(100svh - 64px); } }
+.ap-dashboard {
+  padding-block: clamp(28px, 4vw, 56px) 80px;
+  flex: 1;
+}
+.ap-page-heading, .ap-verify, .ap-summary, .ap-skill-heading, .ap-label, .ap-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ap-page-heading { margin-bottom: 28px; flex-wrap: wrap; }
+.ap-page-heading h1 {
+  font-size: clamp(26px, 3vw, 36px);
+  letter-spacing: -.045em;
+  font-weight: 650;
+  line-height: 1.15;
+}
+.ap-page-heading p { color: var(--c-text-muted); margin-top: 8px; }
+.ap-layout {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) clamp(292px, 26vw, 324px);
+  gap: 24px;
+}
+.ap-inbox, .ap-skills, .ap-verify {
+  min-width: 0;
+  background-color: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+}
+.ap-verify { padding: 16px 20px; margin-bottom: 20px; }
+.ap-verify .ap-btn { flex-shrink: 0; }
+.ap-withdrawn {
+  background: var(--c-score-high-bg);
+  color: var(--c-score-high-text);
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+}
+.ap-state {
+  min-height: 310px;
+  padding: 40px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.ap-state h2, .ap-skills h2 { font-size: 17px; font-weight: 620; letter-spacing: -.025em; }
+.ap-state p { max-width: 340px; color: var(--c-text-muted); }
+.ap-state .ap-btn { margin-top: 12px; }
+
+.ap-tools { display: flex; gap: 12px; padding: 16px 20px; justify-content: space-between; }
+.ap-tools label { display: flex; align-items: center; position: relative; }
+.ap-tools .material-symbols-outlined { position: absolute; pointer-events: none; color: var(--c-text-muted); }
+.ap-search { width: min(300px, 100%); min-width: 0; }
+.ap-search span { left: 11px; }
+.ap-filter span { right: 11px; }
+.ap-tools input, .ap-tools select {
+  width: 100%;
+  background: var(--c-surface);
+  color: var(--c-text);
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  height: 38px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.ap-tools input { padding: 0 10px 0 38px; }
+.ap-tools select { cursor: pointer; appearance: none; padding: 0 34px 0 12px; font-weight: 520; }
+.ap-tools input::placeholder, .ap-dialog textarea::placeholder { color: var(--c-text-muted); }
+.ap-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 106px 96px 136px;
+  gap: 12px;
+  align-items: center;
+  padding: 16px 20px;
+  border-top: 1px solid var(--c-border);
+  color: var(--c-text-muted);
+  font-size: 13px;
+}
+.ap-head {
+  padding-block: 9px;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--c-bg);
+}
+.ap-role { display: flex; gap: 12px; align-items: center; }
+.ap-role .hx-mark { width: 38px; height: 38px; font-size: 14px; }
+.ap-title { font-size: 14px; line-height: 1.4; letter-spacing: -.012em; font-weight: 610; color: var(--c-text); }
+.ap-row a:hover, .ap-clear:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ap-role p { margin-top: 2px; }
+.ap-date-label { display: none; }
+.ap-view {
+  font-size: 13px;
+  min-height: 38px;
+  gap: 3px;
+  color: var(--c-text);
+  margin-inline: -4px;
+}
+.ap-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+  color: var(--c-text-muted);
+}
+.ap-status .material-symbols-outlined { font-size: 17px; }
+.ap-status-reviewing { color: var(--c-score-mid-text); }
+.ap-status-selected { color: var(--c-score-high-text); }
+.ap-status-rejected { color: var(--c-error); }
+.ap-loading { padding: 24px 20px; }
+.ap-loading + .ap-loading { border-top: 1px solid var(--c-border); }
+.ap-loading::before, .ap-loading::after {
+  content: '';
+  display: block;
+  width: 39%;
+  border-radius: 3px;
+  height: 10px;
+  background-color: var(--c-s2);
+}
+.ap-loading::after { width: 25%; margin-top: 8px; }
+
+/* Resume tools can live in the dashboard rail or across a search page. */
+.ap-skills { container-type: inline-size; }
+.ap-compare, .ap-detected { display: grid; gap: 16px; padding: 22px; }
+.ap-skills p, .ap-comparison p { font-size: 13px; color: var(--c-text-muted); }
+.ap-compare h2 + p, .ap-skills details p { margin-top: 7px; }
+.ap-skills summary {
+  cursor: pointer;
+  font-weight: 540;
+  font-size: 13px;
+  line-height: 1.4;
+  padding-block: 10px;
+  margin-block: -6px;
+}
+.ap-skills summary::marker { color: var(--c-text-muted); }
+.ap-clear { font-size: 13px; min-height: 38px; flex: none; }
+.ap-skills-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ap-skills-list li {
+  border: 1px solid var(--c-border);
+  background: var(--c-bg);
+  color: var(--c-text);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ap-pdf { display: grid; gap: 9px; }
+.ap-drop {
+  min-height: 52px;
+  border: 1px dashed var(--c-outline);
+  background: var(--c-bg);
+  color: var(--c-text);
+  padding: 12px;
+  font-size: 13px;
+}
+.ap-drop > * { pointer-events: none; }
+.ap-drop:hover:not(:disabled), .ap-dragging {
+  background: color-mix(in srgb, var(--signal, #ff532a) 6%, var(--c-surface));
+  border-color: var(--signal-text, var(--c-primary));
+}
+.ap-skills .ap-drop { flex-direction: column; min-height: 88px; }
+.ap-skills .ap-drop .material-symbols-outlined { color: var(--signal-text); font-size: 24px; }
+.ap-note, .ap-skills .ap-note { font-size: 12px; line-height: 1.55; color: var(--c-text-muted); }
+.ap-match {
+  display: inline-flex;
+  width: fit-content;
+  background: var(--c-s1);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--c-text);
+  font-weight: 550;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.ap-comparison { display: grid; gap: 12px; }
+.ap-comparison h3 { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.ap-consent { border-top: 1px solid var(--c-border); padding-top: 16px; }
+.ap-consent .ap-btn { margin-top: 12px; }
+@container (min-width: 640px) {
+  .ap-compare { grid-template-columns: 1fr 1fr; gap: 12px 32px; }
+  .ap-compare .ap-pdf { grid-column: 2; grid-row: 1 / 3; align-content: center; }
+  .ap-skills .ap-drop { min-height: 46px; flex-direction: row; }
+}
+
+/* Radix dialogs. Keep the actions available while scrolling long documents. */
+.ap-overlay { position: fixed; inset: 0; background: rgb(12 14 12 / 48%); z-index: 100; }
+.ap-dialog {
+  --pad: 24px;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 101;
+  transform: translate(-50%, -50%);
+  width: min(600px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  background: var(--c-surface);
+  box-shadow: 0 18px 72px rgb(0 0 0 / 18%);
+}
+.ap-dialog form { display: flex; flex-direction: column; min-height: 0; }
+.ap-dialog-header {
+  align-items: flex-start;
+  padding: 20px var(--pad);
+  border-bottom: 1px solid var(--c-border);
+  flex: none;
+}
+.ap-dialog-header h2 { font-size: 20px; font-weight: 630; line-height: 1.3; letter-spacing: -.03em; }
+.ap-dialog-header p { margin-top: 5px; font-size: 13px; color: var(--c-text-muted); }
+.ap-close { flex: none; width: 40px; height: 40px; margin: -6px -8px 0 0; color: var(--c-text-muted); }
+.ap-body {
+  padding: 20px var(--pad);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 80px;
+  flex: 1 1 auto;
+}
+.ap-body > * + * { margin-top: 18px; }
+.ap-dialog .ap-body:focus-visible { outline-offset: -3px; }
+.ap-body strong { color: var(--c-text); font-weight: 600; }
+.ap-dialog .ap-body > .ap-note { font-size: 13px; }
+.ap-label { margin-bottom: 7px; font-weight: 580; font-size: 13px; }
+.ap-label span { font-size: 12px; font-weight: 400; color: var(--c-text-muted); font-variant-numeric: tabular-nums; }
+.ap-label .ap-over { color: var(--c-error); }
+.ap-field textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  min-height: 80px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 14px;
+  line-height: 1.55;
+  border-radius: 8px;
+  border: 1px solid var(--c-border-strong);
+  padding: 10px 12px;
+}
+.ap-field textarea[aria-invalid="true"] { border-color: var(--c-error); }
+.ap-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px var(--pad);
+  border-top: 1px solid var(--c-border);
+  flex: none;
+}
+.ap-actions [role="alert"] { flex-basis: 100%; font-size: 13px; }
+.ap-summary { flex-wrap: wrap; font-size: 13px; color: var(--c-text-muted); }
+.ap-details > div { padding-top: 16px; border-top: 1px solid var(--c-border); }
+.ap-details > div + div { margin-top: 18px; }
+.ap-details dt { color: var(--c-text-muted); font-weight: 550; margin-bottom: 6px; font-size: 13px; }
+.ap-details dd { white-space: pre-wrap; line-height: 1.65; }
+
+@media (max-width: 1050px) {
+  .ap-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+  .ap-tools input, .ap-tools select, .ap-field textarea { font-size: 16px; }
+  .ap-tools input, .ap-tools select, .ap-view, .ap-close { min-height: 44px; }
+  .ap-head { display: none; }
+  li.ap-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+    padding: 16px 16px 8px;
+  }
+  .ap-role { grid-column: 1 / -1; }
+  .ap-row .ap-status { justify-self: start; }
+  .ap-date-label { display: inline; }
+  .ap-row time { grid-column: 1 / -1; grid-row: 2; padding-left: 50px; }
+  .ap-role .hx-mark { align-self: flex-start; }
+  .ap-row .ap-view { justify-self: end; padding-inline: 4px; }
+}
+@media (max-width: 560px) {
+  .ap-page-heading { margin-bottom: 20px; }
+  .ap-page-heading .ap-btn { font-size: 13px; padding-inline: 12px; }
+  .ap-layout { gap: 16px; }
+  .ap-verify { align-items: flex-start; flex-direction: column; }
+  .ap-tools { flex-direction: column; padding: 14px 16px; gap: 10px; }
+  .ap-tools label { width: 100%; }
+  .ap-compare, .ap-detected { padding: 18px 16px; }
+  .ap-dialog {
+    --pad: 16px;
+    top: auto;
+    left: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-height: calc(100dvh - 16px);
+    border-radius: 14px 14px 0 0;
+  }
+  .ap-actions { padding: 12px var(--pad) calc(12px + env(safe-area-inset-bottom)); }
+  .ap-actions .ap-btn { flex: 1 0 auto; font-size: 13px; padding-inline: 10px; }
+  .ap-confirm .ap-btn { flex-basis: 100%; }
+  .ap-dialog-header { padding-block: 16px; }
+  .ap-dialog-header h2 { font-size: 18px; }
+}

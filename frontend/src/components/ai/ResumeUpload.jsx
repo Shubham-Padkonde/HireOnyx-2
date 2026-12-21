@@ -1,40 +1,50 @@
 import { useContext } from 'react';
 import { MatchingContext } from './matchingContext';
 import PdfImport from './PdfImport';
+import '../../styles/application.css';
 
 export default function ResumeUpload({ onClear }) {
   const { skills, setSkills } = useContext(MatchingContext);
 
   return (
-    <section className="rounded-xl border border-border-default bg-surface-card p-4 text-body-sm text-text-secondary">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <h2 className="text-body-base font-semibold text-text-primary">
-          {skills ? `Matching with ${skills.length} detected skill${skills.length === 1 ? '' : 's'}` : 'Compare your skills with open roles'}
-        </h2>
-        {skills && <button type="button" onClick={() => { setSkills(null); onClear?.(); }} className="text-primary hover:underline">Clear skills</button>}
-      </div>
+    <section className="ap-skills" aria-label="Skill comparison">
       {skills ? (
-        <>
-          <p className="text-text-primary mb-2">{skills.join(' · ')}</p>
+        <div className="ap-detected">
+          <div className="ap-skill-heading">
+            <h2>{skills.length} skill{skills.length === 1 ? '' : 's'} detected</h2>
+            <button type="button" onClick={() => { setSkills(null); onClear?.(); }} className="ap-clear">
+              Clear skills
+            </button>
+          </div>
+          <ul className="ap-skills-list">
+            {skills.map(skill => <li key={skill}>{skill}</li>)}
+          </ul>
           <p>
-            Keyword match shows the percentage of required skills found in this list.
-            Scores are for your reference only. You can clear your skills or sign out to remove them.
+            Each keyword score shows the share of required skills in this list. Only you can see your score.
+            Clear skills, refresh this tab or sign out to remove the list.
           </p>
-        </>
+        </div>
       ) : (
-        <>
-          <p className="mb-2">
-            Optional. This tab keeps only detected skills until you sign out or refresh.
-            HireOnyx compares them with each page of jobs. No résumé is submitted to recruiters.
-            A separate choice on a job page lets you send skill names to OpenRouter and its AI provider.
-          </p>
+        <div className="ap-compare">
+          <div>
+            <h2>Compare your skills</h2>
+            <p>See how your résumé matches the requirements for each open role. Recruiters won’t see this comparison.</p>
+          </div>
           <PdfImport label="Upload a PDF for keyword matching"
             hint="You can still apply with pasted text."
             onParsed={({ skills }) => {
               if (!skills?.length) throw new Error('No supported skills detected.');
               setSkills(skills);
             }} />
-        </>
+          <details>
+            <summary>How matching works</summary>
+            <p>
+              This optional check keeps only detected skill names in this tab until you sign out or refresh.
+              We compare them with each page of jobs. Your résumé isn’t sent to recruiters.
+              A separate choice on each job page lets you share skill names with OpenRouter and its AI provider.
+            </p>
+          </details>
+        </div>
       )}
     </section>
   );

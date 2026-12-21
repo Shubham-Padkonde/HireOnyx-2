@@ -1,122 +1,130 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { useAuth } from '../context/AuthContext';
-import { formatSalary, formatType } from '../lib/utils';
+import { cities, jobsUrl } from '../lib/places';
 import Footer from '../components/layout/Footer';
+import JobCard from '../components/jobs/JobCard';
+import CityPicture from '../components/jobs/CityPicture';
+import HiringGuide from '../components/jobs/HiringGuide';
 
-const exampleSkills = ['React', 'CSS'];
-
-function MatchExample() {
-  const [skills, setSkills] = useState(['React']);
-  const percent = Math.round(100 * skills.length / exampleSkills.length);
-  function toggle(name) {
-    setSkills(selected => selected.includes(name) ? selected.filter(x => x !== name) : [...selected, name]);
-  }
+function JobSearch() {
+  const navigate = useNavigate();
   return (
-    <section className="rounded-2xl border border-border-default bg-surface-card shadow-sm p-6 md:p-7">
-      <div className="flex items-center gap-2 mb-3 text-primary font-semibold text-xs uppercase tracking-widest">
-        <span className="material-symbols-outlined" aria-hidden="true">science</span>
-        Interactive example
-      </div>
-      <h2 className="text-xl font-bold tracking-tight">Frontend developer</h2>
-      <p className="mt-2 text-body-sm text-text-secondary">This sample role requires React and CSS. Select the skills in a fictional résumé.</p>
-      <div className="flex flex-wrap gap-2 mt-5">
-        {exampleSkills.map(name => (
-          <button type="button" key={name} aria-pressed={skills.includes(name)} onClick={() => toggle(name)}
-            className="flex items-center gap-2 rounded-lg font-medium px-3 py-2 text-body-sm border border-border-default aria-pressed:bg-accent-light aria-pressed:text-primary aria-pressed:border-primary">
-            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">{skills.includes(name) ? 'check' : 'add'}</span>
-            {name}
+    <form className="hx-search" role="search" onSubmit={e => {
+      e.preventDefault();
+      const { query, city } = e.currentTarget.elements;
+      navigate(jobsUrl(query.value, city.value));
+    }}>
+      <label>
+        <span className="material-symbols-outlined" aria-hidden="true">search</span>
+        <input name="query" type="search" aria-label="Job title, skill or company" placeholder="Job title, skill or company" maxLength={160} />
+      </label>
+      <label>
+        <span className="material-symbols-outlined" aria-hidden="true">location_on</span>
+        <input name="city" list="places" aria-label="Location" placeholder="Any location" maxLength={100} />
+        <datalist id="places">{cities.map(city => <option key={city}>{city}</option>)}</datalist>
+      </label>
+      <button>Find jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+    </form>
+  );
+}
+
+function Destinations() {
+  const rail = useRef(null);
+  const [edges, setEdges] = useState({ start: true, end: false });
+  useEffect(() => {
+    const el = rail.current;
+    function check() {
+      const start = el.scrollLeft < 2;
+      const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+      setEdges(old => old.start === start && old.end === end ? old : { start, end });
+    }
+    el.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    check();
+    return () => {
+      el.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+    };
+  }, []);
+  function move(direction) {
+    const el = rail.current;
+    const stride = el.children[1].offsetLeft - el.children[0].offsetLeft;
+    const step = Math.max(1, Math.floor(el.clientWidth / stride));
+    el.scrollBy({ left: step * stride * direction, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
+
+  return (
+    <section className="hx-places hx-wrap" aria-labelledby="cities-title">
+      <div className="hx-sectionHead">
+        <h2 id="cities-title">Explore by location</h2>
+        <div className="hx-railActions">
+          <Link to="/locations">All locations</Link>
+          <button type="button" aria-label="Previous locations" disabled={edges.start} onClick={() => move(-1)}>
+            <span aria-hidden="true" className="material-symbols-outlined">arrow_back</span>
           </button>
+          <button type="button" aria-label="More locations" disabled={edges.end} onClick={() => move(1)}>
+            <span aria-hidden="true" className="material-symbols-outlined">arrow_forward</span>
+          </button>
+        </div>
+      </div>
+      <div ref={rail} className="hx-rail">
+        {cities.map(city => (
+          <Link className="hx-city" key={city} to={jobsUrl('',city)}>
+            <CityPicture city={city} />
+            <span>{city}<span aria-hidden="true" className="material-symbols-outlined">north_east</span></span>
+          </Link>
         ))}
       </div>
-      <div className="mt-6 pt-5 border-t border-border-default" aria-live="polite">
-        <div className="flex justify-between items-center text-body-base font-semibold">
-          Keyword match <span className="text-primary text-xl tabular-nums">{percent}%</span>
-        </div>
-        <div aria-hidden="true" className="mt-3 h-2 rounded-full overflow-hidden bg-surface-container-high">
-          <div className="h-full bg-primary rounded-full motion-safe:transition-all" style={{ width: percent + '%' }} />
-        </div>
-        <p className="mt-3 text-body-sm text-text-secondary">{skills.length} of {exampleSkills.length} required skills. Only the applicant sees this comparison.</p>
-      </div>
+      <Link to="/locations" className="hx-allPlaces">Search another city <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
     </section>
   );
 }
 
-function JobRow({ job }) {
-  const salary = formatSalary(job.salary_min, job.salary_max);
-  return (
-    <Link to={'/jobs/' + job.id} className="group flex gap-4 items-center p-5 hover:bg-surface-container-low">
-      <span aria-hidden="true" className="w-10 h-10 rounded-xl bg-accent-light text-primary grid place-items-center font-bold shrink-0">
-        {job.company[0]?.toUpperCase()}
-      </span>
-      <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
-        <h3 className="text-[16px] font-semibold group-hover:text-primary">{job.title}</h3>
-        <p className="text-body-sm text-text-secondary">{[job.company, job.location, formatType(job.type), salary].filter(Boolean).join(' · ')}</p>
-      </div>
-      <span aria-hidden="true" className="material-symbols-outlined text-text-secondary group-hover:text-primary">arrow_forward</span>
-    </Link>
-  );
-}
-
-export default function Home() {
-  const { profile } = useAuth();
+function Openings() {
   const [jobs, setJobs] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let active = true;
-    api.jobs.list({ limit: 5 })
-      .then(({ jobs }) => { if (active) setJobs(jobs); })
-      .catch(() => { if (active) setFailed(true); });
-    return () => { active = false; };
+    const controller = new AbortController();
+    api.jobs.list({ limit: 5 },controller.signal)
+      .then(result => { if (!controller.signal.aborted) setJobs(result.jobs); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
   }, [attempt]);
+
   return (
-    <div className="text-text-primary">
-      <div className="w-full max-w-6xl mx-auto px-5">
-        <div className="grid md:grid-cols-[1.3fr_1fr] items-center gap-8 lg:gap-20 py-10 md:py-16">
-          <section>
-            <p className="font-mono text-xs font-semibold text-primary uppercase tracking-widest mb-5">Technical roles</p>
-            <h1 className="font-bold text-4xl sm:text-5xl lg:text-6xl leading-tight tracking-tight">
-              Find a role that fits your skills.
-            </h1>
-            <p className="text-text-secondary mt-5 mb-7 text-base leading-relaxed max-w-lg">
-              Compare your skills with job requirements, review your application and track each response. Recruiters make the hiring decisions.
-            </p>
-            <div className="flex gap-3 flex-wrap text-body-base font-semibold">
-              <Link to="/jobs" className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-primary-container text-white hover:opacity-90">
-                Browse jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
-              </Link>
-              {profile?.role === 'seeker' ? (
-                <Link to="/dashboard" className="px-5 py-3 border border-border-strong rounded-lg">My applications</Link>
-              ) : (
-                <Link to={!profile ? '/signup' : profile.email_verified ? '/post-job' : '/recruiter/onboarding'} state={{ from: '/post-job' }}
-                  className="px-5 py-3 border border-border-strong rounded-lg">{profile && !profile.email_verified ? 'Verify recruiter account' : 'Post a job'}</Link>
-              )}
-            </div>
-          </section>
-          <MatchExample />
-        </div>
-        <section className="pb-16">
-          <div className="flex gap-4 items-center justify-between mb-4">
-            <h2 className="font-bold text-2xl tracking-tight">Latest openings</h2>
-            <Link to="/jobs" className="text-primary font-semibold hover:underline text-body-sm">View all jobs</Link>
-          </div>
-          <div className="bg-surface-card border border-border-default rounded-xl divide-y divide-border-default overflow-hidden">
-            {failed ? (
-              <div role="alert" className="p-6 text-body-base">
-                Jobs could not be loaded.{' '}
-                <button className="text-primary underline" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Try again</button>
-              </div>
-            ) : !jobs?.length ? (
-              <p role="status" className="p-8 text-text-secondary text-body-base">
-                {jobs ? 'No open listings yet. Each company and role needs approval before it appears here.' : 'Loading jobs…'}
-              </p>
-            ) : jobs.map(job => <JobRow key={job.id} job={job} />)}
-          </div>
-        </section>
+    <section className="hx-open hx-wrap">
+      <div className="hx-sectionHead">
+        <h2>Latest openings</h2>
+        <Link to="/jobs">View all jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
       </div>
+      {failed ? (
+        <p role="alert">Jobs could not be loaded.{' '}
+          <button className="underline" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Try again</button>
+        </p>
+      ) : !jobs?.length ? (
+        <p role="status">{jobs ? 'No open listings yet. New jobs appear after review.' : 'Loading jobs…'}</p>
+      ) : jobs.map(job => <JobCard key={job.id} job={job} />)}
+    </section>
+  );
+}
+
+export default function Home() {
+  return (
+    <>
+      <section className="hx-campaign">
+        <img src="/images/stride.webp" width="1942" height="809" fetchPriority="high" alt="" />
+        <div className="hx-wrap">
+          <h1>Make your<br />next move<span>.</span></h1>
+          <p>Discover jobs and internships across India.</p>
+          <JobSearch />
+        </div>
+      </section>
+      <Destinations />
+      <Openings />
+      <HiringGuide />
       <Footer />
-    </div>
+    </>
   );
 }

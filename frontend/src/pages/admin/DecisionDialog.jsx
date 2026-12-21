@@ -2,9 +2,10 @@ import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import ListingDetails from '../recruiter/ListingDetails';
 import { recordDecision } from './adminApi';
+import Icon from './Icon';
 
-const field = 'block w-full mt-1.5 mb-2 rounded-lg bg-page-bg border border-border-strong px-3 py-2.5 text-text-primary';
-const secondary = 'py-2.5 px-4 rounded-lg border border-border-strong text-body-base font-semibold hover:bg-surface-container-low disabled:opacity-50';
+const field = 'ops-field';
+const secondary = 'ops-btn';
 const labels = {
   company: {
     approved: ['Approve recruiter', 'Recruiter approved.'],
@@ -43,7 +44,7 @@ function ApprovalFields({ selection, workEmail, setWorkEmail }) {
     return (
       <>
         <p>{selection.item.is_active ? 'Approving this open job makes it public.' : 'This listing stays hidden until the recruiter resumes it.'}</p>
-        <label className="flex items-start gap-2">
+        <label className="ops-check">
           <input type="checkbox" className="mt-1" required />
           I reviewed the full listing and confirmed the role belongs to this company.
         </label>
@@ -58,7 +59,7 @@ function ApprovalFields({ selection, workEmail, setWorkEmail }) {
         <input type="email" required maxLength={254} value={workEmail} autoComplete="off"
           onChange={event => setWorkEmail(event.target.value)} className={field} />
       </label>
-      <label className="flex items-start gap-2">
+      <label className="ops-check">
         <input type="checkbox" className="mt-1" required />
         I independently confirmed this recruiter’s hiring authority for this company.
       </label>
@@ -138,32 +139,34 @@ export default function DecisionDialog({ selection, refresh, onClose, fallbackFo
   return (
     <Dialog.Root open onOpenChange={open => { if (!open && !saving) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/50 z-50" />
+        <Dialog.Overlay className="ops-overlay" />
         <Dialog.Content onCloseAutoFocus={event => {
           event.preventDefault();
           // Refreshing after a decision may have removed the original button.
           (trigger?.isConnected && trigger !== document.body ? trigger : fallbackFocus.current)?.focus();
-        }} className="fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 max-h-[92dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-2xl p-5 sm:p-6 bg-surface-card text-text-primary text-body-base shadow-2xl [overflow-wrap:anywhere]">
-          <div className="flex justify-between gap-3 items-start">
-            <Dialog.Title className="text-xl font-bold"><bdi>{title}</bdi></Dialog.Title>
-            <Dialog.Close disabled={saving} aria-label="Close review" className="p-2 rounded-lg hover:bg-surface-container-low">
-              <span className="material-symbols-outlined" aria-hidden="true">close</span>
+        }} className="ops-inspector">
+          <header className="ops-inspector-bar">
+            <Icon name={{ job: 'work_outline', company: 'domain', report: 'flag', account: 'person' }[type]} />
+            {{ job: 'Job review', company: 'Company verification', report: 'Safety report', account: 'Account access' }[type]}
+            <Dialog.Close disabled={saving} aria-label="Close review" className="ops-quiet">
+              <Icon name="close" />
             </Dialog.Close>
-          </div>
-          <Dialog.Description className="text-text-secondary mt-1">
+          </header>
+          <Dialog.Title className="ops-inspector-title"><bdi>{title}</bdi></Dialog.Title>
+          <Dialog.Description className="ops-inspector-summary">
             {job && <><bdi>{job.company}</bdi> · </>}
             {type === 'report' ? selection.category : <><bdi>{name}</bdi> · <bdi>{email}</bdi></>}
           </Dialog.Description>
 
           {type === 'company' && (
-            <div className="mt-4 p-4 rounded-xl bg-surface-container-low space-y-2">
+            <div className="ops-evidence">
               <p><strong>Position</strong> · <bdi>{item.position || 'Unspecified'}</bdi></p>
               <p><strong>Submitted website</strong> · <bdi>{item.website || 'Unspecified'}</bdi></p>
               <p className="whitespace-pre-wrap"><strong>Recruiter statement</strong> · <bdi>{item.evidence || 'No statement provided'}</bdi></p>
             </div>
           )}
           {type === 'report' && (
-            <div className="mt-4 rounded-xl border border-border-default p-4 space-y-2">
+            <div className="ops-evidence">
               <h3 className="font-semibold">Report details</h3>
               <p className="whitespace-pre-wrap"><bdi>{item.details || 'No additional details provided.'}</bdi></p>
               <p className="text-text-secondary text-body-sm">Report ID · {item.id}</p>
@@ -171,7 +174,7 @@ export default function DecisionDialog({ selection, refresh, onClose, fallbackFo
             </div>
           )}
           {job && (
-            <div className="mt-4 p-4 bg-surface-container-low rounded-xl">
+            <div className="ops-evidence">
               {type === 'report' && (
                 <div className="mb-3">
                   <h3 className="font-semibold">Listing when reported</h3>
@@ -185,12 +188,12 @@ export default function DecisionDialog({ selection, refresh, onClose, fallbackFo
           {item?.review_reason && <p className="mt-4">Last reason · <bdi>{item.review_reason}</bdi></p>}
 
           {!!action && (
-            <form onSubmit={submit} className="mt-5 pt-4 space-y-4 border-t border-border-default" autoComplete="off">
+            <form onSubmit={submit} className="ops-decision" autoComplete="off">
               {choices.length === 2 && (
-                <fieldset className="flex flex-wrap gap-x-5 gap-y-1 font-semibold" disabled={saving || stale}>
-                  <legend className="sr-only">Decision</legend>
+                <fieldset className="ops-choice" disabled={saving || stale}>
+                  <legend className="ops-legend">Decision</legend>
                   {choices.map(value => (
-                    <label key={value} className="flex items-center gap-2 cursor-pointer py-1">
+                    <label key={value} className="ops-radio">
                       <input type="radio" name="decision" checked={status === value}
                         onChange={() => { setStatus(value); setReason(''); setError(''); }} />
                       {options[value]}
@@ -205,13 +208,12 @@ export default function DecisionDialog({ selection, refresh, onClose, fallbackFo
                   : <ReasonFields type={type} status={status} reason={reason} setReason={setReason} />}
               </fieldset>
               {error && <p role="alert" className="text-error">{error}</p>}
-              <div className="flex gap-3 justify-end flex-wrap">
+              <div className="ops-footer">
                 <Dialog.Close type="button" disabled={saving} className={secondary}>Cancel</Dialog.Close>
                 {stale ? (
                   <button type="button" className={secondary} onClick={() => refresh()}>Reload records</button>
                 ) : (
-                  <button type="submit" disabled={saving} className={'rounded-lg font-semibold py-2.5 px-4 disabled:opacity-50 ' +
-                    (['approved', 'enabled'].includes(status) ? 'bg-primary-container text-white' : 'bg-red-700 text-white')}>
+                  <button type="submit" disabled={saving} className={'ops-btn ' + (['approved', 'enabled', 'dismissed'].includes(status) ? 'ops-primary' : 'ops-danger')}>
                     {saving ? 'Saving…' : action}
                   </button>
                 )}

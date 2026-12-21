@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { request } from '../../lib/api';
 import { formatDate } from '../../lib/utils';
 import StatusBadge from '../../components/applications/StatusBadge';
+import '../../styles/application.css';
 
 function SubmissionDetails({ path, onConfirm }) {
   const [submission, setSubmission] = useState(null);
@@ -17,33 +18,36 @@ function SubmissionDetails({ path, onConfirm }) {
     return () => controller.abort();
   }, [path]);
 
-  if (error) return <p role="alert" className="mt-4 text-error">{error}</p>;
-  if (!submission) return <p role="status" className="mt-4">Loading submission…</p>;
+  if (error) return <p role="alert" className="ap-body">{error}</p>;
+  if (!submission) return <p role="status" className="ap-body">Loading submission…</p>;
 
   return (
     <>
-      <div className="mt-4 flex items-center gap-3 flex-wrap">
-        <StatusBadge status={submission.status} />
-        <span>Applied {formatDate(submission.applied_at)}</span>
+      <div className="ap-body" tabIndex={0} role="region" aria-label="Submitted details">
+        <div className="ap-summary">
+          <StatusBadge status={submission.status} />
+          <span>Applied {formatDate(submission.applied_at)}</span>
+        </div>
+        <dl className="ap-details">
+          <div>
+            <dt>Account contact</dt>
+            <dd>{submission.full_name} · {submission.email}</dd>
+          </div>
+          <div>
+            <dt>Résumé text</dt>
+            <dd>{submission.resume_text}</dd>
+          </div>
+          <div>
+            <dt>Cover letter</dt>
+            <dd>{submission.cover_letter || 'No cover letter submitted.'}</dd>
+          </div>
+        </dl>
       </div>
-      <dl className="mt-5 space-y-4">
-        <div>
-          <dt className="font-semibold text-text-primary">Account contact</dt>
-          <dd>{submission.full_name} · {submission.email}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold text-text-primary">Cover letter</dt>
-          <dd className="mt-1 whitespace-pre-wrap">{submission.cover_letter || 'No cover letter submitted.'}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold text-text-primary">Résumé text</dt>
-          <dd className="mt-1 whitespace-pre-wrap">{submission.resume_text}</dd>
-        </div>
-      </dl>
-      <button type="button" onClick={onConfirm}
-        className="mt-6 text-error bg-surface-card rounded-lg font-semibold border border-error px-4 py-2">
-        Withdraw application
-      </button>
+      <footer className="ap-actions">
+        <button type="button" onClick={onConfirm} className="ap-btn ap-btn-danger">
+          Withdraw application
+        </button>
+      </footer>
     </>
   );
 }
@@ -54,7 +58,8 @@ export default function SubmissionDialog({ application, onWithdraw }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const path = '/api/submissions/' + encodeURIComponent(application.id);
-  const job = application.jobs;
+  const title = application.jobs?.title || 'Role unavailable';
+  const company = application.jobs?.company || 'Company unavailable';
 
   function changeOpen(next) {
     if (pending) return;
@@ -80,43 +85,45 @@ export default function SubmissionDialog({ application, onWithdraw }) {
 
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
-      <Dialog.Trigger className="text-body-sm text-primary font-medium hover:underline py-2"
-        aria-label={`View submission for ${job.title} at ${job.company}`}>
-        View submission
+      <Dialog.Trigger className="ap-view" aria-label={`View submission for ${title} at ${company}`}>
+        View submission <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-black/50 z-50" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 -translate-x-1/2 -translate-y-1/2 bg-surface-card rounded-xl p-5 md:p-7 text-body-base text-text-secondary shadow-xl max-h-[90dvh] w-[calc(100%-2rem)] max-w-xl overflow-y-auto [overflow-wrap:anywhere]">
-          <div className="flex items-center justify-between gap-4">
-            <Dialog.Title className="text-lg font-semibold text-text-primary">
-              {confirming ? 'Withdraw this application?' : 'Your submission'}
-            </Dialog.Title>
-            <Dialog.Close disabled={pending} className="text-primary font-medium hover:underline">Close</Dialog.Close>
-          </div>
-          <Dialog.Description className="mt-2">{job.title} · {job.company}</Dialog.Description>
+        <Dialog.Overlay className="ap-overlay" />
+        <Dialog.Content className="ap-dialog">
+          <header className="ap-dialog-header">
+            <div>
+              <Dialog.Title>{confirming ? 'Withdraw this application?' : 'Your submission'}</Dialog.Title>
+              <Dialog.Description>{title} · {company}</Dialog.Description>
+            </div>
+            <Dialog.Close disabled={pending} aria-label="Close" className="ap-close">
+              <span aria-hidden="true" className="material-symbols-outlined">close</span>
+            </Dialog.Close>
+          </header>
           {confirming ? (
-            <div className="mt-5 space-y-4">
-              <p>
-                This permanently deletes the application, résumé text and cover letter from HireOnyx.
-                The recruiter loses access to this submission and its contact details.
-                Copies already viewed or saved cannot be recalled. Backups may still contain the data.
-              </p>
-              <p>
-                You cannot undo this. You can apply again if the job is open.
-                Your account and other applications stay unchanged.
-              </p>
-              {error && <p role="alert" className="text-error">{error}</p>}
-              <div className="flex flex-wrap justify-end gap-3">
+            <>
+              <div className="ap-body">
+                <p>
+                  This permanently deletes the application, résumé text and cover letter from HireOnyx.
+                  The recruiter loses access to this submission and its contact details.
+                  Copies already viewed or saved cannot be recalled. Backups may still contain the data.
+                </p>
+                <p>
+                  <strong>You cannot undo this.</strong> You can apply again if the job is open.
+                  Your account and other applications stay unchanged.
+                </p>
+                {error && <p role="alert">{error}</p>}
+              </div>
+              <footer className="ap-actions ap-confirm">
                 <button type="button" autoFocus disabled={pending} onClick={() => setConfirming(false)}
-                  className="rounded-lg border border-border-default text-text-primary px-4 py-2">
+                  className="ap-btn">
                   Keep application
                 </button>
-                <button type="button" disabled={pending} onClick={withdraw}
-                  className="rounded-lg bg-red-700 text-white font-semibold px-4 py-2 disabled:opacity-60">
+                <button type="button" disabled={pending} onClick={withdraw} className="ap-btn ap-btn-destructive">
                   {pending ? 'Withdrawing…' : 'Withdraw permanently'}
                 </button>
-              </div>
-            </div>
+              </footer>
+            </>
           ) : (
             <SubmissionDetails path={path} onConfirm={() => { setError(''); setConfirming(true); }} />
           )}

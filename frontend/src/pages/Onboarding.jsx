@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import RecruiterLayout from '../components/layout/RecruiterLayout';
 import { formatDate } from '../lib/utils';
 import CompanyRequest from './recruiter/CompanyRequest';
+import { Glyph, Heading } from './recruiter/Workspace';
 import LoadState from './recruiter/LoadState';
 import EmailVerification from '../components/auth/EmailVerification';
 import { approvedCompanies, onboarding } from './recruiter/onboarding';
@@ -22,19 +23,19 @@ function Companies({ access, reload }) {
   }
 
   return (
-    <section aria-label="Company access" className="space-y-4">
+    <section aria-label="Company access" className="hr-companies">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-headline-sm text-text-primary">Company access</h2>
         {verified && !editing && (
           <button type="button" onClick={() => setEditing('new')}
-            className="min-h-11 px-4 py-2 rounded-lg text-primary bg-accent-light text-body-sm font-semibold">Add another company</button>
+            className="hr-btn hr-small"><Glyph>add</Glyph>Add another company</button>
         )}
       </div>
       {!verified && (
-        <p className="text-body-base text-text-secondary">Confirm your work email to submit a company request.</p>
+        <p className="hr-panel hr-pad hr-note"><Glyph>lock</Glyph> Confirm your work email to submit a company request.</p>
       )}
       {verified && editing === 'new' && (
-        <div className="bg-surface-card p-5 sm:p-6 rounded-xl border border-border-default">
+        <div className="hr-panel hr-pad">
           <CompanyRequest onSaved={submitted} onCancel={memberships.length ? () => setEditing(null) : undefined} />
         </div>
       )}
@@ -43,7 +44,7 @@ function Companies({ access, reload }) {
         const needsReview = link.review_status === 'approved' && !active;
         const retry = needsReview || ['rejected', 'revoked'].includes(link.review_status);
         return (
-          <article key={link.membership_id} className="bg-surface-card p-5 sm:p-6 rounded-xl border border-border-default space-y-3 [overflow-wrap:anywhere]">
+          <article key={link.membership_id} className="hr-panel hr-pad hr-company">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 className="text-[16px] font-semibold text-text-primary"><bdi>{link.company}</bdi></h3>
@@ -66,12 +67,11 @@ function Companies({ access, reload }) {
             )}
             {active && (
               <Link to={`/post-job?membership=${encodeURIComponent(link.membership_id)}`}
-                className="inline-flex min-h-11 px-5 py-2 items-center justify-center rounded-lg bg-primary-container text-white text-body-base font-semibold">
-                Post a job
+                className="hr-btn hr-primary"><Glyph>add</Glyph>Post a job
               </Link>
             )}
             {retry && verified && !editing && (
-              <button type="button" onClick={() => setEditing(link.membership_id)} className="min-h-11 text-body-sm text-primary font-medium hover:underline">
+              <button type="button" onClick={() => setEditing(link.membership_id)} className="hr-btn">
                 Update request
               </button>
             )}
@@ -89,24 +89,30 @@ export default function Onboarding() {
   const { data, loading, error, reload } = useResource(onboarding.load);
   return (
     <RecruiterLayout>
-      <div className="max-w-3xl mx-auto px-4 md:px-8 py-8 space-y-6">
-        <header>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="font-bold text-[26px] tracking-tight text-text-primary">Recruiter verification</h1>
-            <button type="button" disabled={loading} onClick={reload} className="min-h-11 px-2 text-primary text-body-sm hover:underline">Refresh status</button>
-          </div>
-          <p className="text-body-base text-text-secondary mt-2">
-            An administrator checks your authority to hire for each company before you can submit a job.
-            Every job also needs its own approval before candidates can see it.
-          </p>
-        </header>
-        {loading || error ? <LoadState label="verification status" reload={reload} error={error} /> : (
-          <>
+      <Heading title="Recruiter verification" description={data?.email_verified ? 'Manage the companies you represent.' : 'Confirm your work email before requesting company access.'}>
+        <button type="button" disabled={loading} onClick={reload} className="hr-btn"><Glyph>refresh</Glyph>Refresh status</button>
+      </Heading>
+      {loading || error ? <LoadState label="verification status" reload={reload} error={error} /> : (
+        <div className="hr-onboard">
+          <div>
             <EmailVerification heading="Work email" verified={data.email_verified} reload={reload} />
-            <Companies access={data} reload={reload} />
-          </>
-        )}
-      </div>
+            <div className="hr-guide">
+              <h2>How verification works</h2>
+              <ol>
+                <li><Glyph>domain</Glyph><div>
+                  <strong>Company approval</strong>
+                  <p>An administrator checks your authority to hire for each company.</p>
+                </div></li>
+                <li><Glyph>work_outline</Glyph><div>
+                  <strong>Job approval</strong>
+                  <p>Each listing gets a separate review before candidates can see it.</p>
+                </div></li>
+              </ol>
+            </div>
+          </div>
+          <Companies access={data} reload={reload} />
+        </div>
+      )}
     </RecruiterLayout>
   );
 }

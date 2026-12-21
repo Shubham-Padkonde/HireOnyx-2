@@ -1,67 +1,37 @@
 import { Link, useLocation } from 'react-router-dom';
+import '../../styles/recruiter.css';
 
-const NAV = [
-  { icon: 'dashboard',  label: 'Dashboard',   to: '/recruiter/dashboard' },
-  { icon: 'business',   label: 'Companies',   to: '/recruiter/onboarding' },
-  { icon: 'work',       label: 'My jobs',     to: '/recruiter/jobs' },
-  { icon: 'people',     label: 'Candidates',   to: '/recruiter/candidates' },
-  { icon: 'bar_chart',  label: 'Reports',      to: '/recruiter/reports' },
+const sections = [
+  ['space_dashboard', 'Dashboard', 'Overview', '/recruiter/dashboard'],
+  ['domain', 'Companies', 'Companies', '/recruiter/onboarding'],
+  ['work_outline', 'My jobs', 'Jobs', '/recruiter/jobs'],
+  ['group', 'Candidates', 'Candidates', '/recruiter/candidates'],
+  ['bar_chart', 'Reports', 'Reports', '/recruiter/reports'],
 ];
-
-const MOBILE_NAV = [
-  { icon: 'dashboard',  label: 'Overview',    to: '/recruiter/dashboard' },
-  { icon: 'business',   label: 'Companies',    to: '/recruiter/onboarding' },
-  { icon: 'work',       label: 'Jobs',         to: '/recruiter/jobs' },
-  { icon: 'people',     label: 'Candidates',   to: '/recruiter/candidates' },
-  { icon: 'bar_chart',  label: 'Reports',      to: '/recruiter/reports' },
-];
-
-function SidebarLink({ icon, label, to, active }) {
-  return (
-    <Link to={to} aria-current={active ? 'page' : undefined} className={`flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
-      active
-        ? 'bg-accent-light text-primary'
-        : 'text-text-secondary hover:bg-surface-container-high hover:text-text-primary'
-    }`}>
-      <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{icon}</span>
-      {label}
-    </Link>
-  );
-}
 
 export default function RecruiterLayout({ children }) {
   const { pathname } = useLocation();
-
   return (
-    <div className="flex min-h-[calc(100vh-60px)] bg-page-bg">
-      {/* Sidebar */}
-      <aside className="hidden md:flex flex-col w-[220px] flex-shrink-0 bg-surface-container-lowest border-r border-border-default sticky top-nav-height h-[calc(100vh-60px)] overflow-y-auto">
-        <div className="p-4 flex flex-col gap-0.5 flex-1">
-          <p className="font-mono text-[10px] font-semibold text-text-muted uppercase tracking-[0.1em] px-3 pb-2 pt-1">
-            Menu
-          </p>
-          {NAV.map(n => (
-            <SidebarLink key={n.to} {...n} active={pathname === n.to || pathname.startsWith(n.to + '/')} />
-          ))}
+    <div className="hiring">
+      <nav aria-label="Recruiter" className="hr-nav">
+        <div className="hr-nav-inner">
+          <div className="hr-nav-label">Hiring workspace</div>
+          {sections.map(([icon, label, short, to]) => {
+            const active = pathname === to || pathname.startsWith(to + '/') ||
+              (pathname === '/post-job' && to === '/recruiter/jobs');
+            return (
+              <Link key={to} to={to} aria-current={active ? 'page' : undefined}>
+                <span className="material-symbols-outlined" aria-hidden="true">{icon}</span>
+                <span className="hr-long">{label}</span>
+                <span className="hr-short">{short}</span>
+              </Link>
+            );
+          })}
         </div>
-      </aside>
-
-      {/* Page body */}
-      <div className="flex-1 min-w-0 pb-16 md:pb-0">{children}</div>
-
-      {/* Mobile bottom nav */}
-      <nav aria-label="Recruiter" className="md:hidden fixed bottom-0 left-0 right-0 bg-surface-container-lowest border-t border-border-default flex z-50">
-        {MOBILE_NAV.map(n => {
-          const active = pathname === n.to || pathname.startsWith(n.to + '/');
-          return (
-            <Link key={n.to} to={n.to} aria-current={active ? 'page' : undefined}
-              className={`flex-1 flex flex-col items-center justify-center py-2 gap-0.5 transition-colors ${active ? 'text-primary' : 'text-text-secondary hover:text-primary'}`}>
-              <span aria-hidden="true" className="material-symbols-outlined text-[22px]">{n.icon}</span>
-              <span className="text-[9px] font-medium">{n.label}</span>
-            </Link>
-          );
-        })}
       </nav>
+      <div className="hr-body">
+        <div className="hr-content">{children}</div>
+      </div>
     </div>
   );
 }

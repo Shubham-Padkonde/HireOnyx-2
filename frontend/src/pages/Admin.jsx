@@ -1,30 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
+import Brand from '../components/layout/Brand';
 import { loadAdminPage } from './admin/adminApi';
 import AdminQueue from './admin/AdminQueue';
 import DecisionDialog from './admin/DecisionDialog';
 import LoadState from './recruiter/LoadState';
+import Icon from './admin/Icon';
+import '../styles/admin.css';
 
 const sections = {
-  overview: ['Overview', 'space_dashboard', 'Review company access first, then check each listing separately.'],
-  recruiters: ['Recruiters', 'business_center', 'Each employer requires a separate authorization. You can also manage account access here.'],
-  jobs: ['Jobs', 'work_outline', 'Check the role, company and requirements before making a listing public.'],
-  reports: ['Reports', 'flag', 'Investigate safety concerns about listings. Treat statements and links as untrusted. Keep reporter information private.'],
-  history: ['History', 'history', 'Review decisions and recent account and security events, newest first. Times use your local time zone.'],
+  overview: ['Overview', 'space_dashboard', 'Review hiring access, listings and safety concerns.'],
+  recruiters: ['Recruiters', 'group', 'Confirm hiring authority separately for each company.'],
+  jobs: ['Jobs', 'work_outline', 'Check the employer, responsibilities and hiring terms before publication.'],
+  reports: ['Reports', 'outlined_flag', 'Treat claims and links as untrusted. Keep reporter information private.'],
+  history: ['History', 'history', 'Account activity and review decisions, newest first. Times use your local time zone.'],
 };
-const action = 'inline-flex items-center justify-center gap-2 min-h-10 py-2 px-3 text-body-sm font-semibold rounded-lg hover:bg-surface-container-low';
-const panel = 'rounded-xl border border-border-default bg-surface-card';
 
-function Icon({ name }) {
-  return <span className="material-symbols-outlined" aria-hidden="true">{name}</span>;
-}
-
-function Unlock() {
+function Unlock({ email }) {
   const { unlockAdmin } = useAuth();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const input = useRef(null);
 
   async function verify(event) {
     event.preventDefault();
@@ -42,70 +41,105 @@ function Unlock() {
     }
   }
 
+  useEffect(() => {
+    if (error && !busy) input.current?.focus();
+  }, [error, busy]);
+
   return (
-    <section className={panel + ' max-w-md mx-auto p-6 sm:p-8 my-12 md:my-24'}>
-      <div className="w-12 h-12 rounded-xl bg-accent-light text-primary grid place-items-center">
-        <Icon name="admin_panel_settings" />
+    <section className="ops-unlock">
+      <div className="ops-gate">
+        <svg width="74" height="64" viewBox="0 0 74 64" fill="none" aria-hidden="true">
+          <g stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+            <g transform="rotate(-12 28 27)">
+              <rect x="6" y="10" width="45" height="33" rx="5" fill="var(--c-bg)" />
+              <path d="M7 17h43v5H7z" fill="currentColor" />
+            </g>
+            <rect x="17" y="18" width="51" height="38" rx="6" fill="var(--c-surface)" />
+            <path d="M25 27h20m-20 5h10" strokeLinecap="round" />
+            <path d="M17 37h51v13q0 6-6 6H23q-6 0-6-6Z" fill="currentColor" />
+          </g>
+          {[26,33,40,47,54,61].map(x => <circle key={x} cx={x} cy="46" r="1.9" fill="var(--c-surface)" />)}
+          <path d="m56 9 12 4v8q0 9-12 15-12-6-12-15v-8z" fill="var(--signal)" />
+          <path d="m51 21 4 4 7-8" stroke="#191a18" strokeWidth="2.5" />
+        </svg>
+        <h1>Unlock admin access</h1>
+        <p>Enter the six-digit code from the authenticator app linked to <bdi>{email}</bdi>.</p>
+        <form onSubmit={verify}>
+          <label htmlFor="admin-code">Authenticator code</label>
+          <input id="admin-code" ref={input} required autoComplete="one-time-code" inputMode="numeric"
+            pattern="[0-9]{6}" maxLength={6} type="text" placeholder="000000" aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'ops-code-error' : undefined}
+            value={code} onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }} disabled={busy} />
+          {error && <p id="ops-code-error" role="alert">{error}</p>}
+          <button type="submit" disabled={busy || code.length !== 6} className="ops-btn ops-primary">
+            {busy ? 'Checking code…' : 'Unlock admin'} <Icon name="arrow_forward" />
+          </button>
+        </form>
+        <p className="ops-expiry"><Icon name="schedule" />Access lasts up to ten minutes. Leaving this panel locks it again.</p>
       </div>
-      <h1 className="mt-6 mb-2 text-2xl font-bold tracking-tight">Unlock admin access</h1>
-      <p className="text-text-secondary text-body-base leading-relaxed">
-        Enter the six-digit code from your authenticator app. Access lasts up to ten minutes. Leaving the panel locks it again.
-      </p>
-      <form className="space-y-4 mt-6" onSubmit={verify}>
-        <label htmlFor="admin-code" className="block font-semibold text-body-base">Authenticator code</label>
-        <input id="admin-code" required autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6}
-          type="text" className="w-full rounded-lg border border-border-strong bg-page-bg p-3 text-center font-mono text-xl tracking-[.35em]"
-          value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} disabled={busy} />
-        {error && <p role="alert" className="text-error text-body-sm">{error}</p>}
-        <button type="submit" disabled={busy || code.length !== 6}
-          className="w-full py-3 px-4 bg-primary-container hover:bg-accent-hover text-white font-semibold rounded-lg text-body-base disabled:opacity-50">
-          {busy ? 'Checking code…' : 'Unlock admin'}
-        </button>
-      </form>
+      <Link className="ops-inline" to="/"><Icon name="arrow_back" />Back to HireOnyx</Link>
     </section>
   );
 }
 
 function Overview({ data }) {
-  const cards = [
-    ['recruiters?status=pending', 'Company requests', data.pending_recruiters, 'Review requests'],
-    ['jobs?status=pending', 'Pending jobs', data.pending_jobs, 'Review jobs'],
-    ['reports?status=pending', 'Pending reports', data.pending_reports, 'Investigate reports'],
+  const queues = [
+    ['recruiters', 'Company requests', data.pending_recruiters, 'Review requests', 'var(--signal)'],
+    ['jobs', 'Pending jobs', data.pending_jobs, 'Review jobs', 'var(--ops-blue)'],
+    ['reports', 'Pending reports', data.pending_reports, 'Investigate reports', 'var(--ops-green)'],
+  ];
+  const total = queues.reduce((sum, row) => sum + (row[2] ?? 0), 0);
+  const share = count => total ? (count ?? 0) / total * 100 : 0;
+  const totals = [
+    ['Recruiter accounts', data.recruiter_accounts, 'recruiters', 'group'],
+    ['Disabled accounts', data.disabled_accounts, 'recruiters?status=disabled', 'person_off'],
+    ['Public jobs', data.open_jobs, 'jobs?status=public', 'work_outline'],
   ];
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-3">
-        {cards.map(([path, title, count, label]) => (
-          <Link key={path} to={'/admin/' + path}
-            className={panel + ' p-6 transition-colors hover:border-primary'}>
-            <h2 className="text-body-base font-semibold">{title}</h2>
-            <div className="font-bold tracking-tight text-4xl mt-3 tabular-nums">{count}</div>
-            <span className="text-primary text-body-sm font-semibold flex items-center gap-2 mt-6">
-              {label}<Icon name="arrow_forward" />
-            </span>
+      <section className="ops-panel ops-overview" aria-label="Pending reviews">
+        <div className="ops-ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true" fill="none" strokeWidth="9">
+            <circle cx="60" cy="60" r="53" stroke="var(--c-s2)" />
+            {queues.map(([key,,count,,color], i) => {
+              const offset = queues.slice(0, i).reduce((sum, row) => sum + share(row[2]), 0);
+              const width = share(count);
+              return width > 0 && <circle key={key} cx="60" cy="60" r="53" transform="rotate(-90 60 60)"
+                stroke={color} pathLength="100" strokeDasharray={width + ' 100'} strokeDashoffset={-offset} />;
+            })}
+          </svg>
+          <strong>{total}</strong>
+          <span>Awaiting review</span>
+        </div>
+        <div className="ops-links">
+          {queues.map(([key, name, count, label, color]) => (
+            <Link key={key} to={'/admin/' + key + '?status=pending'} aria-label={[name, count, label].join(' ')}>
+              <i style={{ background: color }} aria-hidden="true" />
+              <h2>{name}</h2>
+              <strong>{count ?? '—'}</strong>
+              <span>{label} <Icon name="arrow_forward" /></span>
+            </Link>
+          ))}
+        </div>
+      </section>
+      <h2 className="ops-subhead">Accounts and listings</h2>
+      <div className="ops-panel ops-totals">
+        {totals.map(([label, count, path, icon]) => (
+          <Link key={path} to={'/admin/' + path}>
+            <Icon name={icon} />
+            <span>{label}</span>
+            <strong>{count ?? '—'}</strong>
+            <Icon name="arrow_outward" />
           </Link>
         ))}
       </div>
-      <div className={panel + ' mt-5 p-6'}>
-        <h2 className="text-headline-sm">Account and listing totals</h2>
-        <dl className="mt-4 flex flex-col sm:flex-row gap-6">
-          {[
-            ['Recruiter accounts', data.recruiter_accounts, 'recruiters'],
-            ['Disabled accounts', data.disabled_accounts, 'recruiters?status=disabled'],
-            ['Public jobs', data.open_jobs, 'jobs?status=public'],
-          ].map(([label, count, path]) => (
-            <div key={label} className="flex-1">
-              <dt><Link className="text-text-secondary text-body-sm underline underline-offset-4" to={'/admin/' + path}>{label}</Link></dt>
-              <dd className="mt-1 font-bold text-xl tabular-nums">{count}</dd>
-            </div>
-          ))}
-        </dl>
+      <div className="ops-note">
+        <Icon name="verified_user" />
+        <div>
+          <h2>Before approving a recruiter</h2>
+          <p>Check hiring authority through a company contact you found independently. A confirmed email only proves mailbox access. Treat submitted links and notes as untrusted.</p>
+        </div>
       </div>
-      <section className="mt-5 p-5 text-body-base bg-accent-light rounded-xl leading-relaxed">
-        <h2 className="text-primary font-semibold mb-1">Before approving a recruiter</h2>
-        Check the recruiter’s hiring authority through a company contact you obtained independently.
-        A confirmed mailbox proves only email access. Treat submitted links and notes as untrusted.
-      </section>
     </>
   );
 }
@@ -138,18 +172,16 @@ function AdminPage({ page }) {
   }
 
   return (
-    <section className="min-w-0">
-      <div className="flex items-start justify-between gap-2 mb-6">
-        <div>
-          <h1 ref={heading} tabIndex={-1} className="text-2xl md:text-3xl font-bold tracking-tight">{title}</h1>
-          <p className="text-body-base text-text-secondary mt-2 max-w-xl">{description}</p>
-        </div>
-        <button type="button" disabled={loading} className={action + ' bg-surface-card border border-border-default'}
+    <section className="ops-page">
+      <header className="ops-heading">
+        <h1 ref={heading} tabIndex={-1}>{title}</h1>
+        <button type="button" disabled={loading} className="ops-btn"
           onClick={() => refresh()} aria-label="Refresh">
-          <Icon name="refresh" /><span className="hidden sm:inline">Refresh</span>
+          <Icon name="refresh" /><span>Refresh</span>
         </button>
-      </div>
-      {notice && <p role="status" className="mb-4 p-3 rounded-lg text-body-base bg-score-high-bg text-score-high-text">{notice}</p>}
+        <p>{description}</p>
+      </header>
+      {notice && <p role="status" className="ops-success"><Icon name="check_circle" />{notice}</p>}
       {loading || result.error ? (
         <LoadState error={loading ? null : result.error} label={title.toLowerCase()} reload={() => refresh()} />
       ) : page === 'overview' ? (
@@ -165,53 +197,54 @@ function AdminPage({ page }) {
 
 export default function Admin() {
   const { profile, adminActive, lockAdmin, logout } = useAuth();
+  const theme = useTheme();
   const navigate = useNavigate();
   if (!profile?.is_reviewer) return <Navigate to="/" replace />;
   return (
-    <div className="min-h-screen text-text-primary bg-page-bg [overflow-wrap:anywhere]">
-      <header className="bg-surface-card border-b border-border-default">
-        <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-primary-container text-white rounded-lg grid place-items-center"><Icon name="shield" /></div>
-            <span className="font-bold text-lg tracking-tight">HireOnyx <span className="text-primary">Admin</span></span>
-            <span className="px-2 py-1 rounded-md bg-score-low-bg text-score-low-text text-xs font-semibold">Demo</span>
-          </div>
-          <div className="flex items-center gap-1 flex-wrap">
-            {adminActive && (
-              <button type="button" onClick={() => lockAdmin()} className={action}>
-                <Icon name="lock" />Lock admin
-              </button>
-            )}
-            <button type="button" onClick={() => { logout(); navigate('/', { replace: true }); }} className={action}>Sign out</button>
-          </div>
+    <div className="ops">
+      <header className="ops-bar">
+        <div className="ops-brand"><Brand /><span>Admin</span></div>
+        <div className="ops-actions">
+          {theme && <button type="button" className="ops-quiet" onClick={theme.toggle}
+            aria-label={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+            <Icon name={theme.dark ? 'light_mode' : 'dark_mode'} />
+          </button>}
+          {adminActive && (
+            <button type="button" onClick={() => lockAdmin()} className="ops-btn" aria-label="Lock admin" title="Lock admin">
+              <Icon name="lock" /><span>Lock admin</span>
+            </button>
+          )}
+          <button type="button" onClick={() => { logout(); navigate('/', { replace: true }); }}
+            className="ops-quiet" aria-label="Sign out" title="Sign out">
+            <Icon name="logout" /><span>Sign out</span>
+          </button>
         </div>
       </header>
-
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5">
-        <div className="flex items-center justify-between gap-3 flex-wrap text-text-secondary text-body-sm mb-6">
-          <Link to="/" className="flex items-center gap-2 hover:text-primary"><Icon name="arrow_back" />Back to HireOnyx</Link>
-          <span>Signed in as <bdi>{profile.email}</bdi></span>
-        </div>
-        {!adminActive ? <Unlock /> : (
-          <div className="grid gap-6 lg:grid-cols-[210px_minmax(0,1fr)] pb-16">
-            <nav aria-label="Admin" className="grid grid-cols-2 md:grid-cols-5 lg:grid-cols-1 h-fit gap-1 p-1.5 bg-surface-card border border-border-default rounded-xl">
+      {!adminActive ? <Unlock email={profile.email} /> : (
+        <div className="ops-layout">
+          <aside className="ops-side">
+            <Link to="/" className="ops-back" aria-label="Back to HireOnyx"><Icon name="arrow_back" /><span>Back to HireOnyx</span></Link>
+            <nav aria-label="Admin">
               {Object.entries(sections).map(([key, [name, icon]]) => (
-                <NavLink key={key} end to={key === 'overview' ? '/admin' : '/admin/' + key}
-                  className={({ isActive }) => 'flex gap-2 items-center px-2 sm:px-3 py-3 rounded-lg text-body-base font-medium ' +
-                    (isActive ? 'bg-accent-light text-primary' : 'text-text-secondary hover:bg-surface-container-low')}>
+                <NavLink key={key} end to={key === 'overview' ? '/admin' : '/admin/' + key}>
                   <Icon name={icon} />{name}
                 </NavLink>
               ))}
             </nav>
-            <Routes>
-              {Object.keys(sections).map(page => (
-                <Route key={page} path={page === 'overview' ? '/' : page} element={<AdminPage key={page} page={page} />} />
-              ))}
-              <Route path="*" element={<Navigate to="/admin" replace />} />
-            </Routes>
-          </div>
-        )}
-      </div>
+            <div className="ops-reviewer">
+              <Icon name="admin_panel_settings" />
+              <span>Reviewer</span>
+              <bdi>{profile.email}</bdi>
+            </div>
+          </aside>
+          <Routes>
+            {Object.keys(sections).map(page => (
+              <Route key={page} path={page === 'overview' ? '/' : page} element={<AdminPage key={page} page={page} />} />
+            ))}
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Routes>
+        </div>
+      )}
     </div>
   );
 }

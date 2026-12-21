@@ -3,9 +3,24 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { api } from '../../lib/api';
 import { MAX_COVER, MAX_RESUME } from '../../lib/matching';
 import PdfImport from '../ai/PdfImport';
+import '../../styles/application.css';
 
-const textareaCls = 'w-full px-3 py-2.5 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all resize-y leading-relaxed';
-const labelCls = 'block text-body-sm font-semibold text-text-primary mb-1.5';
+function TextField({ id, label, limit, value, onChange, ...props }) {
+  const over = value.length > limit;
+  const counterId = id + '-length';
+  return (
+    <div className="ap-field">
+      <div className="ap-label">
+        <label htmlFor={id}>{label}</label>
+        <span id={counterId} className={over ? 'ap-over' : undefined}>
+          {value.length.toLocaleString('en-IN')} / {limit.toLocaleString('en-IN')}
+        </span>
+      </div>
+      <textarea id={id} value={value} onChange={event => onChange(event.target.value)}
+        aria-invalid={over} aria-describedby={counterId} {...props} />
+    </div>
+  );
+}
 
 export default function ApplyModal({ job, onClose, onSuccess }) {
   const [coverLetter, setCoverLetter] = useState('');
@@ -39,71 +54,55 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
   return (
     <Dialog.Root open onOpenChange={open => { if (!open && !loading) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
-        <Dialog.Content
-          onPointerDownOutside={event => event.preventDefault()}
-          className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-[600px] max-h-[90dvh] overflow-y-auto bg-surface-card border border-border-default rounded-xl shadow-2xl p-5 md:p-6">
-          <div className="flex items-start justify-between gap-3 mb-2">
-            <Dialog.Title className="font-semibold text-[20px] text-text-primary break-words min-w-0">
-              Apply for {job.title} at {job.company}
-            </Dialog.Title>
-            <Dialog.Close disabled={loading} aria-label="Close application" className="text-text-secondary">
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
-            </Dialog.Close>
-          </div>
-          <Dialog.Description className="text-body-sm text-text-secondary mb-4">
-            Use fictional details. When you submit, HireOnyx stores your application.
-            The recruiter can read your name, email, résumé text and cover letter. No PDF is attached.
-          </Dialog.Description>
-
-          <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4">
+        <Dialog.Overlay className="ap-overlay" />
+        <Dialog.Content className="ap-dialog" onPointerDownOutside={event => event.preventDefault()}>
+          <header className="ap-dialog-header">
             <div>
-              <label htmlFor="cover" className={labelCls}>Cover Letter (optional)</label>
-              <textarea rows={3} id="cover" disabled={loading}
-                value={coverLetter} onChange={event => setCoverLetter(event.target.value)}
-                aria-invalid={coverLetter.length > MAX_COVER}
-                placeholder="Tell us why you're a great fit…" className={textareaCls} />
-              <p className="text-body-sm text-text-secondary">{coverLetter.length} / 5,000</p>
+              <Dialog.Title>Apply for {job.title}</Dialog.Title>
+              <Dialog.Description>{job.company}{job.location && ' · ' + job.location}</Dialog.Description>
             </div>
-            <PdfImport label={resumeText ? 'Replace text from PDF' : 'Import text from PDF'}
-              disabled={loading}
-              hint="Try a different PDF or paste text below."
-              onBusy={setImporting}
-              onParsed={({ rawText }) => {
-                setResumeText(rawText);
-                setImported(true);
-                setError('');
-              }} />
-            <div>
-              <label htmlFor="resume" className={labelCls}>Paste text or edit your résumé preview (required)</label>
+            <Dialog.Close disabled={loading} aria-label="Close application" className="ap-close">
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
+            </Dialog.Close>
+          </header>
+
+          <form onSubmit={handleSubmit} autoComplete="off">
+            <div className="ap-body">
+              <p className="ap-note">
+                <strong>Use fictional details.</strong> HireOnyx stores your application when you submit.
+                The recruiter sees your name, email, résumé text and cover letter. No PDF is attached.
+              </p>
+              <PdfImport label={resumeText ? 'Replace text from PDF' : 'Import text from PDF'}
+                disabled={loading} hint="Try another PDF or paste text below."
+                onBusy={setImporting}
+                onParsed={({ rawText }) => {
+                  setResumeText(rawText);
+                  setImported(true);
+                  setError('');
+                }} />
               {imported && (
-                <p role="status" className="text-body-sm text-text-secondary mb-2">
+                <p role="status" className="ap-note">
                   Imported text. Check for missing content and formatting errors before submitting.
                 </p>
               )}
-              <textarea id="resume" rows={7} required disabled={loading || importing}
-                value={resumeText} onChange={event => setResumeText(event.target.value)}
-                aria-invalid={resumeText.length > MAX_RESUME}
-                placeholder="Paste your résumé text here…" className={textareaCls} />
-              <p className="text-body-sm text-text-secondary">{resumeText.length} / 30,000</p>
+              <TextField id="resume" label="Résumé text (required)" aria-label="Résumé text (required) — Paste text or edit your imported résumé"
+                rows={5} required disabled={loading || importing} value={resumeText} onChange={setResumeText}
+                limit={MAX_RESUME} placeholder="Paste your résumé or edit the text imported from your PDF." />
+              <TextField id="cover" label="Cover Letter (optional)" rows={3}
+                disabled={loading} value={coverLetter} onChange={setCoverLetter} limit={MAX_COVER}
+                placeholder="What would you like the hiring team to know?" />
+              <p className="ap-note">
+                We’ll email your verified address when you apply and when the recruiter updates your status.
+              </p>
             </div>
-
-            <p className="text-body-sm text-text-secondary">
-              We’ll email your verified address when you apply and when the recruiter changes your application status.
-            </p>
-            {tooLong && <p role="alert" className="text-body-sm text-error">Shorten the text to fit the limits above.</p>}
-            {error && <p role="alert" className="text-body-sm text-error">{error}</p>}
-
-            <div className="flex items-center justify-end flex-wrap gap-3 border-t border-border-default pt-4">
-              <Dialog.Close type="button" disabled={loading}
-                className="h-10 px-4 border border-border-default text-text-primary font-medium text-[14px] rounded-lg hover:bg-surface-container-low">
-                Cancel
-              </Dialog.Close>
-              <button type="submit" disabled={loading || importing || tooLong}
-                className="h-10 px-4 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 disabled:opacity-50">
+            <footer className="ap-actions">
+              {tooLong && <p role="alert">Shorten the text to fit the limits above.</p>}
+              {error && <p role="alert">{error}</p>}
+              <Dialog.Close type="button" disabled={loading} className="ap-btn">Cancel</Dialog.Close>
+              <button type="submit" disabled={loading || importing || tooLong} className="ap-btn ap-btn-primary">
                 {loading ? 'Submitting…' : 'Submit Application'}
               </button>
-            </div>
+            </footer>
           </form>
         </Dialog.Content>
       </Dialog.Portal>

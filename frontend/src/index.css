@@ -22,36 +22,32 @@
   src: url('@fontsource/material-symbols-outlined/files/material-symbols-outlined-latin-400-normal.woff2') format('woff2');
 }
 
-/* ── CSS Custom Properties ── all theme tokens live here ── */
 :root {
-  /* Surfaces */
-  --c-bg:       #F4F3EF;
-  --c-surface:  #FFFFFF;
-  --c-s0:       #FFFFFF;   /* surface-container-lowest */
-  --c-s1:       #f5f4f0;   /* surface-container-low   */
-  --c-s2:       #efeeea;   /* surface-container       */
-  --c-s3:       #e9e8e4;   /* surface-container-high  */
-  --c-s4:       #e3e2df;   /* surface-container-highest */
-  --c-elevated: #F9F9F7;
-  --c-dim:      #dbdad6;
-
-  /* Borders */
-  --c-border:        #E4E4E0;
-  --c-border-strong: #C9C9C4;
-  --c-outline:       #737686;
-  --c-outline-var:   #c3c5d7;
-
-  /* Text */
-  --c-text:        #0D0D0C;
-  --c-text-muted:  #6B6B68;
-  --c-text-subtle: #A3A3A0;
-
-  /* Brand */
-  --c-primary:           #003fb1;
-  --c-primary-container: #1a56db;
-  --c-on-primary:        #ffffff;
-  --c-accent-light:      #EEF2FF;
-  --c-error:             #ba1a1a;
+  color-scheme: light;
+  --gutter: clamp(18px, 5vw, 90px);
+  --signal: #ff532a;
+  --signal-text: #b73513;
+  --c-bg: #f8f8f6;
+  --c-surface: #fff;
+  --c-s0: #fff;
+  --c-s1: #f4f4f1;
+  --c-s2: #eeefec;
+  --c-s3: #e7e8e3;
+  --c-s4: #dedfdb;
+  --c-elevated: #fcfcfb;
+  --c-dim: #d7d8d2;
+  --c-border: #e1e1dd;
+  --c-border-strong: #c6c7c2;
+  --c-outline: #777874;
+  --c-outline-var: #b3b3ad;
+  --c-text: #191a18;
+  --c-text-muted: #5b5d58;
+  --c-text-subtle: #686963;
+  --c-primary: #191a18;
+  --c-primary-container: #191a18;
+  --c-on-primary: #fff;
+  --c-accent-light: #f2f2ee;
+  --c-error: #b5211b;
 
   /* Score — light mode */
   --c-score-high-bg:     #F0FDF4;
@@ -69,36 +65,31 @@
 }
 
 html.dark {
-  /* Surfaces — deep onyx */
-  --c-bg:       #0d0f0d;
-  --c-surface:  #1f201e;
-  --c-s0:       #0d0f0d;
-  --c-s1:       #1b1c1a;
-  --c-s2:       #1f201e;
-  --c-s3:       #292a28;
-  --c-s4:       #343533;
-  --c-elevated: #1f201e;
-  --c-dim:      #121412;
+  color-scheme: dark;
+  --signal-text: #ff997f;
+  --c-bg: #141513;
+  --c-surface: #1c1d1a;
+  --c-s0: #191a18;
+  --c-s1: #232420;
+  --c-s2: #292a27;
+  --c-s3: #30312e;
+  --c-s4: #383936;
+  --c-elevated: #222320;
+  --c-dim: #11120f;
+  --c-border: #363733;
+  --c-border-strong: #52534e;
+  --c-outline: #8c8e87;
+  --c-outline-var: #61635b;
+  --c-text: #fafaf7;
+  --c-text-muted: #bfc0bb;
+  --c-text-subtle: #a1a29e;
+  --c-primary: #fafaf7;
+  --c-primary-container: #373934;
+  --c-on-primary: #181917;
+  --c-accent-light: #30322e;
+  --c-error: #ffb4ab;
 
-  /* Borders */
-  --c-border:        #2a2a28;
-  --c-border-strong: #434654;
-  --c-outline:       #8d90a0;
-  --c-outline-var:   #434654;
-
-  /* Text */
-  --c-text:        #e3e2df;
-  --c-text-muted:  #c3c5d7;
-  --c-text-subtle: #8d90a0;
-
-  /* Brand — lavender primary in dark */
-  --c-primary:           #b5c4ff;
-  --c-primary-container: #1a56db;
-  --c-on-primary:        #00297a;
-  --c-accent-light:      rgba(181,196,255,0.12);
-  --c-error:             #ffb4ab;
-
-  /* Score — dark mode (Stitch dark DESIGN.md) */
+  /* Scores */
   --c-score-high-bg:     rgba(34,197,94,0.10);
   --c-score-high-text:   #22C55E;
   --c-score-high-border: rgba(34,197,94,0.25);
@@ -118,7 +109,7 @@ html.dark {
 
 html, body {
   font-family: 'Inter', sans-serif;
-  overflow-x: hidden;
+
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -158,7 +149,7 @@ body {
 
 /* ── Selection ── */
 ::selection {
-  background: var(--c-primary-container);
+  background: var(--c-primary);
   color: var(--c-on-primary);
 }
 
@@ -173,7 +164,7 @@ input[type=range] { accent-color: var(--c-primary-container); }
 
 /* ── Focus ring ── */
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 2px solid var(--c-primary-container);
+  outline: 2px solid var(--signal-text);
   outline-offset: 2px;
 }
 
@@ -184,11 +175,11 @@ button:focus:not(:focus-visible) { outline: none; }
 html {
   scroll-padding-top: 60px; /* nav-height */
   max-width: 100vw;
-  overflow-x: hidden;
+
 }
 body {
   max-width: 100vw;
-  overflow-x: hidden;
+
 }
 
 /* Prevent iOS Safari from zooming into inputs smaller than 16px */

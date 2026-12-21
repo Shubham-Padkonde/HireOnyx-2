@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom';
+import Brand from './Brand';
 
 export default function Footer() {
   return (
-    <footer className="border-t border-border-default bg-surface-card">
-      <div className="max-w-6xl mx-auto flex justify-between gap-4 px-5 py-7 text-body-sm text-text-secondary">
-        <span>HireOnyx · Demo</span>
-        <Link to="/privacy" className="underline underline-offset-2 hover:text-primary">How data is used</Link>
+    <footer className="hx-footer">
+      <div className="hx-wrap">
+        <Link to="/"><Brand /></Link>
+        <span>Demo only · Use a test inbox and fictional data.</span>
+        <Link to="/privacy">How data is used</Link>
       </div>
     </footer>
   );
