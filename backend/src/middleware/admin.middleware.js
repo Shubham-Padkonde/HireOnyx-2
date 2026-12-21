@@ -1,0 +1,47 @@
+const { createHash } = require('node:crypto');
+const { TOTP } = require('otpauth');
+const pool = require('../db/pool');
+
+function authenticator(userId) {
+  // Private, operator-provisioned map. One unique 160-bit seed per reviewer.
+  // Access needs both a current grant in the database and an independent seed.
+  try {
+    const secrets = JSON.parse(process.env.ADMIN_TOTP_SECRETS || '{}');
+    const seed = secrets[userId];
+    if (typeof seed !== 'string' || !/^[A-Z2-7]{32}$/.test(seed) ||
+        Object.values(secrets).filter(value => value === seed).length !== 1) return null;
+    return new TOTP({ secret: seed, digits: 6, period: 30 });
+  } catch {
+    return null;
+  }
+}
+
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+async function checkReviewer(client, req, lock) {
+  if (!req.user.is_reviewer || !req.adminDigest || !authenticator(req.user.id)) return false;
+  const { rowCount } = await client.query(
+    `SELECT r.user_id FROM reviewers r
+       JOIN admin_sessions s USING (user_id)
+       JOIN users u ON u.id = r.user_id
+      WHERE r.user_id = $1 AND s.login_id = $2 AND s.token_digest = $3
+        AND u.session_version = $4 AND u.disabled_at IS NULL
+        AND s.expires_at > clock_timestamp()
+      ${lock ? 'FOR SHARE OF r, s, u' : ''}`,
+    [req.user.id, req.loginId, req.adminDigest, req.sessionVersion]
+  );
+  return rowCount === 1;
+}
+
+const lockReviewer = (client, req) => checkReviewer(client, req, true);
+
+async function requireAdmin(req, res, next) {
+  const value = req.get('X-Admin-Session');
+  if (value && /^[a-f0-9]{64}$/.test(value)) req.adminDigest = digest(value);
+  if (!(await checkReviewer(pool, req, false))) {
+    return res.status(403).json({ success: false, code: 'ADMIN_LOCKED', error: 'Unlock admin access to continue.' });
+  }
+  return next();
+}
+
+module.exports = { authenticator, digest, lockReviewer, requireAdmin };

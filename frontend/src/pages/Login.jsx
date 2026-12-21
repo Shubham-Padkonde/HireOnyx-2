@@ -35,7 +35,7 @@ export default function Login() {
             HireOnyx
           </Link>
 
-          <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">Welcome back</h1>
+          <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">{state?.from?.startsWith?.('/admin') ? 'Admin sign-in' : 'Welcome back'}</h1>
           <p className="text-body-sm text-text-secondary mb-7">This demo signs you out on refresh or after one hour.</p>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">

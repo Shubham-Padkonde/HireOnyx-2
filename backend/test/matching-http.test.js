@@ -1,3 +1,4 @@
+const { seedCompany } = require('./onboarding-fixtures');
 const assert = require('node:assert/strict');
 const { integration, signup, request, pool } = require('./helpers');
 const { reserveCall } = require('../src/services/modelScorer');
@@ -20,6 +21,7 @@ integration('only the current open listings can be compared, with bounded, typed
   const seeker = await signup('seeker');
   const owner = await signup('recruiter');
   const reviewer = await signup('recruiter');
+  await seedCompany(owner, reviewer, 'Demo Co');
   const profile = { skills: ['React'] };
   const { rows } = await pool.query(
     `INSERT INTO jobs (recruiter_id, title, company, type, location, description, requirements, skills_required)
@@ -32,10 +34,6 @@ integration('only the current open listings can be compared, with bounded, typed
   const single = body => post(seeker.token, 'match-single', body);
   const batch = body => post(seeker.token, 'match-jobs', body);
   assert.equal((await single({ profile, jobId })).status, 404);
-  await pool.query(
-    'UPDATE company_memberships SET verified_email=$1, verified_by=$2, verified_at=now() WHERE recruiter_id=$3',
-    [owner.profile.email, reviewer.profile.id, owner.profile.id]
-  );
   await pool.query(
     "UPDATE jobs SET review_status='approved', reviewed_by=$1, reviewed_at=now() WHERE recruiter_id=$2",
     [reviewer.profile.id, owner.profile.id]

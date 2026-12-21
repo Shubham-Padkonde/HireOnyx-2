@@ -54,7 +54,8 @@ integration('Upgrading preserves existing applications and quarantines old listi
 
     await client.query(`
       INSERT INTO reviewers (user_id) SELECT id FROM users WHERE email='reviewer@example.test';
-      UPDATE company_memberships SET verified_email='demo@example.test', verified_by=(SELECT user_id FROM reviewers),
+      UPDATE users SET verified_email=email;
+      UPDATE company_memberships SET review_status='approved', verified_email='demo@example.test', verified_by=(SELECT user_id FROM reviewers),
         verified_at=now();
       UPDATE jobs SET review_status='approved', reviewed_by=(SELECT user_id FROM reviewers), reviewed_at=now();
     `);
@@ -62,6 +63,7 @@ integration('Upgrading preserves existing applications and quarantines old listi
     assert.equal((await client.query('SELECT * FROM public_jobs')).rowCount, 1);
     await client.query("UPDATE users SET email='changed@example.test' WHERE email='demo@example.test'");
     assert.equal((await client.query('SELECT * FROM approved_jobs')).rowCount, 0);
+    await client.query("UPDATE users SET email='demo@example.test' WHERE email='changed@example.test'");
     await client.query("UPDATE jobs SET description='Changed content'");
     assert.equal((await client.query('SELECT * FROM jobs')).rows[0].review_status, 'pending');
   } finally {

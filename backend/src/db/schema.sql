@@ -20,6 +20,20 @@ CREATE TABLE IF NOT EXISTS users (
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_email text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at timestamptz;
+
+-- One live work-email challenge per account. Keep only a keyed digest and
+-- up to five send times for a rolling one-hour limit across API replicas.
+CREATE TABLE IF NOT EXISTS email_challenges (
+  user_id          uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  challenge_id     uuid NOT NULL,
+  code_digest      bytea CHECK (octet_length(code_digest) = 32),
+  expires_at       timestamptz NOT NULL,
+  attempts_left    integer NOT NULL CHECK (attempts_left BETWEEN 0 AND 5),
+  sent_at          timestamptz[] NOT NULL CHECK (cardinality(sent_at) BETWEEN 1 AND 5)
+);
+
 -- Never silently merge existing identities or let a case-insensitive lookup
 -- choose an arbitrary account when upgrading a previously case-sensitive DB.
 DO $$
@@ -47,6 +61,34 @@ CREATE TABLE IF NOT EXISTS profiles (
 CREATE TABLE IF NOT EXISTS reviewers (
   user_id      uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   granted_at   timestamptz NOT NULL DEFAULT now()
+);
+
+-- Elevated admin sessions are short-lived and distinct from normal sign-in.
+-- The runtime cannot grant reviewer access. TOTP seeds live outside PostgreSQL.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS account_revision integer NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  user_id uuid PRIMARY KEY REFERENCES reviewers(user_id) ON DELETE CASCADE,
+  last_counter bigint NOT NULL DEFAULT -1,
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+  window_start timestamptz NOT NULL DEFAULT now(),
+  token_digest text,
+  login_id uuid,
+  expires_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS account_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor_id uuid NOT NULL,
+  user_id uuid NOT NULL CHECK (user_id <> actor_id),
+  action text NOT NULL CHECK (action IN ('disabled','enabled')),
+  reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 10 AND 500),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS admin_access_events (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor_id uuid NOT NULL,
+  action text NOT NULL CHECK (action IN ('unlocked','locked','login_failed','rate_limited')),
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS company_memberships (
@@ -82,11 +124,38 @@ ALTER TABLE jobs ADD COLUMN IF NOT EXISTS review_status text NOT NULL DEFAULT 'p
   CHECK (review_status IN ('pending', 'approved', 'rejected'));
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS reviewed_by uuid CHECK (reviewed_by <> recruiter_id);
 ALTER TABLE jobs ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_review_status_check;
+ALTER TABLE jobs ADD CONSTRAINT jobs_review_status_check
+  CHECK (review_status IN ('pending', 'approved', 'rejected', 'revoked'));
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS review_reason text;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1;
 UPDATE jobs SET is_active = false WHERE is_active IS NULL;
 ALTER TABLE jobs ALTER COLUMN is_active SET NOT NULL;
 
 INSERT INTO company_memberships (recruiter_id, company)
 SELECT DISTINCT recruiter_id, company FROM jobs ON CONFLICT DO NOTHING;
+
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS position text;
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS website text;
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS evidence text;
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS review_status text NOT NULL DEFAULT 'pending'
+  CHECK (review_status IN ('pending', 'approved', 'rejected', 'revoked'));
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS review_reason text;
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS submitted_at timestamptz;
+ALTER TABLE company_memberships ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1;
+
+-- A link auto-created by the old posting flow was never an onboarding request.
+-- Mark it for resubmission once and require a fresh review of its listings.
+UPDATE jobs j SET review_status='pending', reviewed_by=NULL, reviewed_at=NULL,
+  review_reason=NULL, revision=j.revision+1
+FROM company_memberships m WHERE m.recruiter_id=j.recruiter_id AND m.company=j.company
+  AND m.submitted_at IS NULL AND j.review_status='approved';
+UPDATE company_memberships SET review_status='rejected', submitted_at=now(),
+  review_reason='Complete onboarding and submit your company details for review.',
+  verified_at=NULL, verified_by=NULL, verified_email=NULL WHERE submitted_at IS NULL;
+ALTER TABLE company_memberships ALTER COLUMN submitted_at SET DEFAULT now();
+ALTER TABLE company_memberships ALTER COLUMN submitted_at SET NOT NULL;
 
 DO $$
 BEGIN
@@ -99,24 +168,6 @@ BEGIN
     );
   END IF;
 END $$;
-
--- Any future content edit also needs a new review. Pausing or resuming a
--- listing never changes its approval. Exact names avoid transferring a
--- membership to another (even similarly named) employer.
-CREATE OR REPLACE FUNCTION queue_job_review() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  INSERT INTO company_memberships (recruiter_id, company)
-  VALUES (NEW.recruiter_id, NEW.company) ON CONFLICT DO NOTHING;
-  NEW.review_status := 'pending';
-  NEW.reviewed_by := NULL;
-  NEW.reviewed_at := NULL;
-  RETURN NEW;
-END $$;
-
-CREATE OR REPLACE TRIGGER queue_job_review
-  BEFORE INSERT OR UPDATE OF recruiter_id, company, title, location, type, description,
-    requirements, skills_required, salary_min, salary_max ON jobs
-  FOR EACH ROW EXECUTE FUNCTION queue_job_review();
 
 -- Audit independent decisions by ID. Keep the history even when a reviewer's
 -- privileges are removed. Do not copy names, email addresses or résumés.
@@ -133,13 +184,107 @@ CREATE TABLE IF NOT EXISTS review_events (
   CHECK (mailbox_verified = (action = 'company_verified') AND authority_verified = mailbox_verified)
 );
 
+ALTER TABLE review_events ADD COLUMN IF NOT EXISTS reason text;
+-- Never label an earlier decision with the title of a later resubmission.
+-- Historical events without a snapshot keep a NULL title and their job ID.
+ALTER TABLE review_events ADD COLUMN IF NOT EXISTS job_title text;
+CREATE OR REPLACE FUNCTION snapshot_review_title() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  SELECT title INTO NEW.job_title FROM jobs WHERE id=NEW.job_id;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER snapshot_review_title BEFORE INSERT ON review_events
+  FOR EACH ROW WHEN (NEW.job_id IS NOT NULL) EXECUTE FUNCTION snapshot_review_title();
+ALTER TABLE review_events DROP CONSTRAINT IF EXISTS review_events_action_check;
+ALTER TABLE review_events DROP CONSTRAINT IF EXISTS review_events_check;
+ALTER TABLE review_events ADD CONSTRAINT review_events_action_check CHECK (
+  (job_id IS NULL AND action IN ('company_verified', 'company_rejected', 'company_revoked')) OR
+  (job_id IS NOT NULL AND action IN ('job_approved', 'job_rejected', 'job_revoked'))
+);
+ALTER TABLE review_events DROP CONSTRAINT IF EXISTS review_events_reason_check;
+-- Preserve old decisions that predate required explanations.
+ALTER TABLE review_events ADD CONSTRAINT review_events_reason_check CHECK (
+  action IN ('company_verified', 'job_approved') OR
+  (reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 1000)
+) NOT VALID;
+
 CREATE OR REPLACE VIEW recruitment_links AS
 SELECT m.id AS membership_id, m.recruiter_id, m.company,
        u.email AS recruiter_email, p.full_name AS recruiter_name,
-       (p.role = 'recruiter' AND m.verified_email = u.email) IS TRUE AS company_verified
+       (p.role = 'recruiter' AND u.disabled_at IS NULL AND u.verified_email = u.email
+         AND m.review_status = 'approved' AND m.verified_email = u.email
+         AND m.verified_by IS NOT NULL) IS TRUE AS company_verified,
+       (u.verified_email = u.email) IS TRUE AS email_verified, u.disabled_at,
+       m.position, m.website, m.evidence, m.review_status, m.review_reason,
+       m.submitted_at, m.reviewed_at, m.revision
 FROM company_memberships m
 JOIN users u ON u.id = m.recruiter_id
 JOIN profiles p ON p.id = m.recruiter_id;
+
+-- Lock in account, membership, then listing order for writes involving
+-- multiple rows. Authorization cannot be supplied in the request body.
+CREATE OR REPLACE FUNCTION queue_job_review() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM 1 FROM users WHERE id=NEW.recruiter_id FOR SHARE;
+  PERFORM 1 FROM recruitment_links
+    WHERE recruiter_id=NEW.recruiter_id AND company=NEW.company AND company_verified FOR SHARE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Company approval required' USING ERRCODE = 'HX003';
+  END IF;
+  NEW.review_status := 'pending';
+  NEW.reviewed_by := NULL;
+  NEW.reviewed_at := NULL;
+  NEW.review_reason := NULL;
+  NEW.revision := CASE WHEN TG_OP='INSERT' THEN 1 ELSE OLD.revision+1 END;
+  RETURN NEW;
+END $$;
+
+CREATE OR REPLACE TRIGGER queue_job_review
+  BEFORE INSERT OR UPDATE OF recruiter_id, company, title, location, type, description,
+    requirements, skills_required, salary_min, salary_max ON jobs
+  FOR EACH ROW EXECUTE FUNCTION queue_job_review();
+
+-- A decision made from a stale view of publication state must be retried.
+CREATE OR REPLACE FUNCTION bump_pause_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.revision := OLD.revision+1;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER bump_pause_revision BEFORE UPDATE OF is_active ON jobs
+  FOR EACH ROW WHEN (NEW.is_active IS DISTINCT FROM OLD.is_active)
+  EXECUTE FUNCTION bump_pause_revision();
+
+-- Caller locks the recruiter account first. Revoking authority must invalidate
+-- every listing approval, even when the same company is approved again later.
+CREATE OR REPLACE FUNCTION revoke_recruiter_memberships(
+  p_recruiter_id uuid, p_reviewer_id uuid, p_reason text, p_membership_id uuid DEFAULT NULL
+) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+  link record;
+BEGIN
+  IF p_recruiter_id = p_reviewer_id OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 1 AND 1000 THEN
+    RAISE EXCEPTION 'Invalid revocation';
+  END IF;
+  FOR link IN
+    UPDATE company_memberships SET review_status='revoked', review_reason=p_reason, reviewed_at=now(),
+      verified_by=NULL, verified_email=NULL, verified_at=NULL, revision=revision+1
+    WHERE recruiter_id=p_recruiter_id AND review_status='approved'
+      AND (p_membership_id IS NULL OR id=p_membership_id)
+    RETURNING id, company
+  LOOP
+    INSERT INTO review_events (reviewer_id, membership_id, action, reason)
+      VALUES (p_reviewer_id, link.id, 'company_revoked', p_reason);
+    WITH revoked AS (
+      UPDATE jobs SET review_status='revoked', review_reason=p_reason, reviewed_by=p_reviewer_id,
+        reviewed_at=now(), revision=revision+1
+      WHERE recruiter_id=p_recruiter_id AND company=link.company AND review_status='approved'
+      RETURNING id
+    )
+    INSERT INTO review_events (reviewer_id, membership_id, job_id, action, reason)
+      SELECT p_reviewer_id, link.id, id, 'job_revoked', p_reason FROM revoked;
+  END LOOP;
+END $$;
+REVOKE EXECUTE ON FUNCTION revoke_recruiter_memberships(uuid, uuid, text, uuid) FROM PUBLIC;
 
 -- Recruiter access to existing applicants continues during a pause only.
 -- Revoking the company link, changing the work email or rejecting a job
@@ -164,16 +309,84 @@ CREATE TABLE IF NOT EXISTS applications (
   UNIQUE (job_id, seeker_id)
 );
 
--- Lock every row underlying the visibility decision until insertion commits.
--- If a concurrent pause, rejection or revocation got the lock first, PostgreSQL
--- waits and checks the updated row before allowing this application.
-CREATE OR REPLACE FUNCTION check_open_application() RETURNS trigger LANGUAGE plpgsql AS $$
+-- A report never changes publication on its own. Keep the reporter ID for
+-- deduplication and conflict checks only, separate from the admin projection.
+CREATE TABLE IF NOT EXISTS job_reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  seeker_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  job_snapshot jsonb NOT NULL,
+  category text NOT NULL CHECK (category IN ('fee_request','fraud','inappropriate','other')),
+  details text CHECK (length(details) <= 1000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','dismissed','revoked')),
+  reason text CHECK (length(btrim(reason)) BETWEEN 1 AND 1000),
+  reviewed_by uuid CHECK (reviewed_by <> seeker_id),
+  reviewed_at timestamptz,
+  UNIQUE (job_id, seeker_id),
+  CHECK ((status='pending' AND num_nonnulls(reason, reviewed_by, reviewed_at)=0) OR
+         (status<>'pending' AND num_nonnulls(reason, reviewed_by, reviewed_at)=3))
+);
+CREATE INDEX IF NOT EXISTS idx_job_reports_hour ON job_reports(seeker_id, created_at);
+
+-- Lock the account, employer and listing in the same order as moderation.
+-- A waiting application or report rechecks visibility after a concurrent
+-- pause, account suspension or revocation commits.
+CREATE OR REPLACE FUNCTION require_open_listing(listing uuid, seeker uuid)
+RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-  PERFORM 1 FROM public_jobs j JOIN profiles p ON p.id = NEW.seeker_id
-    WHERE j.id = NEW.job_id AND p.role = 'seeker' FOR SHARE;
+  PERFORM 1 FROM users u JOIN jobs j ON j.recruiter_id=u.id
+    WHERE j.id=listing FOR SHARE OF u;
+  PERFORM 1 FROM company_memberships m JOIN jobs j USING (recruiter_id,company)
+    WHERE j.id=listing FOR SHARE OF m;
+  PERFORM 1 FROM public_jobs j JOIN profiles p ON p.id=seeker
+    WHERE j.id=listing AND p.role='seeker' FOR SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Job unavailable' USING ERRCODE = 'HX001';
   END IF;
+END $$;
+
+CREATE OR REPLACE FUNCTION check_open_report() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM 1 FROM users WHERE id=NEW.seeker_id AND disabled_at IS NULL FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Job unavailable' USING ERRCODE = 'HX001';
+  END IF;
+  PERFORM require_open_listing(NEW.job_id, NEW.seeker_id);
+  SELECT jsonb_build_object('id', id, 'title', title, 'company', company, 'location', location, 'type', type,
+           'description', description, 'requirements', requirements, 'skills_required', skills_required,
+           'salary_min', salary_min, 'salary_max', salary_max)
+    INTO NEW.job_snapshot FROM public_jobs WHERE id=NEW.job_id;
+  IF EXISTS (SELECT FROM job_reports WHERE seeker_id=NEW.seeker_id AND job_id=NEW.job_id) THEN
+    RAISE EXCEPTION 'Already reported' USING ERRCODE = '23505';
+  END IF;
+  IF (SELECT count(*) FROM job_reports WHERE seeker_id=NEW.seeker_id
+      AND created_at > statement_timestamp()-interval '1 hour') >= 5 THEN
+    RAISE EXCEPTION 'Reporting limit reached' USING ERRCODE = 'HX005';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER check_open_report BEFORE INSERT ON job_reports
+  FOR EACH ROW EXECUTE FUNCTION check_open_report();
+
+-- Applies equally to direct listing removal, company revocation and account
+-- suspension. A conflicted reviewer cannot resolve their own report indirectly.
+CREATE OR REPLACE FUNCTION close_job_reports() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT FROM job_reports WHERE job_id=NEW.id AND status='pending' AND seeker_id=NEW.reviewed_by) THEN
+    RAISE EXCEPTION 'Another reviewer is required' USING ERRCODE='HX004';
+  END IF;
+  UPDATE job_reports SET status='revoked', reason=NEW.review_reason,
+    reviewed_by=NEW.reviewed_by, reviewed_at=NEW.reviewed_at
+    WHERE job_id=NEW.id AND status='pending';
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER close_job_reports AFTER UPDATE OF review_status ON jobs
+  FOR EACH ROW WHEN (NEW.review_status='revoked') EXECUTE FUNCTION close_job_reports();
+
+CREATE OR REPLACE FUNCTION check_open_application() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM require_open_listing(NEW.job_id, NEW.seeker_id);
   IF NEW.resume_text IS NULL OR btrim(NEW.resume_text) = '' OR length(NEW.resume_text) > 30000
       OR length(NEW.cover_letter) > 5000 THEN
     RAISE EXCEPTION 'Invalid application text' USING ERRCODE = 'HX002';

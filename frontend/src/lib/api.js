@@ -6,9 +6,12 @@ try {
   // Session storage may be disabled.
 }
 let token = null;
+let adminToken = null;
+export const setAdminToken = value => { adminToken = value; };
+export const getAdminToken = () => adminToken;
 export const getToken = () => token;
-export const setToken = value => { token = value; };
-export const clearToken = () => { token = null; };
+export const setToken = value => { if (value !== token) adminToken = null; token = value; };
+export const clearToken = () => { token = null; adminToken = null; };
 
 export async function request(path, { method = 'GET', body, auth = true, signal, timeout = 40000 } = {}) {
   const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
@@ -17,6 +20,10 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   const credential = auth ? getToken() : null;
   if (auth && !credential) throw new Error('Please sign in first.');
   if (credential) headers.Authorization = 'Bearer ' + credential;
+  const privileged = path.startsWith('/api/review/') || path === '/api/admin/lock';
+  const elevation = privileged ? getAdminToken() : null;
+  if (privileged && !elevation) throw new Error('Unlock admin access to continue.');
+  if (elevation) headers['X-Admin-Session'] = elevation;
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   const deadline = AbortSignal.timeout(timeout);
@@ -32,6 +39,10 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     if (signal?.aborted) throw error;
     if (deadline.aborted) throw new Error('The request timed out. Check for changes before retrying.', { cause: error });
     throw new Error('Unable to reach HireOnyx. Please try again.', { cause: error });
+  }
+  if (elevation && path !== '/api/admin/lock') {
+    if (elevation !== getAdminToken()) throw new DOMException('Admin locked', 'AbortError');
+    if (json?.code === 'ADMIN_LOCKED') window.dispatchEvent(new Event('hireonyx:admin-expired'));
   }
   if (credential && credential !== getToken() && path !== '/api/auth/logout') throw new DOMException('Session changed', 'AbortError');
   if (credential && credential === getToken() && res.status === 401) window.dispatchEvent(new Event('hireonyx:expired'));
@@ -67,10 +78,5 @@ export const api = {
     summary: () => request('/api/applications/recruiter?summary=true'),
     getOne: id => request('/api/applications/' + idPath(id)),
     updateStatus: (id, status) => request('/api/applications/' + idPath(id), { method: 'PATCH', body: { status } }),
-  },
-  review: {
-    jobs: () => request('/api/review/jobs'),
-    membership: (id, body) => request('/api/review/memberships/' + idPath(id), { method: 'PATCH', body }),
-    job: (id, body) => request('/api/review/jobs/' + idPath(id), { method: 'PATCH', body }),
   },
 };

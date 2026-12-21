@@ -1,16 +1,18 @@
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { usePageTitle } from './lib/usePageTitle';
 import { useAuth } from './context/AuthContext';
 import AuthProvider from './context/AuthProvider';
 import MatchingProvider from './components/ai/MatchingProvider';
-import Review from './pages/Review';
+import Onboarding from './pages/Onboarding';
 import ThemeProvider from './context/ThemeProvider';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import Navbar from './components/layout/Navbar';
 import ErrorBoundary from './components/ErrorBoundary';
 
 import Home from './pages/Home';
+import Account from './pages/Account';
 import Privacy from './pages/Privacy';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
@@ -27,6 +29,14 @@ import Reports from './pages/recruiter/Reports';
 
 import './styles/globals.css';
 
+const Admin = lazy(() => import('./pages/Admin'));
+
+function AdminRoute() {
+  const { lockAdmin } = useAuth();
+  useEffect(() => () => lockAdmin(), [lockAdmin]);
+  return <Suspense fallback={<p role="status" className="p-6">Opening admin…</p>}><Admin /></Suspense>;
+}
+
 export default function App() {
   return (
     <BrowserRouter useTransitions={false}>
@@ -41,23 +51,27 @@ export default function App() {
 
 const titles = {
   '/': 'Hiring demo', '/jobs': 'Browse jobs', '/login': 'Sign in', '/signup': 'Create account',
-  '/privacy': 'How data is used', '/post-job': 'Submit a role', '/dashboard': 'My applications',
+  '/account': 'Account security', '/privacy': 'How data is used', '/post-job': 'Submit a role', '/dashboard': 'My applications',
   '/recruiter/dashboard': 'Recruiter dashboard', '/recruiter/candidates': 'Candidates',
-  '/recruiter/reports': 'Reports', '/recruiter/jobs': 'My jobs', '/review': 'Review listings',
+  '/recruiter/reports': 'Reports', '/recruiter/jobs': 'My jobs', '/recruiter/onboarding': 'Recruiter verification',
 };
 
 function SessionContent() {
   const { pathname } = useLocation();
-  usePageTitle(titles[pathname] || (pathname.startsWith('/jobs/') ? 'Job details' : 'Hiring demo'));
+  const admin = /^\/admin(?:\/|$)/i.test(pathname);
+  usePageTitle(admin ? 'Admin' : titles[pathname] || (pathname.startsWith('/jobs/') ? 'Job details' : 'Hiring demo'));
   const { user } = useAuth();
   return (
     <ErrorBoundary key={user?.id || 'guest'}>
       <MatchingProvider>
-        <Navbar />
+        {!admin && <Navbar />}
         <main style={{ flex: 1 }}>
           <Routes>
-            <Route path="/review" element={<ProtectedRoute reviewer><Review /></ProtectedRoute>} />
+            <Route path="/review" element={<Navigate replace to="/admin" />} />
+            <Route path="/admin/*" element={<ProtectedRoute reviewer><AdminRoute /></ProtectedRoute>} />
+            <Route path="/recruiter/onboarding" element={<ProtectedRoute requiredRole="recruiter"><Onboarding /></ProtectedRoute>} />
             <Route path="/" element={<Home />} />
+            <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
@@ -124,6 +138,7 @@ function SessionContent() {
         </main>
         <Toaster
           position="bottom-right"
+          containerClassName={pathname.startsWith('/recruiter/') ? 'recruiter-notices' : undefined}
           toastOptions={{
             style: {
               background: 'var(--c-surface)',

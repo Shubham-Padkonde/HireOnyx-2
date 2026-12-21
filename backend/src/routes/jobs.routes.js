@@ -10,6 +10,7 @@ router.get('/:id/applicants', requireAuth, requireRole('recruiter'), jobs.applic
 router.get('/:id', jobs.getOne);
 router.get('/', jobs.list);
 router.post('/', requireAuth, requireRole('recruiter'), jobs.create);
+router.post('/:id/resubmit', requireAuth, requireRole('recruiter'), jobs.create);
 router.patch('/:id', requireAuth, requireRole('recruiter'), jobs.update);
 
 module.exports = router;

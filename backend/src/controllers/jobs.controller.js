@@ -5,7 +5,7 @@ const jobFields = [
   'title', 'company', 'location', 'type', 'description', 'requirements',
   'skills_required', 'salary_min', 'salary_max',
 ];
-const ownerColumns = 'id, recruiter_id, created_at, is_active, review_status, ' + jobFields.join(', ');
+const ownerColumns = 'id, recruiter_id, created_at, is_active, review_status, review_reason, reviewed_at, revision, ' + jobFields.join(', ');
 const jobTypes = ['full-time', 'part-time', 'remote', 'internship', 'contract'];
 
 // Search terms are literal text. Only server-defined role groups use regexes.
@@ -51,6 +51,8 @@ exports.getOne = async (req, res) => {
 exports.mine = async (req, res) => {
   const { rows } = await pool.query(
     `SELECT j.*, r.company_verified,
+       (j.review_status IN ('rejected','revoked') AND r.company_verified AND
+         NOT EXISTS (SELECT FROM applications a WHERE a.job_id=j.id)) AS can_resubmit,
        CASE WHEN r.company_verified AND j.review_status = 'approved'
          THEN (SELECT count(*)::int FROM applications a WHERE a.job_id = j.id)
          ELSE 0 END AS application_count
@@ -86,16 +88,35 @@ exports.create = async (req, res) => {
     return failure(res, 400, 'Enter whole, non-negative salaries with the minimum no higher than the maximum.');
   }
 
-  // PostgreSQL creates a pending company link as needed and queues this listing.
-  const { rows } = await pool.query(
-    `INSERT INTO jobs (title, company, location, type, description, requirements,
-                        skills_required, salary_min, salary_max, recruiter_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     RETURNING ${ownerColumns}`,
-    [title.trim(), company.trim(), location.trim(), type, description.trim(), requirements.trim(),
-      [...new Set(skills.map(skill => skill.trim()))], min, max, req.user.id]
-  );
-  res.json({ success: true, job: rows[0] });
+  const values = [
+    title.trim(), company.trim(), location.trim(), type, description.trim(), requirements.trim(),
+    [...new Set(skills.map(skill => skill.trim()))], min, max, req.user.id,
+  ];
+  const create = `INSERT INTO jobs (title, company, location, type, description, requirements,
+                                    skills_required, salary_min, salary_max, recruiter_id)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${ownerColumns}`;
+  // Preserve applicant consent. A recruiter cannot move existing applications
+  // to a revised listing or to another company by resubmitting.
+  const resubmit = `UPDATE jobs j SET title=$1, location=$3, type=$4, description=$5,
+                      requirements=$6, skills_required=$7, salary_min=$8, salary_max=$9
+                    WHERE j.id=$11 AND j.company=$2 AND j.recruiter_id=$10
+                      AND j.review_status IN ('rejected','revoked')
+                      AND NOT EXISTS (SELECT FROM applications a WHERE a.job_id=j.id)
+                    RETURNING ${ownerColumns}`;
+  try {
+    // queue_job_review locks and verifies the current account and exact
+    // company on both paths. Successful submissions always start pending.
+    const { rows } = req.params.id
+      ? await pool.query(resubmit, [...values, req.params.id])
+      : await pool.query(create, values);
+    if (!rows.length) {
+      return failure(res, 409, 'This listing cannot be resubmitted. Create a new job if it has applications.');
+    }
+    res.json({ success: true, job: rows[0] });
+  } catch (error) {
+    if (error.code === 'HX003') return failure(res, 403, 'Verify your work email and obtain approval for this company first.');
+    throw error;
+  }
 };
 
 exports.update = async (req, res) => {

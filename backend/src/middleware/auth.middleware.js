@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { randomUUID } = require('node:crypto');
 const pool = require('../db/pool');
 
 const issuer = 'hireonyx-api';
@@ -7,7 +8,7 @@ const tokenLifetimeSeconds = 60 * 60;
 
 function issueToken(id, version) {
   return jwt.sign({ version }, process.env.JWT_SECRET, {
-    subject: id, algorithm: 'HS256', issuer, audience, expiresIn: tokenLifetimeSeconds,
+    subject: id, jwtid: randomUUID(), algorithm: 'HS256', issuer, audience, expiresIn: tokenLifetimeSeconds,
   });
 }
 
@@ -23,19 +24,22 @@ async function requireAuth(req, res, next) {
   } catch {
     return invalid();
   }
-  if (typeof payload.sub !== 'string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(payload.sub) ||
+  if (typeof payload.jti !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(payload.jti) ||
+      typeof payload.sub !== 'string' || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(payload.sub) ||
       !Number.isSafeInteger(payload.version) || !Number.isSafeInteger(payload.exp)) return invalid();
 
   // Permissions are live database state, including reviewer removal and logout.
   const { rows } = await pool.query(
-    `SELECT p.id, p.full_name, u.email, p.role, p.avatar_url, p.bio, p.skills, p.location, p.company_name,
+    `SELECT p.id, p.full_name, u.email, p.role, (u.verified_email = u.email) IS TRUE AS email_verified, p.avatar_url, p.bio, p.skills, p.location, p.company_name,
             EXISTS (SELECT FROM reviewers WHERE user_id = p.id) AS is_reviewer
        FROM users u JOIN profiles p ON p.id = u.id
-      WHERE u.id = $1 AND u.session_version = $2`, [payload.sub, payload.version]
+      WHERE u.id = $1 AND u.session_version = $2 AND u.disabled_at IS NULL`, [payload.sub, payload.version]
   );
   if (!rows.length) return invalid();
   req.user = rows[0];
   req.sessionVersion = payload.version;
+  req.loginId = payload.jti;
+  req.expiresAt = payload.exp;
   return next();
 }
 

@@ -11,6 +11,7 @@ const STATUS_STYLES = {
   Paused: 'text-text-secondary bg-surface-container-high',
   Pending: 'text-score-mid-text bg-score-mid-bg',
   Rejected: 'text-error bg-surface-container-low',
+  Revoked: 'text-error bg-surface-container-low',
 };
 
 export default function Listings({ jobs, reload, compact = false }) {
@@ -58,7 +59,7 @@ export default function Listings({ jobs, reload, compact = false }) {
       <div className="bg-surface-card border border-border-default rounded-xl divide-y divide-border-default">
         {visible.length === 0 && (
           <p className="text-body-base text-text-secondary p-8 text-center">
-            {jobs.length ? 'No jobs match these filters.' : 'Submit your first role to start the review process.'}
+            {jobs.length ? 'No jobs match these filters.' : 'No jobs submitted yet.'}
           </p>
         )}
         {visible.map(job => {
@@ -76,18 +77,34 @@ export default function Listings({ jobs, reload, compact = false }) {
                   <p className="text-body-sm text-text-secondary mt-1">
                     {job.company_verified ? 'Company authority verified' : 'Company authority unverified'} · Listing {job.review_status}
                   </p>
+                  {job.company_verified && !job.can_resubmit && ['rejected', 'revoked'].includes(job.review_status) && (
+                    <p className="mt-2 text-body-sm text-text-secondary">
+                      To protect existing applications, submit any revised role as a new job.
+                    </p>
+                  )}
+                  {job.review_reason && (
+                    <p className="mt-2 text-body-base whitespace-pre-wrap"><strong>Reviewer feedback</strong><br />{job.review_reason}</p>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-2 items-center text-body-sm font-medium">
+                  {job.can_resubmit && (
+                    <Link to={`/post-job?resubmit=${encodeURIComponent(job.id)}`}
+                      className="rounded-lg bg-accent-light text-primary px-3 py-2 hover:underline">
+                      Edit and resubmit
+                    </Link>
+                  )}
                   {canReviewApplications(job) && (
                     <Link to={`/recruiter/jobs/${job.id}/applicants`}
                       className="rounded-lg bg-accent-light text-primary px-3 py-2 hover:underline">
                       Applicants ({job.application_count})
                     </Link>
                   )}
-                  <button onClick={() => toggle(job)} disabled={saving}
-                    className="rounded-lg border border-border-default px-3 py-2 text-text-primary hover:text-primary disabled:opacity-50">
-                    {job.is_active ? 'Pause' : 'Resume'}
-                  </button>
+                  {!['rejected', 'revoked'].includes(job.review_status) && (
+                    <button onClick={() => toggle(job)} disabled={saving}
+                      className="rounded-lg border border-border-default px-3 py-2 text-text-primary hover:text-primary disabled:opacity-50">
+                      {job.is_active ? 'Pause' : 'Resume'}
+                    </button>
+                  )}
                 </div>
               </div>
               <details className="mt-3">

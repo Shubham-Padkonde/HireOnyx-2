@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 const NAV = [
   { icon: 'dashboard',  label: 'Dashboard',   to: '/recruiter/dashboard' },
+  { icon: 'business',   label: 'Companies',   to: '/recruiter/onboarding' },
   { icon: 'work',       label: 'My jobs',     to: '/recruiter/jobs' },
   { icon: 'people',     label: 'Candidates',   to: '/recruiter/candidates' },
   { icon: 'bar_chart',  label: 'Reports',      to: '/recruiter/reports' },
@@ -9,10 +10,10 @@ const NAV = [
 
 const MOBILE_NAV = [
   { icon: 'dashboard',  label: 'Overview',    to: '/recruiter/dashboard' },
+  { icon: 'business',   label: 'Companies',    to: '/recruiter/onboarding' },
   { icon: 'work',       label: 'Jobs',         to: '/recruiter/jobs' },
   { icon: 'people',     label: 'Candidates',   to: '/recruiter/candidates' },
   { icon: 'bar_chart',  label: 'Reports',      to: '/recruiter/reports' },
-  { icon: 'add_circle', label: 'Post',         to: '/post-job' },
 ];
 
 function SidebarLink({ icon, label, to, active }) {
@@ -42,16 +43,6 @@ export default function RecruiterLayout({ children }) {
           {NAV.map(n => (
             <SidebarLink key={n.to} {...n} active={pathname === n.to || pathname.startsWith(n.to + '/')} />
           ))}
-
-          <div className="flex-1" />
-
-          <Link
-            to="/post-job"
-            className="flex items-center justify-center gap-2 w-full h-10 bg-primary-container text-white font-semibold text-[13px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all mt-2"
-          >
-            <span aria-hidden="true" className="material-symbols-outlined text-[16px]">add</span>
-            Post Job
-          </Link>
         </div>
       </aside>
 

@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { integration, pool, request, signup } = require('./helpers');
+const { integration, pool, request, signup, elevate, verifyMailbox } = require('./helpers');
 
 const listing = {
   title: 'Junior engineer', company: 'Fictional Studio', type: 'internship',
@@ -21,7 +21,7 @@ integration('Only open, independently approved listings for that exact employer 
   const post = (body, status) => call(owner, 'POST', '/jobs', body, status);
   const patch = (user, path, body, status) => call(user, 'PATCH', path, body, status);
   const get = (user, path, status) => call(user, 'GET', path, undefined, status);
-  const promote = user => pool.query('INSERT INTO reviewers (user_id) VALUES ($1)', [user.profile.id]);
+
 
   await get(null, '/review/jobs', 401);
   await get(owner, '/review/jobs', 403);
@@ -33,15 +33,33 @@ integration('Only open, independently approved listings for that exact employer 
     { type: 'unknown' }, { review_status: 'approved' }, { recruiter_id: reviewer.profile.id },
   ]) await post({ ...listing, ...bad }, 400);
 
+  const company = {
+    company: listing.company, position: 'Hiring lead', website: 'https://studio.example.test',
+    evidence: 'Fictional hiring authorization',
+  };
+  await post(listing, 403);
+  await verifyMailbox(owner);
+  const { membership_id } = await call(owner, 'POST', '/onboarding', company);
+  await post(listing, 403);
+  await elevate(owner);
+  await elevate(reviewer);
+  const membership = '/review/memberships/' + membership_id;
+  const checked = {
+    review_status: 'approved', revision: 1, authority_verified: true, work_email: owner.profile.email,
+  };
+  await patch(owner, membership, checked, 403);
+  await patch(reviewer, membership, { ...checked, authority_verified: false }, 400);
+  await patch(reviewer, membership, { ...checked, work_email: 'other@example.test' }, 409);
+  await patch(reviewer, membership, checked);
   const { job } = await post(listing);
   assert.equal(job.review_status, 'pending');
   assert.equal(job.salary_min, 0);
   const mine = (await get(owner, '/jobs/mine')).jobs.find(j => j.id === job.id);
-  assert.equal(mine.company_verified, false);
+  assert.equal(mine.company_verified, true);
   assert.equal(mine.review_status, 'pending');
   const path = '/jobs/' + job.id;
   const reviewPath = '/review' + path;
-  const approve = { review_status: 'approved' };
+  const approve = { review_status: 'approved', revision: job.revision };
   const application = { job_id: job.id, resume_text: 'A fictional applicant.', cover_letter: 'Example.' };
   const apply = (user, status) => call(user, 'POST', '/applications', application, status);
   const count = async () => (await pool.query(
@@ -60,39 +78,21 @@ integration('Only open, independently approved listings for that exact employer 
   await patch(owner, path, { is_active: 'true' }, 400);
   await patch(reviewer, path, { is_active: true }, 404);
 
-  // Even an allowlisted reviewer cannot approve their own job or employer.
-  await promote(owner);
-  await promote(reviewer);
-  const queue = () => get(reviewer, '/review/jobs').then(response => response.jobs);
-  const queued = (await queue()).find(j => j.id === job.id);
-  const membership = '/review/memberships/' + queued.membership_id;
-  const checked = {
-    company_verified: true, mailbox_verified: true, authority_verified: true,
-    work_email: queued.recruiter_email,
-  };
-  await patch(owner, membership, checked, 403);
-  await patch(owner, reviewPath, approve, 403);
-  await patch(reviewer, reviewPath, approve, 409);
-  await patch(reviewer, membership, { ...checked, mailbox_verified: false }, 400);
-  await patch(reviewer, membership, { ...checked, authority_verified: false }, 400);
-  await patch(reviewer, membership, { ...checked, work_email: 'other@example.test' }, 409);
-  await patch(reviewer, membership, checked);
-  await unavailable();
-
-  // Neither another company nor another account inherits this verified link.
-  const other = (await post({ ...listing, company: 'Other Studio' })).job;
-  const otherOwner = (await call(reviewer, 'POST', '/jobs', listing)).job;
-  for (const id of [other.id, otherOwner.id]) {
-    assert.equal((await queue()).find(j => j.id === id).company_verified, false);
-    await get(null, '/jobs/' + id, 404);
-  }
-  await patch(reviewer, '/review/jobs/' + other.id, approve, 409);
-  await patch(reviewer, reviewPath, { review_status: 'rejected' });
+  // Neither another company nor another account inherits this link.
+  await post({ ...listing, company: 'Other Studio' }, 403);
+  await verifyMailbox(reviewer);
+  await call(reviewer, 'POST', '/jobs', listing, 403);
+  await patch(reviewer, reviewPath, { review_status: 'rejected', revision: 1 }, 400);
+  await patch(reviewer, reviewPath, { review_status: 'rejected', revision: 1, reason: 'Clarify the role.' });
   await patch(owner, path, { is_active: false });
   await patch(owner, path, { is_active: true });
   await unavailable();
 
-  await patch(reviewer, reviewPath, approve);
+  await patch(reviewer, reviewPath, approve, 409);
+  const { job: revised } = await call(owner, 'POST', path + '/resubmit', { ...listing, description: 'Updated' });
+  assert.equal(revised.review_status, 'pending');
+  await patch(reviewer, reviewPath, approve, 409);
+  await patch(reviewer, reviewPath, { ...approve, revision: revised.revision });
   assert.equal((await get(null, '/jobs')).jobs.some(j => j.id === job.id), true);
   const visible = (await get(null, path)).job;
   assert.equal(visible.id, job.id);
@@ -136,7 +136,7 @@ integration('Only open, independently approved listings for that exact employer 
   await patch(owner, detail, { status: 'reviewing' });
   assert.equal((await get(seeker, '/applications/mine')).applications[0].jobs.available, false);
   await patch(owner, path, { is_active: true });
-  await patch(reviewer, membership, { company_verified: false });
+  await patch(reviewer, membership, { review_status: 'revoked', revision: 2, reason: 'Authorization withdrawn.' });
   await unavailable(1);
   await get(owner, detail, 404);
   await get(owner, path + '/applicants', 404);
@@ -145,31 +145,39 @@ integration('Only open, independently approved listings for that exact employer 
 
   const events = await pool.query(
     'SELECT action, reviewer_id FROM review_events WHERE membership_id = $1 ORDER BY id',
-    [queued.membership_id]
+    [membership_id]
   );
   assert.deepEqual(events.rows.map(row => row.action),
-    ['company_verified', 'job_rejected', 'job_approved', 'company_revoked']);
+    ['company_verified', 'job_rejected', 'job_approved', 'company_revoked', 'job_revoked']);
   assert(events.rows.every(row => row.reviewer_id === reviewer.profile.id));
 
-  await patch(reviewer, membership, checked);
+  await call(owner, 'POST', '/onboarding', company);
+  await patch(reviewer, membership, { ...checked, revision: 4 });
+  // Restoring company approval never restores old listings or résumé access.
+  await unavailable(1);
+  await get(owner, detail, 404);
+  await call(owner, 'POST', path + '/resubmit', listing, 409);
+  const fresh = (await post(listing)).job;
+  await patch(reviewer, '/review/jobs/' + fresh.id, approve);
   // Confirm that both the listing row and the membership backing public_jobs
   // are locked when a concurrent application reaches the database.
   const applyDirectly = (client, id) => client.query(
     'INSERT INTO applications (job_id, seeker_id, resume_text) VALUES ($1, $2, $3)',
-    [job.id, id, 'Test']
+    [fresh.id, id, 'Test']
   );
   await assert.rejects(applyDirectly(pool, owner.profile.id), { code: 'HX001' });
   await checkConcurrentClosure(
-    'UPDATE jobs SET is_active = false WHERE id = $1', job.id,
+    'UPDATE jobs SET is_active = false WHERE id = $1', fresh.id,
     client => applyDirectly(client, second.profile.id)
   );
-  await patch(owner, path, { is_active: true });
+  await patch(owner, '/jobs/' + fresh.id, { is_active: true });
   await checkConcurrentClosure(
-    `UPDATE company_memberships SET verified_email = NULL, verified_by = NULL, verified_at = NULL
-     WHERE id = $1`, queued.membership_id,
+    `SELECT revoke_recruiter_memberships(recruiter_id, verified_by, 'Testing revocation.', id)
+     FROM company_memberships WHERE id = $1`, membership_id,
     client => applyDirectly(client, second.profile.id)
   );
   assert.equal(await count(), 1);
+  assert.equal((await pool.query('SELECT FROM applications WHERE job_id=$1', [fresh.id])).rowCount, 0);
   await pool.query('DELETE FROM reviewers WHERE user_id=$1', [reviewer.profile.id]);
   await get(reviewer, '/review/jobs', 403);
 });

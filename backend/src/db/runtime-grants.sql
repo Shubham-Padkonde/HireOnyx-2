@@ -16,7 +16,9 @@
 -- Run as the schema owner after installs and upgrades:
 --   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/runtime-grants.sql
 --
--- A reviewer is a HireOnyx account, not a database login. Independently verify
+-- A reviewer is a HireOnyx account. Before granting access, configure a unique
+-- TOTP seed for the checked UUID in the API's ADMIN_TOTP_SECRETS and enroll
+-- the reviewer securely. Never put seeds in SQL, logs or source. Confirm
 -- the account and mailbox first. As owner, substitute the checked account UUID
 -- and email in this transaction. Confirm that one account was matched.
 --
@@ -35,6 +37,7 @@
 --   UPDATE users SET session_version = session_version + 1 WHERE id = '<checked UUID>';
 --   COMMIT;
 --
+-- Remove the corresponding TOTP seed from the server configuration as well.
 -- The account can still sign in as its original seeker/recruiter role. If
 -- compromised, also reset its password to a fresh unknown secret via a new
 -- bcrypt hash and recheck past decisions in review_events. Removing a reviewer
@@ -56,21 +59,26 @@ END $$;
 
 -- SELECT ... FOR SHARE/UPDATE requires UPDATE on at least one column of
 -- each locked relation, even where the API only takes locks.
-GRANT SELECT, INSERT (email, password_hash), UPDATE (session_version)
+GRANT SELECT, INSERT (email, password_hash), UPDATE (session_version, password_hash)
   ON users TO hireonyx_runtime;
 GRANT SELECT, INSERT (id, full_name, email, role), UPDATE (created_at)
   ON profiles TO hireonyx_runtime;
 GRANT SELECT, UPDATE (granted_at)
   ON reviewers TO hireonyx_runtime;
-GRANT SELECT, INSERT (recruiter_id, company), UPDATE (verified_email, verified_by, verified_at)
+GRANT SELECT, INSERT (recruiter_id, company, position, website, evidence),
+      UPDATE (position, website, evidence, verified_email, verified_by, verified_at,
+              review_status, review_reason, submitted_at, reviewed_at, revision)
   ON company_memberships TO hireonyx_runtime;
 GRANT SELECT, INSERT (title, company, location, type, description, requirements,
                       skills_required, salary_min, salary_max, recruiter_id),
-      UPDATE (is_active, review_status, reviewed_by, reviewed_at)
+      UPDATE (title, location, type, description, requirements, skills_required, salary_min, salary_max,
+              is_active, review_status, review_reason, reviewed_by, reviewed_at, revision)
   ON jobs TO hireonyx_runtime;
-GRANT SELECT, INSERT (job_id, seeker_id, cover_letter, resume_text), UPDATE (status)
+GRANT SELECT, INSERT (job_id, seeker_id, category, details), UPDATE (status, reason, reviewed_by, reviewed_at)
+  ON job_reports TO hireonyx_runtime;
+GRANT SELECT, DELETE, INSERT (job_id, seeker_id, cover_letter, resume_text), UPDATE (status)
   ON applications TO hireonyx_runtime;
-GRANT INSERT (reviewer_id, membership_id, job_id, action, mailbox_verified, authority_verified)
+GRANT SELECT, INSERT (reviewer_id, membership_id, job_id, action, mailbox_verified, authority_verified, reason)
   ON review_events TO hireonyx_runtime;
 GRANT SELECT, INSERT, UPDATE (calls)
   ON ai_daily_usage TO hireonyx_runtime;
@@ -78,4 +86,13 @@ GRANT SELECT, UPDATE (created_at)
   ON public_jobs, approved_jobs TO hireonyx_runtime;
 GRANT SELECT, UPDATE (company_verified)
   ON recruitment_links TO hireonyx_runtime;
+GRANT EXECUTE ON FUNCTION revoke_recruiter_memberships(uuid, uuid, text, uuid) TO hireonyx_runtime;
+GRANT SELECT, INSERT, UPDATE (challenge_id, code_digest, expires_at, attempts_left, sent_at)
+  ON email_challenges TO hireonyx_runtime;
+
+GRANT SELECT, INSERT (user_id), UPDATE (last_counter, attempts, window_start, token_digest, login_id, expires_at)
+  ON admin_sessions TO hireonyx_runtime;
+GRANT UPDATE (disabled_at, account_revision, verified_email) ON users TO hireonyx_runtime;
+GRANT SELECT, INSERT (actor_id, user_id, action, reason) ON account_events TO hireonyx_runtime;
+GRANT SELECT, INSERT (actor_id, action) ON admin_access_events TO hireonyx_runtime;
 COMMIT;

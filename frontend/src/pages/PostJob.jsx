@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import toast from 'react-hot-toast';
+import { approvedCompanies, onboarding } from './recruiter/onboarding';
+import useResource from './recruiter/useResource';
+import LoadState from './recruiter/LoadState';
 
 function Field({ id, label, required, hint, children }) {
   return (
     <div>
       <label htmlFor={id} className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-1.5">
-        {label}{required && <span className="text-primary ml-0.5">*</span>}
+        {label}{required && <span className="text-primary ml-0.5" aria-hidden="true">*</span>}
       </label>
       {children}
       {hint && <p className="text-[11px] text-text-muted mt-1">{hint}</p>}
@@ -43,13 +46,64 @@ function SectionDivider({ label }) {
   );
 }
 
+async function loadOptions(jobId) {
+  const [access, listings] = await Promise.all([
+    onboarding.load(),
+    jobId ? api.jobs.mine() : null,
+  ]);
+  const companies = approvedCompanies(access);
+  const job = listings?.jobs.find(item => item.id === jobId);
+  return { companies, job };
+}
+
 export default function PostJob() {
+  const [params] = useSearchParams();
+  const jobId = params.get('resubmit');
+  const membershipId = params.get('membership');
+  const { loading, data, error, reload } = useResource(loadOptions, jobId);
+  if (loading || error) {
+    return <LoadState label="approved companies" error={error} reload={reload} />;
+  }
+
+  const { companies, job } = data;
+  const selected = jobId ? companies.find(item => item.company === job?.company)
+    : companies.find(item => item.membership_id === membershipId);
+  if (jobId && (!job?.can_resubmit || !selected)) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-12 text-text-primary">
+        <h1 className="text-headline-md">This job cannot be resubmitted</h1>
+        <p className="mt-2 mb-5 text-body-base text-text-secondary">
+          You can only revise a rejected or revoked job with no existing applications for a company you still represent.
+        </p>
+        <Link className="text-primary hover:underline" to="/recruiter/jobs">Return to my jobs</Link>
+      </div>
+    );
+  }
+  if (!companies.length || (membershipId && !selected)) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-12 text-text-primary">
+        <h1 className="text-headline-md">Company approval required</h1>
+        <p className="mt-2 mb-5 text-body-base text-text-secondary">
+          Confirm your work email and get approval to hire for this company before submitting a role.
+        </p>
+        <Link className="text-primary hover:underline" to="/recruiter/onboarding">Go to recruiter verification</Link>
+      </div>
+    );
+  }
+  return (
+    <RoleForm key={params.toString()} job={job} companies={companies}
+      initialCompany={selected?.company ?? (companies.length === 1 ? companies[0].company : '')} />
+  );
+}
+
+function RoleForm({ companies, initialCompany, job }) {
   const navigate = useNavigate();
   const [fields, setFields] = useState({
-    title: '', company: '', location: '', type: 'full-time',
-    description: '', requirements: '', salary_min: '', salary_max: '',
+    title: job?.title ?? '', company: initialCompany, location: job?.location ?? '', type: job?.type ?? 'full-time',
+    description: job?.description ?? '', requirements: job?.requirements ?? '',
+    salary_min: job?.salary_min ?? '', salary_max: job?.salary_max ?? '',
   });
-  const [skills, setSkills] = useState([]);
+  const [skills, setSkills] = useState(job?.skills_required ?? []);
   const [skillInput, setSkillInput] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -67,6 +121,10 @@ export default function PostJob() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (loading) return;
+    if (!companies.some(item => item.company === fields.company) || (job && job.company !== fields.company)) {
+      toast.error('Select an approved company.');
+      return;
+    }
     if ([fields.title, fields.company, fields.location, fields.description, fields.requirements].some(value => !value.trim())) {
       toast.error('Complete all required fields.');
       return;
@@ -79,12 +137,14 @@ export default function PostJob() {
     }
     setLoading(true);
     try {
-      await api.jobs.create({
+      const payload = {
         ...fields,
         skills_required: combinedSkills(skills, skillInput),
         salary_min: min,
         salary_max: max,
-      });
+      };
+      if (job) await onboarding.resubmitJob(job.id, payload);
+      else await api.jobs.create(payload);
       toast.success('Submitted for review. You can track approval in My jobs.');
       navigate('/recruiter/jobs');
     } catch (error) {
@@ -101,13 +161,15 @@ export default function PostJob() {
         <div className="flex items-center gap-2 mb-4 text-body-sm">
           <Link to="/recruiter/dashboard" className="text-text-secondary hover:text-primary transition-colors">Dashboard</Link>
           <span className="material-symbols-outlined text-[14px] text-text-muted">chevron_right</span>
-          <span className="text-text-primary font-medium">Post a Role</span>
+          <span className="text-text-primary font-medium">{job ? 'Edit listing' : 'Post a role'}</span>
         </div>
-        <h1 className="font-bold text-[28px] text-text-primary mb-2">Post a new role</h1>
+        <h1 className="font-bold text-[28px] text-text-primary mb-2">{job ? 'Edit and resubmit' : 'Post a new role'}</h1>
         <p className="text-body-base text-text-secondary">
-          New jobs stay private until a reviewer confirms your work email, checks your authority to recruit
-          for this company and approves the listing. Use fictional details for this demo.
+          Only approved companies are available here. Each submission stays private until an administrator approves this listing.
+          Use fictional job details for this demo.
         </p>
+        {job?.review_reason && <p className="mt-4 text-body-base whitespace-pre-wrap [overflow-wrap:anywhere]"><strong>Reviewer feedback</strong><br />{job.review_reason}</p>}
+        <Link to="/recruiter/onboarding" className="inline-block text-body-sm text-primary hover:underline mt-3">Manage company access</Link>
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
@@ -125,15 +187,14 @@ export default function PostJob() {
 
         {/* Company + Location — 2 col */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <Field id="company" label="Company" required>
-            <input
-              id="company" maxLength={160}
-              value={fields.company}
-              onChange={e => set('company', e.target.value)}
-              placeholder="HireOnyx Inc."
-              required
-              className={inputCls}
-            />
+          <Field id="company" label="Approved company" required>
+            <select id="company" value={fields.company} disabled={!!job}
+              onChange={e => set('company', e.target.value)} required className={inputCls}>
+              <option value="" disabled>Select a company</option>
+              {companies.map(link => (
+                <option key={link.membership_id} value={link.company}>{link.company}</option>
+              ))}
+            </select>
           </Field>
           <Field id="location" label="Location" required>
             <input
@@ -258,7 +319,7 @@ export default function PostJob() {
           <button type="submit" disabled={loading}
             className="w-full sm:w-auto flex items-center justify-center gap-2 h-10 px-6 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50">
             <span className="material-symbols-outlined text-[16px]" aria-hidden="true">send</span>
-            {loading ? 'Submitting…' : 'Submit for review'}
+            {loading ? 'Submitting…' : job ? 'Resubmit for review' : 'Submit for review'}
           </button>
         </div>
       </form>

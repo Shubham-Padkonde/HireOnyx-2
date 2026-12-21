@@ -2,6 +2,26 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Deliver fonts with the application. Licenses are in /font-licenses.txt. */
+@font-face {
+  font-family: 'Inter';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-weight: 400;
+  font-display: block;
+  src: url('@fontsource/material-symbols-outlined/files/material-symbols-outlined-latin-400-normal.woff2') format('woff2');
+}
+
 /* ── CSS Custom Properties ── all theme tokens live here ── */
 :root {
   /* Surfaces */
@@ -111,7 +131,16 @@ body {
 
 /* ── Material Symbols ── */
 .material-symbols-outlined {
-  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  font-family: 'Material Symbols Outlined';
+  font-weight: 400;
+  font-style: normal;
+  font-feature-settings: 'liga';
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  direction: ltr;
+  width: 1em;
+  overflow: hidden;
   vertical-align: middle;
   font-size: 20px;
   line-height: 1;

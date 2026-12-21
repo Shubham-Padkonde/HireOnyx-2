@@ -10,6 +10,10 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = randomBytes(32).toString('hex');
 process.env.FRONTEND_URL = 'http://localhost:5173';
 delete process.env.OPENROUTER_API_KEY;
+delete process.env.ADMIN_TOTP_SECRETS;
+for (const key of Object.keys(process.env)) if (key.startsWith('SMTP_')) delete process.env[key];
+const adminSessions = new Map();
+const OTPAuth = require('otpauth');
 delete process.env.TRUST_PROXY_HOPS;
 const url = process.env.TEST_DATABASE_URL;
 if (url && !/^\/[\w-]+_test$/.test(new URL(url).pathname)) {
@@ -46,6 +50,7 @@ async function request(path, { token, method = 'GET', body, headers = {} } = {})
   const response = await fetch('http://127.0.0.1:' + server.address().port + path, {
     method,
     headers: {
+      ...(path.startsWith('/api/review/') && adminSessions.has(token) && { 'X-Admin-Session': adminSessions.get(token) }),
       ...(token && { Authorization: 'Bearer ' + token }),
       ...(!multipart && body !== undefined && { 'Content-Type': 'application/json' }),
       ...headers,
@@ -65,4 +70,31 @@ async function signup(role = 'seeker') {
   return { ...body, password: account.password };
 }
 
-module.exports = { apiUrl: () => 'http://127.0.0.1:' + server.address().port, integration, request, signup, pool, schemaSql };
+async function verifyMailbox(user) {
+  await pool.query('UPDATE users SET verified_email=email WHERE id=$1', [user.profile.id]);
+}
+
+async function provision(user) {
+  await pool.query('INSERT INTO reviewers (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [user.profile.id]);
+  const secret = new OTPAuth.Secret({ size: 20 });
+  const secrets = JSON.parse(process.env.ADMIN_TOTP_SECRETS || '{}');
+  secrets[user.profile.id] = secret.base32;
+  process.env.ADMIN_TOTP_SECRETS = JSON.stringify(secrets);
+  return new OTPAuth.TOTP({ secret });
+}
+
+async function elevate(user) {
+  const totp = await provision(user);
+  const { status, body } = await request('/api/admin/unlock', {
+    token: user.token, method: 'POST', body: { code: totp.generate() },
+  });
+  assert.equal(status, 200, body.error);
+  adminSessions.set(user.token, body.adminToken);
+  return body.adminToken;
+}
+
+module.exports = {
+  app: () => server.listeners('request')[0],
+  apiUrl: () => 'http://127.0.0.1:' + server.address().port,
+  integration, request, signup, pool, schemaSql, elevate, verifyMailbox, provision,
+};

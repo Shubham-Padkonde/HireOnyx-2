@@ -38,6 +38,8 @@ export default function Navbar() {
   }, []);
 
   const isActive = (p) => location.pathname === p || location.pathname.startsWith(p + '/');
+  const verify = profile?.role === 'recruiter' && !profile.email_verified;
+  const postingPath = verify ? '/recruiter/onboarding' : '/post-job';
   const dashPath = profile?.role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard';
 
   const initials = profile?.full_name
@@ -51,7 +53,7 @@ export default function Navbar() {
   return (
     <>
       <div className="bg-accent-light text-primary text-[13px] text-center px-4 py-2">
-        <strong>Demo only</strong> · Use fictional accounts, jobs and résumés.{' '}
+        <strong>Demo only</strong> · Use a test inbox and fictional hiring data.{' '}
         <Link className="underline underline-offset-2" to="/privacy">How data is used</Link>
       </div>
       <nav className={`h-nav-height sticky top-0 z-50 w-full transition-all duration-200 ${
@@ -75,9 +77,9 @@ export default function Navbar() {
               </NavLink>
             )}
             {profile?.role === 'recruiter' && (
-              <NavLink to="/post-job" isActive={isActive('/post-job')}>Post Job</NavLink>
+              <NavLink to={postingPath} isActive={isActive(postingPath)}>{verify ? 'Verify account' : 'Post Job'}</NavLink>
             )}
-            {profile?.is_reviewer && <NavLink to="/review" isActive={isActive('/review')}>Review</NavLink>}
+            {profile?.is_reviewer && <NavLink to="/admin" isActive={isActive('/admin')}>Admin</NavLink>}
           </div>
 
           {/* ── Right actions ── */}
@@ -95,17 +97,14 @@ export default function Navbar() {
 
             {user ? (
               <>
-                {/* Avatar */}
-                <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${avatarBg} ${avatarText}`}
-                  title={profile?.full_name || user.email}
-                >
-                  {initials}
-                </div>
-                {/* Name */}
-                <span className="text-body-sm text-text-secondary max-w-[120px] truncate hidden lg:block">
-                  {profile?.full_name?.split(' ')[0] || user.email}
-                </span>
+                <Link to="/account" title={profile?.full_name || user.email}
+                  aria-current={isActive('/account') ? 'page' : undefined}
+                  className="inline-flex items-center gap-2 min-h-10 text-body-sm text-text-secondary hover:text-primary">
+                  <span aria-hidden="true" className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${avatarBg} ${avatarText}`}>
+                    {initials}
+                  </span>
+                  Account
+                </Link>
                 {/* Sign out */}
                 <button
                   onClick={() => { logout(); navigate('/', { replace: true }); }}
@@ -169,11 +168,18 @@ export default function Navbar() {
                 </Link>
               )}
               {profile?.role === 'recruiter' && (
-                <Link to="/post-job" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-body-base font-medium text-text-primary hover:bg-surface-container-low">
-                  <span className="material-symbols-outlined text-[18px]">add_circle</span>Post Job
+                <Link to={postingPath} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-body-base font-medium text-text-primary hover:bg-surface-container-low">
+                  <span className="material-symbols-outlined text-[18px]">add_circle</span>{verify ? 'Verify account' : 'Post Job'}
                 </Link>
               )}
-              {profile?.is_reviewer && <Link to="/review" className="px-3 py-2.5 text-text-primary">Review</Link>}
+              {profile?.is_reviewer && <Link to="/admin" className="px-3 py-2.5 text-text-primary">Admin</Link>}
+              {user && (
+                <Link to="/account" aria-current={isActive('/account') ? 'page' : undefined}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-body-base font-medium text-text-primary hover:bg-surface-container-low">
+                  <span aria-hidden="true" className="material-symbols-outlined text-[18px]">account_circle</span>
+                  Account
+                </Link>
+              )}
             </div>
             <div className="py-3">
               {user ? (

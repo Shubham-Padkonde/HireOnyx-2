@@ -5,10 +5,11 @@ import { daysAgo } from '../../lib/utils';
 import StatusBadge from '../../components/applications/StatusBadge';
 import ResumeUpload from '../../components/ai/ResumeUpload';
 import Footer from '../../components/layout/Footer';
+import SubmissionDialog from './SubmissionDialog';
 
 function SkeletonRow() {
   return (
-    <div className="flex items-center px-4 gap-3 min-h-[64px] py-3 border-b border-border-default last:border-0 animate-pulse md:grid md:grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] md:px-6 md:gap-4 md:min-h-[56px]">
+    <div className="flex items-center px-4 gap-3 min-h-[64px] py-3 border-b border-border-default last:border-0 animate-pulse md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] md:px-6 md:gap-4 md:min-h-[56px]">
       <div className="flex-1 space-y-1.5 min-w-0">
         <div className="h-3.5 bg-surface-container-high rounded w-40" />
         <div className="h-2.5 bg-surface-container-high rounded w-24 md:hidden" />
@@ -35,6 +36,12 @@ export default function SeekerDashboard() {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [withdrawn, setWithdrawn] = useState(null);
+
+  function handleWithdraw(id) {
+    setApps(current => current.filter(app => app.id !== id));
+    setWithdrawn(id);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -78,11 +85,17 @@ export default function SeekerDashboard() {
           <ResumeUpload />
         </div>
 
+        {withdrawn && (
+          <p key={withdrawn} role="status" className="mb-4 rounded-lg bg-score-high-bg text-score-high-text text-body-base px-4 py-3">
+            Application withdrawn. Your submission has been deleted.
+          </p>
+        )}
+
         {/* Applications Table */}
         {loading ? (
           <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
             {/* Table header skeleton */}
-            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
+            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
               {['ROLE', 'COMPANY', 'STAGE', 'APPLIED', ''].map((h, i) => (
                 <span key={i} className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.06em]">{h}</span>
               ))}
@@ -93,8 +106,8 @@ export default function SeekerDashboard() {
           <p role="alert" className="text-body-sm text-error">{error}</p>
         ) : apps.length === 0 ? (
           <div className="bg-surface-card border border-border-default rounded-xl flex flex-col items-center justify-center py-20 gap-4">
-            <p className="text-body-base text-text-secondary">You haven't applied to anything yet.</p>
-            <p className="text-body-sm text-text-muted">Start exploring open roles and submit your first application.</p>
+            <p className="text-body-base text-text-secondary">No applications to show.</p>
+            <p className="text-body-sm text-text-muted">Explore open roles and apply when you are ready.</p>
             <Link to="/jobs"
               className="h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
               Browse roles →
@@ -103,7 +116,7 @@ export default function SeekerDashboard() {
         ) : (
           <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
             {/* Column headers */}
-            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
+            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
               {['ROLE', 'COMPANY', 'STAGE', 'APPLIED', ''].map((h, i) => (
                 <span key={i} className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.06em]">{h}</span>
               ))}
@@ -114,19 +127,19 @@ export default function SeekerDashboard() {
                 const initial = a.jobs?.company?.[0]?.toUpperCase() || '?';
                 const colorCls = AVATAR_COLORS[initial.charCodeAt(0) % AVATAR_COLORS.length];
                 const available = a.jobs?.available;
-                const Row = available ? Link : 'div';
+                const Title = available ? Link : 'div';
                 return (
-                  <Row key={a.id} to={available ? `/jobs/${a.job_id}` : undefined}
-                    className="flex items-center px-4 gap-3 min-h-[64px] py-3 transition-colors group md:grid md:grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] md:px-6 md:gap-4 md:min-h-[56px]">
-                    {/* Role — flex-1 on mobile */}
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium text-[14px] text-text-primary transition-colors truncate">
+                  <div key={a.id}
+                    className="grid items-center px-4 gap-x-3 min-h-[64px] py-3 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_1fr_1fr_120px] md:px-6 md:gap-4 md:min-h-[56px]">
+                    {/* Closed jobs still have accessible submissions. */}
+                    <Title to={available ? `/jobs/${a.job_id}` : undefined} className="min-w-0">
+                      <div className={`font-medium text-[14px] truncate ${available ? 'text-primary hover:underline' : 'text-text-primary'}`}>
                         {!available && <span className="text-text-muted">Unavailable · </span>}{a.jobs?.title}
                       </div>
                       <div className="text-[12px] text-text-secondary truncate">
                         {a.jobs?.company}{a.jobs?.location ? ` · ${a.jobs?.location}` : ''}
                       </div>
-                    </div>
+                    </Title>
                     {/* Company — desktop only */}
                     <div className="hidden md:flex items-center gap-3">
                       <div className={`w-7 h-7 flex items-center justify-center font-bold text-[11px] rounded border border-border-default flex-shrink-0 ${colorCls}`}>
@@ -138,13 +151,10 @@ export default function SeekerDashboard() {
                     <div className="flex-shrink-0"><StatusBadge status={a.status} /></div>
                     {/* Applied — desktop only */}
                     <div className="hidden md:block font-mono text-[12px] text-text-muted">{daysAgo(a.applied_at)}</div>
-                    {/* Action — desktop only */}
-                    <div className="hidden md:block">
-                      {available && <span className="text-body-sm font-medium text-primary flex items-center gap-1">
-                        View <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                      </span>}
+                    <div className="col-span-2 md:col-span-1 md:text-right">
+                      <SubmissionDialog application={a} onWithdraw={handleWithdraw} />
                     </div>
-                  </Row>
+                  </div>
                 );
               })}
             </div>

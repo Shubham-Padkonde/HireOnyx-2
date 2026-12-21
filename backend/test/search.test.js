@@ -1,18 +1,16 @@
+const { seedCompany } = require('./onboarding-fixtures');
 const assert = require('node:assert/strict');
 const { integration, signup, request, pool } = require('./helpers');
 
 integration('public search returns compact, stable pages and applies filters before pagination', async () => {
   const owner = await signup('recruiter');
   const reviewer = await signup('recruiter');
+  await seedCompany(owner, reviewer, 'Demo');
   const { rows } = await pool.query(
     `INSERT INTO jobs (recruiter_id, title, company, type, location, description, requirements, skills_required)
      SELECT $1, CASE n WHEN 51 THEN 'ML Developer' ELSE 'Designer' END, 'Demo', 'internship',
             'Bengaluru', 'Fictional', 'Fictional', ARRAY[null, 'Python']
        FROM generate_series(1, 51) n RETURNING id`, [owner.profile.id]
-  );
-  await pool.query(
-    'UPDATE company_memberships SET verified_email=$1, verified_by=$2, verified_at=now() WHERE recruiter_id=$3',
-    [owner.profile.email, reviewer.profile.id, owner.profile.id]
   );
   await pool.query(
     "UPDATE jobs SET review_status='approved', reviewed_by=$1, reviewed_at=now() WHERE recruiter_id=$2",

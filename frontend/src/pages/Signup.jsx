@@ -39,7 +39,7 @@ export default function Signup() {
           </Link>
 
           <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">Create your account</h1>
-          <p className="text-body-sm text-text-secondary mb-7">Use an example.test email and a unique password. Recruiters need separate company and listing approval.</p>
+          <p className="text-body-sm text-text-secondary mb-7">Use a test inbox and a unique password. Recruiters must confirm their work email and receive approval for each company before submitting jobs.</p>
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div>
@@ -52,7 +52,8 @@ export default function Signup() {
             </div>
             <div>
               <label htmlFor="password" className={labelCls}>Password</label>
-              <input type="password" id="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} minLength={12} placeholder="At least 12 characters" required className={inputCls} />
+              <input type="password" id="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} minLength={15} aria-describedby="password-hint" placeholder="At least 15 characters" required className={inputCls} />
+              <p id="password-hint" className="mt-1 text-xs text-text-secondary">15 characters minimum, up to 72 UTF-8 bytes.</p>
             </div>
 
             {/* Role selector */}

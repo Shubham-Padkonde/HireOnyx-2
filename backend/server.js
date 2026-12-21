@@ -2,6 +2,8 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
+const { requireAuth } = require('./src/middleware/auth.middleware');
+const { requireAdmin } = require('./src/middleware/admin.middleware');
 const { apiLimit } = require('./src/middleware/limits');
 
 function createApp() {
@@ -37,7 +39,7 @@ function createApp() {
     if (origin && !origins.has(origin)) return res.status(403).json({ success: false, error: 'Origin not allowed.' });
     return next();
   });
-  app.use(cors({ origin: [...origins], methods: ['GET', 'POST', 'PATCH'], allowedHeaders: ['Authorization', 'Content-Type'] }));
+  app.use(cors({ origin: [...origins], methods: ['GET', 'POST', 'PATCH', 'DELETE'], allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] }));
   app.use('/api/health', require('./src/routes/health.routes'));
   app.use(apiLimit);
   app.use(express.json({ limit: '256kb', inflate: false }));
@@ -45,7 +47,12 @@ function createApp() {
   app.use('/api/ai', require('./src/routes/matching.routes'));
   app.use('/api/jobs', require('./src/routes/jobs.routes'));
   app.use('/api/applications', require('./src/routes/applications.routes'));
-  app.use('/api/review', require('./src/routes/review.routes'));
+  app.use('/api/email', require('./src/routes/email.routes'));
+  app.use('/api/onboarding', require('./src/routes/onboarding.routes'));
+  app.use('/api/reports', require('./src/routes/reports.routes'));
+  app.use('/api/submissions', require('./src/routes/submissions.routes'));
+  app.use('/api/admin', requireAuth, require('./src/routes/admin.routes'));
+  app.use('/api/review', requireAuth, requireAdmin, require('./src/routes/accounts.routes'), require('./src/routes/review.routes'));
   app.use((req, res) => res.status(404).json({ success: false, error: 'Route not found.' }));
   app.use(require('./src/middleware/error.middleware'));
   return app;

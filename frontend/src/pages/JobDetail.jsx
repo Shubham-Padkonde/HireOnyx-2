@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { formatDate, formatSalary, formatType } from '../lib/utils';
 import JobTypeBadge from '../components/jobs/JobTypeBadge';
+import ReportJob from '../components/jobs/ReportJob';
 import ApplyModal from '../components/applications/ApplyModal';
 import { MatchingContext } from '../components/ai/matchingContext';
 import WhyMatched from '../components/ai/WhyMatched';
@@ -175,6 +176,12 @@ function Listing({ id }) {
           <div className="bg-surface-card border border-border-default rounded-xl p-4 md:p-5 mb-8 flex flex-col gap-4">
             {seeker && skills && <WhyMatched skills={skills} jobId={job.id} />}
             {renderApplication()}
+            <aside aria-label="Applicant safety" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body-sm text-text-secondary">
+              <p className="flex-1 min-w-[12rem]">
+                Never pay for a job or share identity documents, bank details or login codes when applying.
+              </p>
+              {seeker && <ReportJob job={job} />}
+            </aside>
           </div>
         )}
 

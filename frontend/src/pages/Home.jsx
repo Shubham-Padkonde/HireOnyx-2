@@ -90,8 +90,8 @@ export default function Home() {
               {profile?.role === 'seeker' ? (
                 <Link to="/dashboard" className="px-5 py-3 border border-border-strong rounded-lg">My applications</Link>
               ) : (
-                <Link to={profile ? '/post-job' : '/signup'} state={{ from: '/post-job' }}
-                  className="px-5 py-3 border border-border-strong rounded-lg">Post a job</Link>
+                <Link to={!profile ? '/signup' : profile.email_verified ? '/post-job' : '/recruiter/onboarding'} state={{ from: '/post-job' }}
+                  className="px-5 py-3 border border-border-strong rounded-lg">{profile && !profile.email_verified ? 'Verify recruiter account' : 'Post a job'}</Link>
               )}
             </div>
           </section>

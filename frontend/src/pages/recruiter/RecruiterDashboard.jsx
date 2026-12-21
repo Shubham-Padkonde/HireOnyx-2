@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import RecruiterLayout from '../../components/layout/RecruiterLayout';
 import { listingTotals } from './listings';
+import CompanyAccess from './CompanyAccess';
 import Listings from './Listings';
 import LoadState from './LoadState';
 import useResource from './useResource';
@@ -24,11 +25,8 @@ export default function RecruiterDashboard() {
             <h1 className="font-bold text-[26px] text-text-primary tracking-tight">Overview</h1>
             <p className="text-body-sm text-text-secondary mt-1">Applications are visible for approved roles with current company authorization.</p>
           </div>
-          <Link to="/post-job" className="inline-flex items-center gap-2 h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90">
-            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
-            Post Job
-          </Link>
         </div>
+        <CompanyAccess />
         {loading || error ? <LoadState error={error} reload={reload} label="your dashboard" /> : (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">

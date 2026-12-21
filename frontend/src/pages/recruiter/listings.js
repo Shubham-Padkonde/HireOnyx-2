@@ -4,13 +4,14 @@ export function canReviewApplications(job) {
 }
 
 export function listingStatus(job) {
+  if (job.review_status === 'revoked') return 'Revoked';
   if (job.review_status === 'rejected') return 'Rejected';
   if (!canReviewApplications(job)) return 'Pending';
   return job.is_active === true ? 'Open' : 'Paused';
 }
 
 export function listingTotals(jobs) {
-  const totals = { Open: 0, Pending: 0, Paused: 0, Rejected: 0, applications: 0 };
+  const totals = { Open: 0, Pending: 0, Paused: 0, Rejected: 0, Revoked: 0, applications: 0 };
   for (const job of jobs) {
     totals[listingStatus(job)] += 1;
     if (canReviewApplications(job)) totals.applications += job.application_count ?? 0;

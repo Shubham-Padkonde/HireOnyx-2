@@ -5,7 +5,7 @@ import { Toaster } from 'react-hot-toast';
 import { MemoryRouter } from 'react-router-dom';
 import AuthProvider from '../src/context/AuthProvider';
 import { useAuth } from '../src/context/AuthContext';
-import { clearToken, getToken, request, setToken } from '../src/lib/api';
+import { clearToken, getToken, getAdminToken, request, setToken, setAdminToken } from '../src/lib/api';
 import Home from '../src/pages/Home';
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
@@ -73,4 +73,48 @@ test('the home page labels its interactive example and distinguishes a failed li
   await user.click(screen.getByRole('button', { name: 'React' }));
   expect(screen.getByText('0%')).toBeTruthy();
   expect(screen.queryByText(/verified employers|active scanning|24 hours/i)).toBeNull();
+});
+
+test('an admin token stays off ordinary requests and stale admin responses are discarded on lock', async () => {
+  setToken('session');
+  setAdminToken('elevation');
+  fetch.mockResolvedValueOnce(json({ success: true }));
+  await request('/api/auth/me');
+  expect(fetch.mock.calls[0][1].headers).not.toHaveProperty('X-Admin-Session');
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  const old = request('/api/review/recruiters');
+  expect(fetch.mock.calls[1][1].headers['X-Admin-Session']).toBe('elevation');
+  setAdminToken(null);
+  pending.resolve(json({ success: true, recruiters: ['private'] }));
+  await expect(old).rejects.toHaveProperty('name', 'AbortError');
+  await expect(request('/api/review/recruiters')).rejects.toThrow(/Unlock admin/);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  setAdminToken('new-elevation');
+  setToken('different-login');
+  expect(getAdminToken()).toBeNull();
+});
+
+function ReviewAccess() {
+  const { adminActive, unlockAdmin } = useAuth();
+  return adminActive
+    ? <p>Admin unlocked</p>
+    : <button onClick={() => unlockAdmin('123456')}>Unlock</button>;
+}
+
+test('page exit clears admin access locally and sends a lock for the same login', async () => {
+  const user = userEvent.setup();
+  setToken('session');
+  fetch.mockResolvedValueOnce(json({ success: true, adminToken: 'elevation', expiresIn: 600 }))
+    .mockResolvedValueOnce(json({ success: true }));
+  render(<AuthProvider><ReviewAccess /></AuthProvider>);
+  await user.click(screen.getByText('Unlock'));
+  await screen.findByText('Admin unlocked');
+  expect(getAdminToken()).toBe('elevation');
+  window.dispatchEvent(new Event('pagehide'));
+  expect(getAdminToken()).toBeNull();
+  await screen.findByText('Unlock');
+  expect(fetch.mock.calls[1][0]).toMatch(/\/api\/admin\/lock$/);
+  expect(fetch.mock.calls[1][1].headers['X-Admin-Session']).toBe('elevation');
+  expect(getToken()).toBe('session');
 });

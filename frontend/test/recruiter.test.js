@@ -9,6 +9,7 @@ test('job labels only say open after both checks and while unpaused', () => {
   assert.equal(listingStatus({ ...open, is_active: false }), 'Paused');
   assert.equal(listingStatus({ ...open, review_status: 'rejected' }), 'Rejected');
   assert.equal(listingStatus({ ...open, review_status: 'pending' }), 'Pending');
+  assert.equal(listingStatus({ ...open, review_status: 'revoked' }), 'Revoked');
   assert.equal(listingStatus({ ...open, company_verified: false }), 'Pending');
   assert.equal(listingStatus({ is_active: true }), 'Pending');
   assert.equal(canReviewApplications({ ...open, is_active: false }), true);
@@ -22,8 +23,9 @@ test('dashboard totals include real counts on paused jobs and exclude inaccessib
     { ...open, review_status: 'pending' },
     { ...open, company_verified: false },
     { ...open, review_status: 'rejected' },
+    { ...open, review_status: 'revoked' },
   ];
-  assert.deepEqual(listingTotals(jobs), { Open: 1, Paused: 1, Pending: 2, Rejected: 1, applications: 4 });
+  assert.deepEqual(listingTotals(jobs), { Open: 1, Paused: 1, Pending: 2, Rejected: 1, Revoked: 1, applications: 4 });
   assert.equal(listingTotals([]).applications, 0);
 });
 
