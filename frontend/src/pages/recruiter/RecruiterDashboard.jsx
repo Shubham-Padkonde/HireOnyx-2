@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
-import RecruiterLayout from '../../components/layout/RecruiterLayout';
 import { dailyApplications } from './listings';
-import CompanyAccess from './CompanyAccess';
-import Listings from './Listings';
+import ActiveJobs from './ActiveJobs';
 import LoadState from './LoadState';
 import useResource from './useResource';
 import { Glyph } from './Workspace';
@@ -108,16 +106,9 @@ function Insights() {
 }
 
 export default function RecruiterDashboard() {
-  const { data, loading, error, reload } = useResource(api.jobs.mine);
   return (
-    <RecruiterLayout>
-      <CompanyAccess title="Hiring overview" />
-      {loading || error ? <LoadState error={error} reload={reload} label="your dashboard" /> : (
-        <>
-          {data.jobs.length > 0 && <Insights />}
-          <Listings jobs={data.jobs} reload={reload} compact />
-        </>
-      )}
-    </RecruiterLayout>
+    <ActiveJobs compact>
+      <Insights />
+    </ActiveJobs>
   );
 }

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { Routes, Route, MemoryRouter } from 'react-router-dom';
 import { api, request } from '../src/lib/api';
 import RecruiterDashboard from '../src/pages/recruiter/RecruiterDashboard';
+import ActiveJobs from '../src/pages/recruiter/ActiveJobs';
 import Candidates from '../src/pages/recruiter/Candidates';
 import Listings from '../src/pages/recruiter/Listings';
 
@@ -36,6 +37,33 @@ test('new employers get a verification action without requesting applicant infor
   show([]);
   expect(await screen.findByText('No jobs submitted yet.')).toBeTruthy();
   expect(screen.getByText(/Verify your first company/)).toBeTruthy();
+  expect(api.applications.summary).not.toHaveBeenCalled();
+});
+
+test.each([
+  ['Dashboard', RecruiterDashboard],
+  ['My jobs', ActiveJobs],
+])('%s refresh picks up company approval and removes posting access after revocation', async (_, Page) => {
+  const access = status => ({ email_verified: true, memberships: [
+    { company: 'Demo Transit', review_status: status, company_verified: status === 'approved' },
+  ] });
+  request.mockResolvedValueOnce(access('pending')).mockResolvedValueOnce(access('approved'))
+    .mockResolvedValueOnce(access('revoked'));
+  api.jobs.mine.mockResolvedValue({ jobs: [] });
+  render(<MemoryRouter><Page /></MemoryRouter>);
+  expect(await screen.findByText('1 company request pending')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Post a job' })).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(await screen.findByRole('link', { name: 'Post a job' })).toBeTruthy();
+  expect(screen.getByText('Demo Transit')).toBeTruthy();
+  expect(screen.queryByText(/Once your company is verified/)).toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  expect(await screen.findByText('1 request needs attention')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: 'Post a job' })).toBeNull();
+  expect(api.jobs.mine).toHaveBeenCalledTimes(3);
+  expect(request).toHaveBeenCalledTimes(3);
   expect(api.applications.summary).not.toHaveBeenCalled();
 });
 

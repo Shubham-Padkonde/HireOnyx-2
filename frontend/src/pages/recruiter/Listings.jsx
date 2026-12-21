@@ -67,7 +67,7 @@ export default function Listings({ jobs, reload, compact = false }) {
         {visible.length === 0 ? (
           <EmptyList icon={jobs.length ? 'search_off' : 'work_outline'}
             title={jobs.length ? 'No jobs match these filters.' : 'No jobs submitted yet.'}
-            detail={!jobs.length && 'Once your company is verified, submit a listing for review.'}>
+            detail={!jobs.length && 'Each new listing needs a separate review before candidates can see it.'}>
             {jobs.length > 0 && (
               <button className="hr-btn hr-small" onClick={() => { setSearch(''); setFilter('All'); }}>Clear filters</button>
             )}

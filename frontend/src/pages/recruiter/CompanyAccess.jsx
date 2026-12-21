@@ -1,11 +1,10 @@
 import { Link } from 'react-router-dom';
-import { approvedCompanies, onboarding } from './onboarding';
+import { approvedCompanies } from './onboarding';
 import LoadState from './LoadState';
-import useResource from './useResource';
 import { Glyph, Heading } from './Workspace';
 
-export default function CompanyAccess({ title }) {
-  const { loading, data, error, reload } = useResource(onboarding.load);
+export default function CompanyAccess({ title, access }) {
+  const { loading, data, error, reload } = access;
   if (loading || error) {
     return <><Heading title={title} /><LoadState label="company access" error={error} reload={reload} /></>;
   }
