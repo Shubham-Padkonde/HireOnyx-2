@@ -217,3 +217,25 @@ test('download bounds cover declared and streamed lengths and apply after respon
   assert.equal(cases.length, 0);
   assert.equal(timeout.mock.calls[0].arguments[0], 12_000);
 });
+
+test('client cancellation interrupts a pending PUT and a streaming GET without surfacing provider data', async t => {
+  const upload = new AbortController();
+  const download = new AbortController();
+  const calls = [];
+  await fixture(t, (req, res) => {
+    calls.push(req.method);
+    if (req.method === 'PUT') {
+      req.resume();
+      req.once('end', () => upload.abort());
+    } else {
+      res.write(envelope(128), () => setImmediate(() => download.abort()));
+    }
+  });
+  const bucket = createResumeBucket();
+  const deadlines = t.mock.method(AbortSignal, 'timeout');
+  await assert.rejects(bucket.put(id, envelope(256), upload.signal), failed);
+  await assert.rejects(bucket.get(id, download.signal), failed);
+  assert.deepEqual(calls, ['PUT', 'GET']);
+  assert(upload.signal.aborted && download.signal.aborted);
+  assert(deadlines.mock.calls.every(({ result }) => !result.aborted), 'client cancellation wins before timeout');
+});

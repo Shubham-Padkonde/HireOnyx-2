@@ -103,6 +103,8 @@ GRANT hireonyx_runtime TO hireonyx_api;
 \password hireonyx_api
 ```
 
+**Before deploying this review**, apply both scripts to the intended database. This revision adds `users.login_attempts` and `users.login_window_started_at`. Production-mode startup checks effective column access and rejects excessive identity or audit privileges. The old grants alone are insufficient. Do not give the API an owner connection to resolve a failed check.
+
 From the repository root, run both scripts as owner on fresh installs and upgrades. If any step fails, stop. Inspect the cause and restore or reconcile before reopening intake.
 
 ```sh
@@ -130,7 +132,7 @@ The migration authenticates each document, uploads the original encrypted bytes 
 
 ## 4. Connect the frontend and email
 
-- [ ] Confirm the selected Vercel deployment uses the reviewed staging commit and leaves production unchanged. Use **frontend** as the Vercel root, `npm run build` and `dist`. Set `VITE_BACKEND_URL` to the HTTPS API origin. Check that the deployed [Vercel policy](frontend/vercel.json) allows that exact staging origin in `connect-src`. Rebuild if the API address changes. Confirm the browser makes no staging requests to the production API. An address in source control does not confirm that a service is live.
+- [ ] Confirm the selected Vercel deployment uses the reviewed staging commit and leaves production unchanged. Use **frontend** as the Vercel root, `npm run build` and `dist`. Set `VITE_BACKEND_URL` to the HTTPS API origin. The standard hosted build requires that exact HTTPS origin in the [Vercel policy](frontend/vercel.json) under `connect-src`. Local builds also allow loopback HTTP. For the invited Render demo use the separate staging command below, which writes an isolated policy to `dist` and leaves the public policy unchanged. Rebuild if the API address changes. Confirm the browser makes no staging requests to the production API. An address in source control does not confirm that a service is live.
 - [ ] For **owner-only staging**, use `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO=owner@example.test`, replacing the example with your actual lowercase [Resend account address](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain). Confirm one code arrives there. New registrations are restricted to that address by default. The optional invitation mode below disables public signup completely. Use the [local journey test](README.md#reproduce-the-checks) for multi-account mail. Never reuse one person's verification code for another account.
 - [ ] For **multi-account delivery**, verify a domain you control in [Resend](https://resend.com/domains). Publish its exact DNS records and check verification. Create the [sending key](https://resend.com/api-keys) on the server. Test recruiter and candidate codes, password reset, password-change alert, application receipt and status updates in controlled inboxes. Check delivery, bounces, complaints, expiry and duplicate suppression. No separate SMS service is required. See [email checks](REVIEW.md#email-acceptance-checks).
 
@@ -161,7 +163,7 @@ For production, omit every `STAGING_*` variable, build without `VITE_STAGING_ACC
 
 Render Free sleeps after 15 minutes without incoming traffic. A cold start can take about a minute. The frontend allows 120 seconds by default for API requests to HTTPS subdomains of `onrender.com` and 40 seconds elsewhere. Explicit timeouts still apply. Open the staging health page once before a demo. After a timeout check the dashboard before retrying any write. Railway Free can sleep after 5–10 idle minutes.
 
-The worker has no repeating idle query. Committed applications, status updates and withdrawals wake it. It schedules due work while running and checks on restart or resumed activity. Retries and physical file deletion may wait for the next request. Status remains available in the dashboard. Mail expires after twelve hours or five attempts. A withdrawal immediately ends access through HireOnyx. Storage deletion retries with increasing delays up to daily. Review failed or overdue work after outages. Never assume a green health endpoint proves delivery or deletion.
+The worker has no repeating idle query. Committed applications, status updates and withdrawals wake it. It schedules due work while running and checks on restart or resumed activity. Retries and physical file deletion may wait for the next request. Status remains available in the dashboard. Mail expires after twelve hours or five attempts. A Resend delay applies to one notice at a time. Check the account-wide quota before resuming a large backlog. A withdrawal immediately ends access through HireOnyx. Storage deletion retries with increasing delays up to daily. Review failed or overdue work after outages. Never assume a green health endpoint proves delivery or deletion.
 
 ```sql
 SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size;

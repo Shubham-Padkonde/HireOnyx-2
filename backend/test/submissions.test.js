@@ -330,3 +330,27 @@ integration('a storage outage does not expose private details or delay withdrawa
   assert.equal(await object(resume_object_id), undefined);
   await assert.rejects(bucket.get(resume_object_id));
 });
+
+integration('a delayed deletion result cannot replace a newer lease after repeated retries', async t => {
+  const bucket = app().locals.resumeBucket;
+  let failed;
+  let claimed;
+  t.mock.method(bucket, 'remove', async id => {
+    // A later worker acquired a new deadline while this one was away. Once
+    // attempts reaches ten, its value alone no longer identifies the claim.
+    await pool.query("UPDATE resume_objects SET due_at=now()+interval '3 minutes' WHERE id=$1", [id]);
+    claimed = await object(id);
+    if (failed) throw new Error('Temporary outage');
+  });
+  for (failed of [true, false]) {
+    const id = randomUUID();
+    await pool.query(
+      `INSERT INTO resume_objects (id, application_id, byte_count, phase, due_at, attempts)
+       VALUES ($1, $2, 100, 'deleting', now(), 10)`, [id, randomUUID()]
+    );
+    assert.equal(await cleanupNext(app()), true);
+    assert.equal(claimed.attempts, 10);
+    assert.deepEqual(await object(id), claimed);
+    await pool.query('DELETE FROM resume_objects WHERE id=$1', [id]);
+  }
+});

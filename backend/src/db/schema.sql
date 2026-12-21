@@ -23,6 +23,11 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFA
 ALTER TABLE users ADD COLUMN IF NOT EXISTS verified_email text;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_at timestamptz;
 
+-- Shared across API processes. No IP addresses or additional identifiers.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS login_attempts smallint NOT NULL DEFAULT 0
+  CHECK (login_attempts BETWEEN 0 AND 10);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS login_window_started_at timestamptz;
+
 -- One live work-email challenge per account. Keep only a keyed digest and
 -- up to five send times for a rolling one-hour limit across API replicas.
 CREATE TABLE IF NOT EXISTS email_challenges (

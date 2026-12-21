@@ -9,7 +9,8 @@ const { apiLimit } = require('./src/middleware/limits');
 
 function createApp() {
   const secret = process.env.JWT_SECRET || '';
-  if (Buffer.byteLength(secret.trim()) < 32 || secret === 'replace_with_a_long_random_string') {
+  if (Buffer.byteLength(secret.trim()) < 32 || secret !== secret.trim() ||
+      /^(.{1,16})\1+$/su.test(secret) || secret === 'replace_with_a_long_random_string') {
     throw new Error('Set JWT_SECRET to a new, random secret of at least 32 bytes.');
   }
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
@@ -23,7 +24,8 @@ function createApp() {
   if (process.env.FRONTEND_URL) {
     if (!URL.canParse(process.env.FRONTEND_URL)) throw new Error('Invalid frontend origin.');
     const url = new URL(process.env.FRONTEND_URL);
-    if (!['http:', 'https:'].includes(url.protocol) || (production && url.protocol !== 'https:')) {
+    if (!['http:', 'https:'].includes(url.protocol) || (production && url.protocol !== 'https:') ||
+        ![url.origin, url.origin + '/'].includes(process.env.FRONTEND_URL)) {
       throw new Error('Invalid frontend origin.');
     }
     origins.add(url.origin);

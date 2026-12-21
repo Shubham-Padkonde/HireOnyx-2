@@ -22,10 +22,10 @@ jobs:
           --health-cmd "pg_isready -U postgres -d hireonyx_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           cache: npm
@@ -39,6 +39,10 @@ jobs:
       - run: npm run build --prefix frontend
         env:
           VITE_BACKEND_URL: http://localhost:5000
+      - name: Verify the isolated staging build without deployment
+        run: npm run build:staging --prefix frontend
+        env:
+          VITE_BACKEND_URL: https://fictional-review.onrender.com
       - name: Check database, HTTP and full application workflow
         env:
           TEST_DATABASE_URL: postgresql://postgres:isolated-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/hireonyx_test

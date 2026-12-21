@@ -56,6 +56,21 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+test('sign-in explains account cooldown only for rejected credentials', async () => {
+  const { user, login } = show('/login');
+  login.mockResolvedValueOnce({ error: { status: 401, message: 'Invalid email or password.' } })
+    .mockResolvedValueOnce({ error: { status: 429, message: 'Too many requests. Try again in a minute.' } })
+    .mockResolvedValueOnce({ error: new Error('Connection lost.') });
+  fill('Email address', email);
+  fill('Password', password);
+  await user.click(button('Sign in'));
+  expect(screen.getByRole('alert').textContent).toMatch(/Invalid email or password.*wait up to five minutes or reset your password/);
+  await user.click(button('Sign in'));
+  expect(screen.getByRole('alert').textContent).toBe('Too many requests. Try again in a minute.');
+  await user.click(button('Sign in'));
+  expect(screen.getByRole('alert').textContent).toBe('Connection lost.');
+});
+
 test('login links to recovery and the recovered account must sign in again before returning to verification', async () => {
   const { user, login } = show('/login');
   fetch.mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());

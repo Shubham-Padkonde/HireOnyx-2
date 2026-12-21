@@ -13,11 +13,23 @@ const cleanEmail = value => typeof value === 'string' ? value.trim().toLowerCase
 const validEmail = value => isText(value, 254) && /^[\w.!#$%&'*+/=?^`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(value);
 const validPassword = value => typeof value === 'string' && !value.includes('\0') &&
   value.trim().length > 0 && Buffer.byteLength(value) <= 72;
-const validNewPassword = value => validPassword(value) && value.isWellFormed() && [...value].length >= 15;
 const passwordPolicy = 'Use at least 15 characters and at most 72 UTF-8 bytes for your password.';
 
-exports.validNewPassword = validNewPassword;
-exports.passwordPolicy = passwordPolicy;
+// Apply only to new passwords. Compare the whole normalized value locally.
+// Never change the bytes given to bcrypt or transmit passwords to another service.
+function passwordError(value, email) {
+  if (!validPassword(value) || !value.isWellFormed() || [...value].length < 15) return passwordPolicy;
+  const normalized = value.normalize('NFKC').trim().toLowerCase();
+  if (normalized === email.toLowerCase() || normalized === email.split('@')[0].toLowerCase() ||
+      /^(.{1,8})\1+$/us.test(normalized) ||
+      ['123456789012345', '1234567890123456', '12345678901234567890', 'password123456789',
+        'qwertyuiopasdfghjkl', 'hireonyxpassword'].includes(normalized)) {
+    return 'This password is too predictable. Use a unique passphrase or a password manager.';
+  }
+  return null;
+}
+
+exports.passwordError = passwordError;
 exports.rounds = rounds;
 
 function session(res, profile, version) {
@@ -37,7 +49,8 @@ exports.signup = async (req, res) => {
     return fail(res, 400, 'Enter your name and select a valid role.');
   }
   if (!isMailbox(email)) return fail(res, 400, 'Enter a valid email address.');
-  if (!validNewPassword(password)) return fail(res, 400, passwordPolicy);
+  const error = passwordError(password, email);
+  if (error) return fail(res, 400, error);
   // A public demo with a single test inbox must not collect third-party accounts.
   if (process.env.STAGING_EMAIL_TO !== undefined && email !== process.env.STAGING_EMAIL_TO) {
     return fail(res, 403, 'Registration is restricted to the staging tester.');
@@ -64,21 +77,38 @@ exports.login = async (req, res) => {
   const email = cleanEmail(req.body?.email);
   const password = req.body?.password;
   const denied = () => fail(res, 401, 'Invalid email or password.');
-  if (!validEmail(email) || !validPassword(password)) return denied();
+  if (!onlyFields(req.body, ['email', 'password']) || !validEmail(email) || !validPassword(password)) return denied();
+  // Reserve before hashing, without holding a connection or row lock during bcrypt.
+  // Saturation never extends the window. Unknown and unavailable accounts use
+  // the same generic denial and dummy comparison. Recovery remains available.
   const { rows: [account] } = await pool.query(
-    `SELECT u.id, u.email, u.password_hash, u.session_version, p.full_name, p.role, u.disabled_at,
-            (u.verified_email = u.email) IS TRUE AS email_verified,
-            EXISTS (SELECT FROM reviewers WHERE user_id = u.id) AS is_reviewer
-       FROM users u JOIN profiles p ON u.id = p.id
-      WHERE lower(btrim(u.email)) = $1`, [email]
+    `UPDATE users SET
+       login_attempts = CASE WHEN login_window_started_at > statement_timestamp() - interval '5 minutes'
+                             THEN login_attempts + 1 ELSE 1 END,
+       login_window_started_at = CASE WHEN login_window_started_at > statement_timestamp() - interval '5 minutes'
+                                      THEN login_window_started_at ELSE statement_timestamp() END
+     WHERE lower(btrim(email)) = $1 AND disabled_at IS NULL
+       AND (login_attempts < 10 OR login_window_started_at <= statement_timestamp() - interval '5 minutes')
+     RETURNING id, password_hash, session_version`, [email]
   );
   // Accounts awaiting an initial password must not authenticate. Spend the
   // same bcrypt work as a missing account for these non-password markers.
   const pending = account?.password_hash.startsWith('!');
   const valid = await bcrypt.compare(password, pending ? dummyHash : account?.password_hash || dummyHash);
-  if (!account || account.disabled_at || pending || !valid) return denied();
-  const { id, email: address, full_name, role, is_reviewer, email_verified } = account;
-  return session(res, { id, email: address, full_name, role, is_reviewer, email_verified }, account.session_version);
+  if (!account || pending || !valid) return denied();
+  // Reconfirm eligibility after hashing, including a concurrent password reset.
+  const { rows: [profile] } = await pool.query(
+    `UPDATE users u SET login_attempts=0, login_window_started_at=NULL
+       FROM profiles p
+      WHERE u.id=$1 AND u.session_version=$2 AND lower(btrim(u.email))=$3
+        AND u.disabled_at IS NULL AND u.password_hash=$4 AND p.id=u.id
+      RETURNING u.id, u.email, p.full_name, p.role,
+                (u.verified_email = u.email) IS TRUE AS email_verified,
+                EXISTS (SELECT FROM reviewers WHERE user_id=u.id) AS is_reviewer`,
+    [account.id, account.session_version, email, account.password_hash]
+  );
+  if (!profile) return denied();
+  return session(res, profile, account.session_version);
 };
 
 exports.me = (req, res) => res.json({ success: true, profile: req.user });
@@ -88,7 +118,8 @@ exports.changePassword = async (req, res) => {
   if (!onlyFields(req.body, ['currentPassword', 'newPassword']) || !validPassword(currentPassword)) {
     return fail(res, 400, 'Enter your current password and a new password.');
   }
-  if (!validNewPassword(newPassword)) return fail(res, 400, passwordPolicy);
+  const error = passwordError(newPassword, req.user.email);
+  if (error) return fail(res, 400, error);
   const changed = () => fail(res, 409, 'The account changed. Sign in again before retrying.');
   const { rows: [account] } = await pool.query(
     'SELECT password_hash FROM users WHERE id = $1 AND session_version = $2 AND disabled_at IS NULL',
@@ -104,7 +135,8 @@ exports.changePassword = async (req, res) => {
   // Incrementing the session version invalidates every login, including this one.
   const hash = await bcrypt.hash(newPassword, rounds);
   const { rowCount } = await pool.query(
-    `UPDATE users SET password_hash = $1, session_version = session_version + 1
+    `UPDATE users SET password_hash = $1, session_version = session_version + 1,
+                      login_attempts = 0, login_window_started_at = NULL
       WHERE id = $2 AND session_version = $3 AND password_hash = $4 AND disabled_at IS NULL`,
     [hash, req.user.id, req.sessionVersion, account.password_hash]
   );

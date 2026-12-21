@@ -1,5 +1,5 @@
 const pool = require('../db/pool');
-const { sendEmail } = require('./mailer');
+const { sendEmail, DeliveryDeferred } = require('./mailer');
 
 const retryMinutes = [1, 5, 15, 60];
 const statusLabel = { applied: 'Applied', reviewing: 'Reviewing', selected: 'Selected', rejected: 'Rejected' };
@@ -14,7 +14,10 @@ async function claim() {
         ORDER BY due_at,kind DESC LIMIT 1 FOR UPDATE SKIP LOCKED
      )
      UPDATE application_notices n
-        SET attempts=least(n.attempts+1,5), last_attempt_at=now(), due_at=now()+interval '2 minutes'
+        SET attempts=CASE WHEN next.exhausted THEN n.attempts ELSE n.attempts+1 END,
+            last_attempt_at=CASE WHEN next.exhausted THEN n.last_attempt_at ELSE now() END,
+            outcome=CASE WHEN next.exhausted THEN 'failed' END,
+            due_at=CASE WHEN NOT next.exhausted THEN now()+interval '2 minutes' END
        FROM next WHERE n.application_id=next.application_id AND n.kind=next.kind
      RETURNING n.application_id,n.kind,n.event_id,n.attempts,next.exhausted`
   );
@@ -22,24 +25,23 @@ async function claim() {
 }
 
 // An in-flight attempt must never overwrite a newer status or a reclaimed lease.
-async function finish(notice, outcome) {
-  const retry = outcome === 'failed' && !notice.exhausted ? retryMinutes[notice.attempts-1] : null;
+async function finish(notice, outcome, retryAfterSeconds = 0) {
+  const minutes = outcome === 'failed' && retryMinutes[notice.attempts-1];
+  const retry = minutes ? Math.max(minutes * 60, retryAfterSeconds) : null;
   await pool.query(
     `UPDATE application_notices
-        SET outcome=$5, due_at=now()+$6::int * interval '1 minute'
+        SET outcome=$5, due_at=CASE WHEN $6::int IS NOT NULL
+          THEN least(created_at+interval '12 hours', now()+$6::int * interval '1 second') END
       WHERE application_id=$1 AND kind=$2 AND event_id=$3 AND attempts=$4 AND outcome IS NULL`,
-    [notice.application_id, notice.kind, notice.event_id, notice.attempts, retry ? null : outcome, retry ?? null]
+    [notice.application_id, notice.kind, notice.event_id, notice.attempts, retry ? null : outcome, retry]
   );
 }
 
 async function deliverNext(app) {
   const notice = await claim();
   if (!notice) return false;
-  if (notice.exhausted) {
-    // Stop before the provider's idempotency window expires, even after downtime.
-    await finish(notice, 'failed');
-    return true;
-  }
+  // Claim marks expired events failed without recording a phantom attempt.
+  if (notice.exhausted) return true;
   // Resolve the current recipient immediately before dispatch. No résumé,
   // cover letter, company, job title or other user-controlled text is mailed.
   const { rows: [recipient] } = await pool.query(
@@ -78,9 +80,9 @@ async function deliverNext(app) {
     await sendEmail(app, {
       to: recipient.email, accountId: recipient.id, subject, text, idempotencyKey: 'application/' + notice.event_id,
     });
-  } catch {
+  } catch (error) {
     // Provider diagnostics can contain personal data. Keep only the outcome.
-    await finish(notice, 'failed');
+    await finish(notice, 'failed', error instanceof DeliveryDeferred ? error.retryAfterSeconds : 0);
     return true;
   }
   await finish(notice, 'sent');

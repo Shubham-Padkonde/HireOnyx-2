@@ -59,6 +59,12 @@ router.patch('/accounts/:id', async (req, res) => {
         id, actor, 'Account suspended. Reapply for company verification after reinstatement.',
       ]);
     }
+    // A pending company request can survive a suspension. Invalidate the
+    // reviewer's previous snapshot on both suspension and reinstatement.
+    await client.query(
+      "UPDATE company_memberships SET revision=revision+1 WHERE recruiter_id=$1 AND review_status='pending'",
+      [id]
+    );
     await client.query(
       'INSERT INTO account_events(actor_id,user_id,action,reason) VALUES ($1,$2,$3,$4)',
       [actor, id, disabled ? 'disabled' : 'enabled', reason.trim()]

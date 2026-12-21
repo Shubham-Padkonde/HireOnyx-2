@@ -31,25 +31,35 @@ exports.create = async (req, res, signal) => {
   );
   if (!job) return failure(res, 409, 'This job is no longer accepting applications.');
   if (job.applied) return failure(res, 409, "You've already applied to this job.");
-  const row = { id: randomUUID(), job_id, seeker_id: req.user.id };
-  const rendered = await flattenResume(req.file.buffer, signal);
   if (signal.aborted) return;
-  const sealed = encryptResume(req.app.locals.resumeKey, row, rendered);
-  rendered.fill(0);
+  const row = { id: randomUUID(), job_id, seeker_id: req.user.id };
+  let rendered, sealed;
+  try {
+    rendered = await flattenResume(req.file.buffer, signal);
+    if (signal.aborted) return;
+    if (Date.now() >= req.expiresAt * 1000) return failure(res, 401, 'Please sign in again.');
+    sealed = encryptResume(req.app.locals.resumeKey, row, rendered);
+  } finally {
+    // Release plaintext before waiting on storage, including cancellation
+    // and rendering or encryption errors. The middleware covers early exits.
+    req.file.buffer.fill(0);
+    rendered?.fill(0);
+  }
   try {
     const { rows } = await withResumeObject(req.app, row.id, sealed, async objectId => {
-      if (signal.aborted) throw new StorageUnavailable();
       const inserted = await pool.query(
         `INSERT INTO applications (id, job_id, seeker_id, cover_letter, resume_object_id)
          SELECT $1, $2, $3, $4, $5 FROM users
-         WHERE id=$3 AND session_version=$6 AND disabled_at IS NULL RETURNING ${applicationFields}`,
-        [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, objectId, req.sessionVersion]
+         WHERE id=$3 AND session_version=$6 AND disabled_at IS NULL
+           AND statement_timestamp() < to_timestamp($7) RETURNING ${applicationFields}`,
+        [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, objectId, req.sessionVersion, req.expiresAt]
       );
       if (!inserted.rowCount) throw Object.assign(new Error('Session ended.'), { code: 'SESSION_ENDED' });
       return inserted;
-    });
+    }, signal);
     res.json({ success: true, application: rows[0] });
   } catch (err) {
+    if (signal.aborted) return;
     if (err instanceof StorageUnavailable) return failure(res, 503, err.message);
     if (err.code === 'SESSION_ENDED') return failure(res, 401, 'Please sign in again.');
     if (err.code === 'HX006') return failure(res, 403, 'Verify your email before applying.');
@@ -93,13 +103,21 @@ async function serveDownload(req, res) {
   );
   if (!row) return failure(res, 404, 'Application unavailable.');
   if (res.destroyed) return;
+  if (Date.now() >= req.expiresAt * 1000) return failure(res, 404, 'Application unavailable.');
   if (row.resume_object_id) {
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
     try {
-      row.resume_pdf = await readObject(req.app, row.resume_object_id);
+      row.resume_pdf = await readObject(req.app, row.resume_object_id, controller.signal);
     } catch (error) {
+      if (res.destroyed) return;
       if (error instanceof StorageUnavailable) return failure(res, 503, error.message);
       throw error;
+    } finally {
+      res.off('close', cancel);
     }
+    if (res.destroyed) return;
     // Authority may have been revoked while fetching from the bucket.
     const check = await pool.query(`SELECT 1 ${canRead} AND a.resume_object_id=$5`,
       [...params, row.resume_object_id]);

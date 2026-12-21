@@ -2,7 +2,7 @@
 
 HireOnyx is a technical hiring demo built with React 19, Express 5 and PostgreSQL. Use a controlled test inbox and fictional profiles, jobs and résumés. A recruiter confirms their email and requests permission for a specific company. An administrator checks hiring authority and reviews each job separately. Candidates confirm their own address before comparing skills, applying or reporting a listing. They can view and withdraw their own submissions even after a job closes.
 
-[Before going live](LAUNCH.md) · [Review findings and rollout checklist](REVIEW.md) · [Database schema](backend/src/db/schema.sql) · [Restricted database role](backend/src/db/runtime-grants.sql)
+[Security and reliability review](AUDIT.md) · [Before going live](LAUNCH.md) · [Review findings and rollout checklist](REVIEW.md) · [Database schema](backend/src/db/schema.sql) · [Restricted database role](backend/src/db/runtime-grants.sql)
 
 ## Run locally
 
@@ -38,7 +38,7 @@ npm run dev --prefix backend
 npm run dev --prefix frontend
 ```
 
-Open [localhost:5173](http://localhost:5173). The backend listens on port 5000 by default. The API uses a one-hour bearer session in tab memory. Refreshing clears the tab. Successful sign-out and password changes revoke all active logins for that account. Use **Account** to change a password with the current password. New passwords need at least 15 characters and at most 72 UTF-8 bytes.
+Open [localhost:5173](http://localhost:5173). The backend listens on port 5000 by default. The API uses a one-hour bearer session in tab memory. Refreshing or navigating away clears this tab’s sign-in and unsaved drafts. Use **Sign out** before leaving a shared device. Successful sign-out and password changes revoke all active logins for that account. Use **Account** to change a password with the current password. New passwords need at least 15 characters and at most 72 UTF-8 bytes. Choose a unique password. New passwords are checked locally for account names, repetition and a short list of predictable values. Sign-in allows ten attempts per account in five minutes across API processes. A successful login, password change or completed reset clears the count.
 
 ## Free staging
 
@@ -75,7 +75,7 @@ RESEND_FROM=
 
 PostgreSQL queues a receipt in the same transaction as the application and queues the latest decision when its status changes. Repeating the same status does not send another email. Rapid changes may be combined. Messages contain the submission timestamp, a dashboard link and, for updates, the status. They omit résumé text, cover letters, recruiter-supplied text and attachments. Check **My Applications** for current information even when email is delayed.
 
-A mail outage does not undo an application or hiring decision. Each event is attempted at most five times within twelve hours. Retries use the same [Resend idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Withdrawing an application cancels pending notices. A message already handed to a provider cannot be recalled.
+A mail outage does not undo an application or hiring decision. Each event is attempted at most five times within twelve hours. Resend can extend the delay for an individual notice by returning a numeric Retry-After value. Retries use the same [Resend idempotency key](https://resend.com/docs/dashboard/emails/idempotency-keys). Withdrawing an application cancels pending notices. A message already handed to a provider cannot be recalled.
 
 ## Set up the separate admin panel
 
@@ -108,13 +108,13 @@ The bearer-authenticated route `GET /api/applications/:id/resume` returns an att
 
 Optional matching is independent of applying. Its searchable PDF parser returns only recognized skills and discards the document. Keyword match is the share of distinct required skill names detected in a résumé. A job requiring React and CSS scores 50% for React alone. A genuine zero is visible. Empty requirements have no score. The Jobs page compares only the visible page. This is a limited vocabulary comparison and cannot measure competence.
 
-External scoring is disabled by default. To enable it, configure a provider spending cap, review provider data handling, and set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and a positive integer `OPENROUTER_DAILY_CALL_LIMIT` (maximum 1,000). Use the same configuration across replicas. Each comparison requires the applicant to click **Share skills for this job only**. Only recognized skill names are sent in a data message. Free-form text stays out of the model request. Matching scores never set application status or appear in recruiter reports.
+External scoring is disabled by default. To enable it, configure a provider spending cap, review provider data handling, and set `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and a positive integer `OPENROUTER_DAILY_CALL_LIMIT` (maximum 1,000). Require a model that supports the strict response schema. Select **ZDR only** in [OpenRouter settings](https://openrouter.ai/docs/guides/features/zdr), disable prompt logging and verify the chosen provider's retention terms. The per-request routing flag alone may allow safety retention. Use the same configuration across replicas. Each comparison requires the applicant to click **Share skills for this job only**. Only recognized skill names are sent in a data message. Free-form text stays out of the model request. Matching scores never set application status or appear in recruiter reports.
 
 A valid model estimate contributes 60% and keyword overlap contributes 40%, rounded to an integer. A simulated 90 with 50% overlap gives 74%. If the model is unavailable, over budget or returns invalid data, the UI identifies the keyword result. See [the matching tests](backend/test/matching.test.js).
 
 ## Reproduce the checks
 
-Set `TEST_DATABASE_URL` in the shell to an empty, dedicated database with a name ending in `_test`, for example `postgresql://localhost/hireonyx_test`. The test account must be able to create schemas. The suite uses random schemas and removes them on completion. The backend unit command alone skips database cases when this variable is absent. The full workflow command requires it.
+Set `TEST_DATABASE_URL` in the shell to an empty, dedicated database with a name ending in `_test`, for example `postgresql://localhost/hireonyx_test`. The test account must be able to create schemas. One grants rehearsal also needs a disposable local superuser cluster, as used in CI. It skips on restricted test accounts. Never grant elevated permissions to the API. The suite uses random schemas and removes them on completion. The backend unit command alone skips database cases when this variable is absent. The full workflow command requires it.
 
 ```sh
 npm test --prefix backend

@@ -315,3 +315,65 @@ describe('listing visibility and application status', () => {
     expect(await screen.findByText('2 roles found')).toBeTruthy();
   });
 });
+
+describe('confirming application status on an unreliable connection', () => {
+  it('lets the user recheck a status without losing the listing or submitting a document', async () => {
+    api.jobs.getOne.mockResolvedValueOnce({ job });
+    api.applications.check.mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({ application: { id: 'app-1', job_id: job.id } });
+    render(
+      <MemoryRouter initialEntries={['/jobs/job-1']}>
+        <MatchingProvider><Routes><Route path="/jobs/:id" element={<JobDetail />} /></Routes></MatchingProvider>
+      </MemoryRouter>
+    );
+    const retry = await screen.findByRole('button', { name: 'Check again' });
+    expect(screen.queryByRole('button', { name: 'Apply Now' })).toBeNull();
+    fireEvent.click(retry);
+    await screen.findByText('Application Submitted');
+    expect(api.jobs.getOne).toHaveBeenCalledTimes(1);
+    expect(api.applications.check).toHaveBeenCalledTimes(2);
+    expect(api.applications.create).not.toHaveBeenCalled();
+  });
+
+  it.each([{ outcomeUnknown: true }, { status: 409 }, { status: 503 }])(
+    'checks the existing application before re-uploading a PDF after %j', async error => {
+      const onSuccess = vi.fn();
+      const existing = { id: 'app-1', job_id: job.id };
+      api.applications.create.mockRejectedValueOnce(Object.assign(new Error('Check your application.'), error));
+      api.applications.check.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({ application: existing });
+      render(<ApplyModal job={job} onClose={vi.fn()} onSuccess={onSuccess} />);
+      upload();
+      fireEvent.click(screen.getByRole('button', { name: 'Submit Application' }));
+      const confirm = await screen.findByRole('button', { name: 'Check submission' });
+      expect(screen.queryByRole('button', { name: 'Submit Application' })).toBeNull();
+      expect(api.applications.check).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
+      await screen.findByText(/Check again before submitting/);
+      expect(onSuccess).not.toHaveBeenCalled();
+      fireEvent.click(confirm);
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(existing, true));
+      expect(api.applications.check).toHaveBeenCalledWith(job.id);
+      expect(api.applications.create).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('preserves the draft and waits for an explicit retry after confirming no record exists', async () => {
+    const onSuccess = vi.fn();
+    const saved = { id: 'app-1', job_id: job.id };
+    api.applications.create.mockResolvedValueOnce({}).mockResolvedValueOnce({ application: saved });
+    api.applications.check.mockResolvedValueOnce({ application: null });
+    render(<ApplyModal job={job} onClose={vi.fn()} onSuccess={onSuccess} />);
+    upload();
+    const letter = screen.getByLabelText(/Cover Letter/);
+    fireEvent.change(letter, { target: { value: 'Demo letter' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Application' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Check submission' }));
+    const retry = await screen.findByRole('button', { name: 'Submit Application' });
+    expect(letter.value).toBe('Demo letter');
+    expect(retry.disabled).toBe(false);
+    expect(api.applications.create).toHaveBeenCalledTimes(1);
+    fireEvent.click(retry);
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(saved));
+    expect(api.applications.create.mock.calls[1][0].get('cover_letter')).toBe('Demo letter');
+  });
+});

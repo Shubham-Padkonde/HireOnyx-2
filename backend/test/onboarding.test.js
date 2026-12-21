@@ -152,7 +152,43 @@ integration('Suspending a recruiter blocks approvals and removes posting authori
   await patch(admin, account, { revision: 1, disabled: false, reason: 'Completed account review' });
   await get(recruiter, '/onboarding', 401);
   await verifyMailbox(recruiter);
+  // The pending company was visible in a reviewer's open tab before suspension.
+  // Restoration and a fresh mailbox check must not make that old decision current.
+  await patch(admin, 'memberships/' + membership_id, verify(recruiter), 409);
+  const restored = (await get(admin, '/review/recruiters')).recruiters.find(r => r.id === recruiter.profile.id);
+  const fresh = restored.memberships.find(item => item.membership_id === membership_id);
+  assert.equal(fresh.review_status, 'pending');
+  assert(fresh.revision > 1);
+  await patch(admin, 'memberships/' + membership_id, verify(recruiter, fresh.revision));
   const jobs = (await get(admin, '/review/jobs')).jobs.filter(j => j.recruiter_id === recruiter.profile.id);
   assert.equal(jobs.filter(job => job.review_status === 'revoked').length, 2);
   assert(jobs.every(job => !job.company_verified));
+});
+
+integration('a pending listing needs a fresh decision after its company is reapproved', async () => {
+  const admin = await signup('seeker');
+  const recruiter = await signup('recruiter');
+  await elevate(admin);
+  await verifyMailbox(recruiter);
+  const { membership_id } = await submit(recruiter, company);
+  const membership = 'memberships/' + membership_id;
+  await patch(admin, membership, verify(recruiter));
+  const { job } = await call(recruiter, 'POST', '/jobs', listing);
+  const other = { ...company, company: 'Another Studio' };
+  const { membership_id: otherId } = await submit(recruiter, other);
+  await patch(admin, 'memberships/' + otherId, verify(recruiter));
+  const { job: unaffected } = await call(recruiter, 'POST', '/jobs', { ...listing, company: other.company });
+
+  await patch(admin, membership, { review_status: 'revoked', revision: 2, reason });
+  await submit(recruiter, { ...company, evidence: 'Updated authorization' });
+  await patch(admin, membership, verify(recruiter, 4));
+  await patch(admin, 'jobs/' + job.id, { ...approve, revision: job.revision }, 409);
+  await get(null, '/jobs/' + job.id, 404);
+  const current = (await get(admin, '/review/jobs')).jobs.find(row => row.id === job.id);
+  assert.equal(current.review_status, 'pending');
+  assert(current.revision > job.revision);
+  await patch(admin, 'jobs/' + current.id, { ...approve, revision: current.revision });
+  await get(null, '/jobs/' + current.id);
+  // A change of authority at one company leaves a separate review untouched.
+  await patch(admin, 'jobs/' + unaffected.id, { ...approve, revision: unaffected.revision });
 });

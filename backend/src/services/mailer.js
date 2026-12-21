@@ -72,6 +72,15 @@ function mailConfigured(app) {
   return process.env.NODE_ENV === 'test' ? !!app.locals.verificationMailer : !!transport(process.env);
 }
 
+// Resend publishes Retry-After in seconds. Keep only a bounded numeric hint,
+// never provider diagnostics, in errors passed to the notification worker.
+class DeliveryDeferred extends Error {
+  constructor(seconds) {
+    super('Email delivery unavailable.');
+    this.retryAfterSeconds = Math.min(seconds, 86400);
+  }
+}
+
 // Keep the destination fixed and reject redirects so credentials and message
 // content can never be forwarded to a different host. An accepted request is
 // not proof of inbox delivery.
@@ -96,6 +105,10 @@ async function sendResend(config, message, fetchImpl = fetch) {
   });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
+    if (response.status === 429 || response.status === 503) {
+      const seconds = response.headers.get('retry-after');
+      if (/^\d+$/.test(seconds) && Number(seconds) > 0) throw new DeliveryDeferred(Number(seconds));
+    }
     throw new Error('Email delivery unavailable.');
   }
   let size = 0;
@@ -137,10 +150,11 @@ async function sendEmail(app, { to, accountId, subject, text, idempotencyKey }) 
       headers: { 'Resend-Idempotency-Key': idempotencyKey },
     });
     if (receipt?.rejected?.length || receipt?.accepted?.length !== 1 || receipt.accepted[0] !== to) throw new Error();
-  } catch {
+  } catch (error) {
     // Provider errors can include a recipient, API credentials or the message.
+    if (error instanceof DeliveryDeferred) throw error;
     throw new Error('Email delivery unavailable.');
   }
 }
 
-module.exports = { isMailbox, smtpOptions, mailConfigured, sendEmail, transport, sendResend };
+module.exports = { isMailbox, smtpOptions, mailConfigured, sendEmail, transport, sendResend, DeliveryDeferred };

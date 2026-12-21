@@ -22,7 +22,13 @@ export default function Login() {
     setError(''); setLoading(true);
     const res = await login(email, password);
     setLoading(false);
-    if (res.error) { setError(res.error.message || 'Invalid credentials.'); return; }
+    if (res.error) {
+      const message = res.error.message || 'Invalid credentials.';
+      setError(res.error.status === 401
+        ? message + ' After repeated attempts, wait up to five minutes or reset your password.'
+        : message);
+      return;
+    }
     navigate(nextPath(res.profile), { replace: true, state: verificationState(state?.from) });
   }
 
@@ -54,7 +60,7 @@ export default function Login() {
           <>New to HireOnyx? <Link state={state} to="/signup" className="auth-link">Create an account</Link></>
         )}
       </p>
-      <p className="auth-fineprint">This demo signs you out on refresh or after one hour.</p>
+      <p className="auth-fineprint">Your session lasts up to one hour. Refreshing or leaving HireOnyx in this tab clears your sign-in and unsaved drafts.</p>
     </AuthFrame>
   );
 }

@@ -68,10 +68,15 @@ router.post('/unlock', async (req, res) => {
 
     const adminToken = randomBytes(32).toString('hex');
     const expiresIn = Math.min(600, req.expiresAt - Math.floor(Date.now() / 1000));
+    if (expiresIn <= 0) {
+      await client.query('ROLLBACK');
+      return failure(res, 401, 'Please sign in again.');
+    }
     await client.query(
       `UPDATE admin_sessions SET last_counter=$2, attempts=0, window_start=now(),
-              token_digest=$3, login_id=$4, expires_at=now()+$5::int * interval '1 second'
-        WHERE user_id=$1`, [id, counter, digest(adminToken), req.loginId, expiresIn]
+              token_digest=$3, login_id=$4,
+              expires_at=least(to_timestamp($5),clock_timestamp()+interval '10 minutes')
+        WHERE user_id=$1`, [id, counter, digest(adminToken), req.loginId, req.expiresAt]
     );
     await record(client, id, 'unlocked');
     await client.query('COMMIT');

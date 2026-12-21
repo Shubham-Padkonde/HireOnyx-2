@@ -24,6 +24,14 @@ export default function AuthFrame({ title, description, children }) {
   );
 }
 
+export function PasswordHint({ id }) {
+  return (
+    <p id={id} className="auth-hint">
+      Use at least 15 characters and at most 72 UTF-8 bytes. Avoid predictable patterns, your email address and the name before the @.
+    </p>
+  );
+}
+
 export function PasswordField({ id, label, action, hint, ...input }) {
   const [visible, setVisible] = useState(false);
   return (

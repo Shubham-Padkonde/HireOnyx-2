@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { rateLimit } = require('express-rate-limit');
 const { onlyFields, failure } = require('../controllers/review.validation');
-const { validNewPassword, passwordPolicy } = require('../controllers/auth.controller');
+const { passwordError } = require('../controllers/auth.controller');
 const { isMailbox, mailConfigured } = require('../services/mailer');
 const { requestReset, resetPassword } = require('../services/passwordRecovery');
 
@@ -31,7 +31,8 @@ router.post('/reset-password', limit(20), async (req, res) => {
       typeof code !== 'string' || !/^\d{8}$/.test(code)) {
     return failure(res, 400, 'Enter your email address and the eight-digit reset code.');
   }
-  if (!validNewPassword(newPassword)) return failure(res, 400, passwordPolicy);
+  const policyError = passwordError(newPassword, email);
+  if (policyError) return failure(res, 400, policyError);
   const error = await resetPassword(req.app, email, code, newPassword);
   if (error) return failure(res, 400, error);
   res.json({ success: true });

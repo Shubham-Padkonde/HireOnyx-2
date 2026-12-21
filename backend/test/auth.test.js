@@ -26,7 +26,7 @@ test('remote database connections verify certificates even with conflicting URL 
 test('startup rejects missing or sample JWT secrets', () => {
   const previous = process.env.JWT_SECRET;
   try {
-    for (const secret of ['', 'short', 'replace_with_a_long_random_string']) {
+    for (const secret of ['', 'short', 'replace_with_a_long_random_string', 'ab'.repeat(32), ' ' + previous]) {
       process.env.JWT_SECRET = secret;
       assert.throws(createApp, /JWT_SECRET/);
     }

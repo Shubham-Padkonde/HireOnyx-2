@@ -26,8 +26,8 @@ async function checkReviewer(client, req, lock) {
   if (!req.user.is_reviewer || !req.adminDigest || !authenticator(req.user.id)) return false;
   const invitation = stagingAdmin();
   if (invitation && (!isInvited(invitation, req.user) || !req.user.email_verified)) return false;
-  const { rowCount } = await client.query(
-    `SELECT r.user_id FROM reviewers r
+  const { rows: [grant] } = await client.query(
+    `SELECT s.expires_at FROM reviewers r
        JOIN admin_sessions s USING (user_id)
        JOIN users u ON u.id = r.user_id
       WHERE r.user_id = $1 AND s.login_id = $2 AND s.token_digest = $3
@@ -36,7 +36,9 @@ async function checkReviewer(client, req, lock) {
       ${lock ? 'FOR SHARE OF r, s, u' : ''}`,
     [req.user.id, req.loginId, req.adminDigest, req.sessionVersion]
   );
-  return rowCount === 1;
+  // A row lock may have waited past either deadline.
+  const now = Date.now();
+  return Boolean(grant && grant.expires_at.getTime() > now && req.expiresAt * 1000 > now);
 }
 
 const lockReviewer = (client, req) => checkReviewer(client, req, true);

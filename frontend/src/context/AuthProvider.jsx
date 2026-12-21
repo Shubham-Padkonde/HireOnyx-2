@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import { api, setToken, clearToken, getAdminToken, setAdminToken, request } from '../lib/api';
 import { AuthContext } from './AuthContext';
@@ -6,6 +7,7 @@ import { AuthContext } from './AuthContext';
 export default function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [adminUntil, setAdminUntil] = useState(0);
+  const [suspended, setSuspended] = useState(false);
   const attempt = useRef(0);
   const adminAttempt = useRef(0);
 
@@ -55,15 +57,35 @@ export default function AuthProvider({ children }) {
     document.addEventListener('visibilitychange', recheck);
     window.addEventListener('pageshow', recheck);
     window.addEventListener('hireonyx:admin-expired', onExpired);
-    window.addEventListener('pagehide', lockAdmin);
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', recheck);
       window.removeEventListener('pageshow', recheck);
       window.removeEventListener('hireonyx:admin-expired', onExpired);
-      window.removeEventListener('pagehide', lockAdmin);
     };
   }, [adminUntil, lockAdmin]);
+
+  useEffect(() => {
+    function leaving(event) {
+      lockAdmin();
+      if (!event.persisted) return;
+      // A browser can freeze the entire document, including open dialogs,
+      // draft PDFs and credentials. Clear the view before it takes a snapshot.
+      flushSync(() => {
+        reset();
+        setSuspended(true);
+      });
+    }
+    function returning(event) {
+      if (event.persisted) setSuspended(false);
+    }
+    window.addEventListener('pagehide', leaving);
+    window.addEventListener('pageshow', returning);
+    return () => {
+      window.removeEventListener('pagehide', leaving);
+      window.removeEventListener('pageshow', returning);
+    };
+  }, [lockAdmin]);
 
   useEffect(() => {
     if (!session) return;
@@ -119,7 +141,7 @@ export default function AuthProvider({ children }) {
       login: (email, password) => authenticate(api.auth.login({ email, password })),
       signup: (email, password, fullName, role) => authenticate(api.auth.signup({ email, password, fullName, role })),
     }}>
-      {children}
+      {!suspended && children}
     </AuthContext.Provider>
   );
 }

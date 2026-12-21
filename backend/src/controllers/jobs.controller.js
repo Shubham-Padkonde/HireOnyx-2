@@ -11,6 +11,21 @@ const jobTypes = ['full-time', 'part-time', 'remote', 'internship', 'contract'];
 // Search terms are literal text. Only server-defined role groups use regexes.
 const roles = { engineer: 'engineer|developer', design: 'design', product: 'product', data: 'data|machine learning|\\mml\\M' };
 
+// Public job links use the featured place name, even when a recruiter
+// supplied another spelling. Preserve the original text in the result.
+const places = [
+  ['bengaluru', 'bangalore'], ['delhi', 'new delhi'], ['mumbai', 'bombay'],
+  ['chennai', 'madras'], ['kolkata', 'calcutta'], ['remote', 'work from home'],
+];
+
+function locationTerms(value) {
+  const name = value.trim().toLowerCase();
+  if (!name) return null;
+  const city = name.split(',', 1)[0].trim();
+  const aliases = places.find(names => names.includes(city));
+  return aliases ? aliases.map(alias => alias + name.slice(city.length)) : [name];
+}
+
 exports.list = async (req, res) => {
   const { page = '1', limit = '10', search = '', role = '', location = '', types = '' } = req.query;
   if (!onlyFields(req.query, ['page', 'limit', 'search', 'role', 'location', 'types']) ||
@@ -28,15 +43,16 @@ exports.list = async (req, res) => {
          OR strpos(lower(company), lower($1)) > 0 OR strpos(lower(location), lower($1)) > 0
          OR EXISTS (SELECT FROM unnest(skills_required) skill WHERE strpos(lower(skill), lower($1)) > 0))
          AND ($2 = '' OR title ~* $2)
-         AND ($3 = '' OR strpos(replace(lower(location), 'bengaluru', 'bangalore'), $3) > 0
-           OR ($3 = 'remote' AND type = 'remote'))
+         AND ($3::text[] IS NULL OR EXISTS (
+           SELECT FROM unnest($3::text[]) AS names(term) WHERE strpos(lower(location), term) > 0
+         ) OR ('remote' = ANY($3) AND type = 'remote'))
          AND ($4::text[] IS NULL OR type = ANY($4))
      ), page AS (
        SELECT * FROM matches ORDER BY created_at DESC, id LIMIT $5 OFFSET $6
      )
      SELECT (SELECT count(*)::int FROM matches) AS total,
             coalesce(json_agg(page ORDER BY created_at DESC, id), '[]') AS jobs FROM page`,
-    [search.trim(), roles[role] || '', location.toLowerCase().replace('bengaluru', 'bangalore'),
+    [search.trim(), roles[role] || '', locationTerms(location),
       types ? types.split(',') : null, Number(limit), (Number(page) - 1) * Number(limit)]
   );
   res.json({ success: true, ...result });

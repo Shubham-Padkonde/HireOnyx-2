@@ -1,4 +1,4 @@
-import { PasswordField } from '../components/auth/AuthFrame';
+import { PasswordField, PasswordHint } from '../components/auth/AuthFrame';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
@@ -66,7 +66,7 @@ export default function Account() {
           <PasswordField id="current-password" label="Current password" name="currentPassword" autoComplete="current-password" />
           <PasswordField id="new-password" label="New password" name="newPassword" autoComplete="new-password"
             aria-describedby="password-rules"
-            hint={<p id="password-rules" className="auth-hint">Use at least 15 characters and at most 72 UTF-8 bytes.</p>} />
+            hint={<PasswordHint id="password-rules" />} />
           <PasswordField id="confirm-password" label="Confirm new password" name="confirmation" autoComplete="new-password" />
           {error && <p role="alert" className="auth-error">{error}</p>}
           <button disabled={saving} type="submit" className="auth-primary">

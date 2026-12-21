@@ -43,7 +43,8 @@ async function resetPassword(app, email, code, newPassword) {
   // a concurrent password change, revive a disabled login or mark email verified.
   const hash = await bcrypt.hash(newPassword, rounds);
   const { rowCount } = await pool.query(
-    `UPDATE users SET password_hash=$1, session_version=session_version+1
+    `UPDATE users SET password_hash=$1, session_version=session_version+1,
+                      login_attempts=0, login_window_started_at=NULL
       WHERE id=$2 AND email=$3 AND session_version=$4 AND disabled_at IS NULL
         AND EXISTS (SELECT FROM password_challenges WHERE user_id=$2 AND challenge_id=$5
                     AND expires_at > statement_timestamp())`,

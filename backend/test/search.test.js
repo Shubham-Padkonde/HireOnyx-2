@@ -39,3 +39,48 @@ integration('public search returns compact, stable pages and applies filters bef
     assert.equal((await request('/api/jobs?' + invalid)).status, 400);
   }
 });
+
+integration('location filters match the city names used by the job links, including work from home', async () => {
+  const owner = await signup('recruiter');
+  const reviewer = await signup();
+  await seedCompany(owner, reviewer, 'Map Demo');
+  const pairs = [
+    ['Bengaluru', 'Bangalore'], ['Delhi', 'New Delhi'], ['Mumbai', 'Bombay'],
+    ['Kolkata', 'Calcutta'], ['Chennai', 'Madras'], ['Remote', 'Work from home'],
+  ];
+  const locations = pairs.flat();
+  await pool.query(
+    `INSERT INTO jobs (recruiter_id, title, company, type, location, description, requirements)
+      SELECT $1, 'Demo Designer', 'Map Demo', 'contract', city, 'Fictional', 'Fictional'
+      FROM unnest($2::text[]) city`, [owner.profile.id, locations]
+  );
+  await pool.query(
+    "UPDATE jobs SET review_status='approved', reviewed_by=$1, reviewed_at=now() WHERE recruiter_id=$2",
+    [reviewer.profile.id, owner.profile.id]
+  );
+  await pool.query(
+    `INSERT INTO jobs (recruiter_id, title, company, type, location, description, requirements)
+     VALUES ($1, 'Pending', 'Map Demo', 'contract', 'Bombay', 'Fictional', 'Fictional')`, [owner.profile.id]
+  );
+  for (const pair of pairs) {
+    for (const name of pair) {
+      const query = new URLSearchParams({ location: name.toUpperCase(), types: 'contract' });
+      const response = await request('/api/jobs?' + query);
+      assert.equal(response.status, 200);
+      assert.equal(response.body.total, 2, name);
+      assert.deepEqual(response.body.jobs.map(job => job.location).sort(), [...pair].sort());
+    }
+  }
+  await pool.query(
+    `INSERT INTO jobs (recruiter_id, title, company, type, location, description, requirements)
+     VALUES ($1, 'Regional', 'Map Demo', 'contract', 'Bengaluru, Karnataka', 'Fictional', 'Fictional')`,
+    [owner.profile.id]
+  );
+  await pool.query(
+    "UPDATE jobs SET review_status='approved', reviewed_by=$1, reviewed_at=now() WHERE recruiter_id=$2 AND title='Regional'",
+    [reviewer.profile.id, owner.profile.id]
+  );
+  const region = await request('/api/jobs?' + new URLSearchParams({ location: ' Bangalore, Karnataka ' }));
+  assert.equal(region.status, 200);
+  assert.deepEqual(region.body.jobs.map(job => job.location), ['Bengaluru, Karnataka']);
+});

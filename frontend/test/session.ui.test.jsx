@@ -147,3 +147,65 @@ test('PDF requests use the tab session, discard stale responses and reject other
   fetch.mockResolvedValueOnce(pdf());
   expect((await api.applications.resume('app')).type).toBe('application/pdf');
 });
+
+test('an empty 401 still closes the active account but cannot sign out the next account', async () => {
+  const user = userEvent.setup();
+  fetch.mockResolvedValueOnce(json({ success: true, token: 'first', profile: { id: 'demo' }, expiresIn: 3600 }));
+  render(<AuthProvider><Account /></AuthProvider>);
+  await user.click(screen.getByText('Sign in'));
+  const late = Promise.withResolvers();
+  fetch.mockReturnValueOnce(late.promise)
+    .mockResolvedValueOnce(new Response(null, { status: 401 }))
+    .mockResolvedValueOnce(json({ success: true, token: 'second', profile: { id: 'other' }, expiresIn: 3600 }));
+  const previous = api.auth.me();
+  await expect(api.auth.me()).rejects.toHaveProperty('status', 401);
+  await user.click(await screen.findByText('Sign in'));
+  late.resolve(new Response('Unavailable', { status: 401 }));
+  await expect(previous).rejects.toHaveProperty('name', 'AbortError');
+  expect(getToken()).toBe('second');
+  expect(screen.getByText('Sign out')).toBeTruthy();
+});
+
+test('back-forward cache clears private views without signing out other tabs', async () => {
+  const user = userEvent.setup();
+  fetch.mockResolvedValueOnce(json({ success: true, token: 'first', profile: { id: 'demo' }, expiresIn: 3600 }));
+  render(<AuthProvider><Account /></AuthProvider>);
+  await user.click(screen.getByText('Sign in'));
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+  expect(getToken()).toBe('first');
+  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  expect(getToken()).toBeNull();
+  expect(screen.queryByText('Sign out')).toBeNull();
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  await screen.findByText('Sign in');
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a sign-in that finishes after the page is frozen cannot resurrect its session', async () => {
+  const user = userEvent.setup();
+  const late = Promise.withResolvers();
+  fetch.mockReturnValueOnce(late.promise);
+  render(<AuthProvider><Account /></AuthProvider>);
+  await user.click(screen.getByText('Sign in'));
+  window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  late.resolve(json({ success: true, token: 'late', profile: { id: 'old' }, expiresIn: 3600 }));
+  window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  await screen.findByText('Sign in');
+  expect(getToken()).toBeNull();
+});
+
+test('a lost write response is distinct from a confirmed rejection, and only null means no submission', async () => {
+  setToken('session');
+  fetch.mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValueOnce(json({}))
+    .mockResolvedValueOnce(json({ success: false, error: 'Invalid PDF.' }, 400))
+    .mockResolvedValueOnce(json({ success: true }))
+    .mockResolvedValueOnce(json({ success: true, application: { id: 'other', job_id: 'different' } }))
+    .mockResolvedValueOnce(json({ success: true, application: null }));
+  await expect(api.applications.create(new FormData())).rejects.toHaveProperty('outcomeUnknown', true);
+  await expect(api.applications.create(new FormData())).rejects.toHaveProperty('outcomeUnknown', true);
+  await expect(api.applications.create(new FormData())).rejects.toHaveProperty('status', 400);
+  await expect(api.applications.check('job')).rejects.toThrow(/Could not confirm/);
+  await expect(api.applications.check('job')).rejects.toThrow(/Could not confirm/);
+  await expect(api.applications.check('job')).resolves.toHaveProperty('application', null);
+});

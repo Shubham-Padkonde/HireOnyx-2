@@ -3,6 +3,7 @@ const { applicationForm } = require('./pdf-fixtures');
 const { app, integration, pool, request, signup, verifyMailbox } = require('./helpers');
 const { seedCompany } = require('./onboarding-fixtures');
 const { deliverNext } = require('../src/services/notifications');
+const { DeliveryDeferred } = require('../src/services/mailer');
 
 const processOne = () => deliverNext(app());
 const accepted = mail => ({ accepted: [mail.to] });
@@ -138,6 +139,46 @@ integration('an in-flight result cannot erase a newer decision and rapid status 
   assert.match(inbox.at(-1).text, /Rejected/);
   assert.equal(inbox.length, 3);
   assert.equal(await processOne(), false);
+});
+
+integration('provider delays survive worker restart, respect local backoff and stop at notice expiry', async t => {
+  const { inbox, notice, due, id } = await scenario(t);
+  let seconds = 1700;
+  app().locals.verificationMailer.sendMail = async mail => {
+    inbox.push(mail);
+    throw new DeliveryDeferred(seconds);
+  };
+  assert.equal(await processOne(), true);
+  const first = await notice('submitted');
+  assert(first.due_at - first.last_attempt_at >= seconds * 1000);
+  assert.equal(first.outcome, null);
+  // A fresh worker has no in-memory timer. Its first pass must obey the stored deadline.
+  assert.equal(await deliverNext({ locals: app().locals }), false);
+  assert.equal(inbox.length, 1);
+
+  seconds = 1;
+  await due();
+  assert.equal(await processOne(), true);
+  const second = await notice('submitted');
+  assert(second.due_at - second.last_attempt_at >= 5 * 60_000);
+  assert.deepEqual(inbox[0], inbox[1]);
+
+  seconds = 86400;
+  await due();
+  assert.equal(await processOne(), true);
+  const last = await notice('submitted');
+  assert.equal(last.due_at - last.created_at, 12 * 3600_000);
+  await pool.query(
+    "UPDATE application_notices SET created_at=now()-interval '13 hours',due_at=now() WHERE application_id=$1",
+    [id]
+  );
+  assert.equal(await processOne(), true);
+  const expired = await notice('submitted');
+  assert.equal(expired.outcome, 'failed');
+  assert.equal(expired.attempts, last.attempts);
+  assert.deepEqual(expired.last_attempt_at, last.last_attempt_at);
+  assert.equal(expired.due_at, null);
+  assert.equal(inbox.length, 3);
 });
 
 integration('withdrawal, lost verification, changed recipient and stale mail cannot leak a notice', async t => {

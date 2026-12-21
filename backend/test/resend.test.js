@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { transport, mailConfigured, sendEmail, sendResend } = require('../src/services/mailer');
+const { transport, mailConfigured, sendEmail, sendResend, DeliveryDeferred } = require('../src/services/mailer');
 
 const options = {
   EMAIL_PROVIDER: 'resend',
@@ -84,6 +84,24 @@ test('test mode never sends real mail even if a provider is configured', async t
   assert.equal(mailConfigured(app), false);
   await assert.rejects(sendEmail(app, message));
   assert.equal(client.mock.callCount(), 0);
+});
+
+test('Resend preserves only a bounded retry delay for temporary provider failures', async t => {
+  let response;
+  production(t, async () => response);
+  for (const [status, delay, expected] of [
+    [429, '360', 360], [503, '90', 90], [429, '9999999999999', 86400],
+    [429, 'invalid', undefined], [429, '-5', undefined], [429, '0', undefined], [400, '90', undefined],
+  ]) {
+    response = new Response('private provider details', { status, headers: { 'retry-after': delay } });
+    await assert.rejects(sendEmail({}, message), error => {
+      assert.equal(error.message, 'Email delivery unavailable.');
+      assert.equal(error instanceof DeliveryDeferred, expected !== undefined);
+      assert.equal(error.retryAfterSeconds, expected);
+      assert.doesNotMatch(JSON.stringify(error), /private|invalid|@/);
+      return true;
+    });
+  }
 });
 
 test('staging requires a single recipient with Resend and fails closed for SMTP or missing test inboxes', () => {

@@ -1,4 +1,4 @@
-import { AuthLayout, PasswordField } from '../components/auth/AuthFrame';
+import { AuthLayout, PasswordField, PasswordHint } from '../components/auth/AuthFrame';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -145,7 +145,7 @@ export default function ForgotPassword() {
           </div>
           <PasswordField label="New password" id="new-password" name="newPassword" autoComplete="new-password"
             aria-describedby="reset-rules" readOnly={!!busy}
-            hint={<p id="reset-rules" className="auth-hint">Use at least 15 characters and at most 72 UTF-8 bytes.</p>} />
+            hint={<PasswordHint id="reset-rules" />} />
           <PasswordField label="Confirm new password" id="confirm-password" name="confirmation" autoComplete="new-password" readOnly={!!busy} />
           <button type="submit" disabled={!!busy} className="auth-primary">{busy === 'reset' ? 'Resetting…' : setup ? 'Set password' : 'Reset password'}</button>
         </form>

@@ -1,4 +1,4 @@
-import AuthFrame, { PasswordField } from '../components/auth/AuthFrame';
+import AuthFrame, { PasswordField, PasswordHint } from '../components/auth/AuthFrame';
 import { useState } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { destination, verificationState } from '../lib/destination';
@@ -64,7 +64,7 @@ export default function Signup() {
         </div>
         <PasswordField label="Password" id="password" autoComplete="new-password"
           value={password} onChange={e => setPassword(e.target.value)} minLength={15} aria-describedby="password-hint"
-          hint={<p id="password-hint" className="auth-hint">15 characters minimum, up to 72 UTF-8 bytes.</p>} />
+          hint={<PasswordHint id="password-hint" />} />
         {error && <p role="alert" className="auth-error">{error}</p>}
         <button type="submit" disabled={loading || !role} className="auth-primary">
           {loading ? 'Creating account…' : 'Create Account'}

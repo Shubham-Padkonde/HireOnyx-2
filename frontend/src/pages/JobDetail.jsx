@@ -105,7 +105,7 @@ function Listing({ id }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [application, setApplication] = useState(null);
-  const [checkFailed, setCheckFailed] = useState(false);
+  const [checkState, setCheckState] = useState('checking');
   const [modalOpen, setModalOpen] = useState(false);
   const seeker = profile?.role === 'seeker';
   const verifiedSeeker = seeker && profile.email_verified === true;
@@ -117,14 +117,6 @@ function Listing({ id }) {
         const { job } = await api.jobs.getOne(id);
         if (cancelled) return;
         setJob(job);
-        if (verifiedSeeker) {
-          try {
-            const { application } = await api.applications.check(id);
-            if (!cancelled) setApplication(application);
-          } catch {
-            if (!cancelled) setCheckFailed(true);
-          }
-        }
       } catch (err) {
         if (!cancelled) setError(err.message || 'This role may have closed.');
       } finally {
@@ -133,7 +125,20 @@ function Listing({ id }) {
     }
     load();
     return () => { cancelled = true; };
-  }, [id, verifiedSeeker]);
+  }, [id]);
+
+  useEffect(() => {
+    if (!job || !verifiedSeeker || checkState !== 'checking') return;
+    let cancelled = false;
+    api.applications.check(job.id)
+      .then(({ application }) => {
+        if (cancelled) return;
+        setApplication(application);
+        setCheckState('ready');
+      })
+      .catch(() => { if (!cancelled) setCheckState('failed'); });
+    return () => { cancelled = true; };
+  }, [job, verifiedSeeker, checkState]);
 
   if (loading) return <SkeletonDetail />;
 
@@ -168,11 +173,17 @@ function Listing({ id }) {
         </Link>
       );
     }
-    if (checkFailed) {
+    if (checkState === 'checking') {
+      return <p role="status">Checking your application…</p>;
+    }
+    if (checkState === 'failed') {
       return (
-        <p role="alert" className="text-body-sm text-error">
-          Could not check your application. Reopen this role from the jobs page to try again.
-        </p>
+        <>
+          <p role="alert" className="text-body-sm text-error">Could not check your application.</p>
+          <button type="button" className="hx-action" onClick={() => setCheckState('checking')}>
+            Check again
+          </button>
+        </>
       );
     }
     if (application) {
@@ -256,10 +267,11 @@ function Listing({ id }) {
         <ApplyModal
           job={job}
           onClose={() => setModalOpen(false)}
-          onSuccess={(app) => {
+          onSuccess={(app, alreadyOnFile) => {
             setApplication(app);
             setModalOpen(false);
-            toast.success('Application submitted!');
+            if (alreadyOnFile) toast('An application is on file. Check My Applications to see what was received.');
+            else toast.success('Application submitted!');
           }}
         />
       )}

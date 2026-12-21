@@ -35,7 +35,7 @@ async function requireAuth(req, res, next) {
        FROM users u JOIN profiles p ON p.id = u.id
       WHERE u.id = $1 AND u.session_version = $2 AND u.disabled_at IS NULL`, [payload.sub, payload.version]
   );
-  if (!rows.length) return invalid();
+  if (!rows.length || payload.exp <= Math.floor(Date.now() / 1000)) return invalid();
   req.user = rows[0];
   req.sessionVersion = payload.version;
   req.loginId = payload.jti;

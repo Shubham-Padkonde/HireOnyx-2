@@ -5,6 +5,8 @@ import { MAX_COVER, fileError } from '../../lib/matching';
 import PdfPicker from './PdfPicker';
 import '../../styles/application.css';
 
+const uncertain = 'We could not confirm your submission. Check its status before sending your PDF again.';
+
 function TextField({ id, label, limit, value, onChange, ...props }) {
   const over = value.length > limit;
   const counterId = id + '-length';
@@ -27,6 +29,7 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
   const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [checkBeforeRetry, setCheckBeforeRetry] = useState(false);
   const tooLong = coverLetter.length > MAX_COVER;
 
   function selectResume(files) {
@@ -42,14 +45,33 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
     setError('');
     setLoading(true);
     try {
+      if (checkBeforeRetry) {
+        const { application } = await api.applications.check(job.id);
+        if (application) return onSuccess(application, true);
+        setCheckBeforeRetry(false);
+        setError('No application is on file yet. Your draft is still here. Check that the role is open before retrying.');
+        return;
+      }
       const body = new FormData();
       body.append('job_id', job.id);
       if (coverLetter.trim()) body.append('cover_letter', coverLetter.trim());
       body.append('resume', resume, 'resume.pdf');
       const { application } = await api.applications.create(body);
+      if (!application?.id) {
+        setCheckBeforeRetry(true);
+        setError(uncertain);
+        return;
+      }
       onSuccess(application);
     } catch (err) {
-      setError(err.message || 'Failed to submit. Please try again.');
+      if (checkBeforeRetry) {
+        setError('Could not confirm your application. Check again before submitting.');
+      } else if (err.outcomeUnknown || err.status >= 500 || err.status === 409) {
+        setCheckBeforeRetry(true);
+        setError(err.status === 409 ? err.message : uncertain);
+      } else {
+        setError(err.message || 'Failed to submit. Please try again.');
+      }
     } finally {
       setLoading(false);
     }
@@ -76,11 +98,11 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
                 <div className="ap-label">Résumé (required)<span>PDF · 5 MB · 5 pages max</span></div>
                 <PdfPicker label={resume ? 'Replace PDF' : 'Choose a PDF résumé'}
                   help="Use an unlocked PDF. Scans are welcome. Your file uploads only when you submit."
-                  file={resume} disabled={loading} onFiles={selectResume}
+                  file={resume} disabled={loading || checkBeforeRetry} onFiles={selectResume}
                   onRemove={() => { setResume(null); setError(''); }} />
               </div>
               <TextField id="cover" label="Cover Letter (optional)" rows={3}
-                disabled={loading} value={coverLetter} onChange={setCoverLetter} limit={MAX_COVER}
+                disabled={loading || checkBeforeRetry} value={coverLetter} onChange={setCoverLetter} limit={MAX_COVER}
                 placeholder="What would you like the hiring team to know?" />
               <p className="ap-note">
                 <strong>Use fictional details.</strong> The recruiter can see your name, email, cover letter and résumé.
@@ -95,7 +117,7 @@ export default function ApplyModal({ job, onClose, onSuccess }) {
               {error && <p role="alert">{error}</p>}
               <Dialog.Close type="button" disabled={loading} className="ap-btn">Cancel</Dialog.Close>
               <button type="submit" disabled={loading || !resume || tooLong} className="ap-btn ap-btn-primary">
-                {loading ? 'Submitting…' : 'Submit Application'}
+                {checkBeforeRetry ? (loading ? 'Checking…' : 'Check submission') : (loading ? 'Submitting…' : 'Submit Application')}
               </button>
             </footer>
           </form>

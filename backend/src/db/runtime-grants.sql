@@ -50,8 +50,18 @@ BEGIN
      OR has_any_column_privilege('hireonyx_runtime', 'reviewers', 'INSERT')
      OR has_column_privilege('hireonyx_runtime', 'reviewers', 'user_id', 'UPDATE')
      OR has_table_privilege('hireonyx_runtime', 'reviewers', 'DELETE, TRUNCATE')
-     OR has_any_column_privilege('hireonyx_runtime', 'review_events', 'UPDATE')
-     OR has_table_privilege('hireonyx_runtime', 'review_events', 'DELETE, TRUNCATE') THEN
+     OR has_column_privilege('hireonyx_runtime', 'profiles', 'role', 'UPDATE')
+     OR has_column_privilege('hireonyx_runtime', 'profiles', 'email', 'UPDATE')
+     OR has_column_privilege('hireonyx_runtime', 'profiles', 'id', 'UPDATE')
+     OR has_column_privilege('hireonyx_runtime', 'users', 'id', 'UPDATE')
+     OR has_table_privilege('hireonyx_runtime', 'profiles', 'DELETE, TRUNCATE')
+     OR has_table_privilege('hireonyx_runtime', 'users', 'DELETE, TRUNCATE')
+     OR has_column_privilege('hireonyx_runtime', 'users', 'email', 'UPDATE')
+     OR EXISTS (
+       SELECT FROM (VALUES ('review_events'), ('account_events'), ('admin_access_events')) AS history(name)
+       WHERE has_any_column_privilege('hireonyx_runtime', history.name, 'UPDATE')
+          OR has_table_privilege('hireonyx_runtime', history.name, 'DELETE, TRUNCATE')
+     ) THEN
     RAISE EXCEPTION 'Use a fresh non-owner role without schema creation, reviewer administration or audit-edit privileges';
   END IF;
   EXECUTE format('GRANT USAGE ON SCHEMA %I TO hireonyx_runtime', current_schema());
@@ -59,7 +69,8 @@ END $$;
 
 -- SELECT ... FOR SHARE/UPDATE requires UPDATE on at least one column of
 -- each locked relation, even where the API only takes locks.
-GRANT SELECT, INSERT (email, password_hash), UPDATE (session_version, password_hash)
+GRANT SELECT, INSERT (email, password_hash),
+      UPDATE (session_version, password_hash, login_attempts, login_window_started_at)
   ON users TO hireonyx_runtime;
 GRANT SELECT, INSERT (id, full_name, email, role), UPDATE (created_at)
   ON profiles TO hireonyx_runtime;

@@ -7,6 +7,11 @@ const LIMIT = HEADER + 8 * 1024 * 1024;
 const TIMEOUT_MS = 12_000;
 const unavailable = () => new Error('Private résumé storage unavailable.');
 
+function transferSignal(cancellation) {
+  const deadline = AbortSignal.timeout(TIMEOUT_MS);
+  return cancellation ? AbortSignal.any([cancellation, deadline]) : deadline;
+}
+
 function validEnvelope(data) {
   return Buffer.isBuffer(data) && data.length > HEADER && data.length <= LIMIT && data[0] === 1;
 }
@@ -69,17 +74,17 @@ function createResumeBucket() {
 
   return {
     provider,
-    async put(id, bytes) {
+    async put(id, bytes, cancellation) {
       if (!validEnvelope(bytes)) throw unavailable();
       await send(new PutObjectCommand({
         Bucket, Key: objectKey(id), Body: bytes, ContentLength: bytes.length,
         ContentType: 'application/octet-stream', CacheControl: 'no-store',
         IfNoneMatch: '*',
-      }), AbortSignal.timeout(TIMEOUT_MS));
+      }), transferSignal(cancellation));
     },
 
-    async get(id) {
-      const signal = AbortSignal.timeout(TIMEOUT_MS);
+    async get(id, cancellation) {
+      const signal = transferSignal(cancellation);
       const { Body, ContentLength } = await send(new GetObjectCommand({ Bucket, Key: objectKey(id) }), signal);
       try {
         if (ContentLength != null && (!Number.isSafeInteger(ContentLength) ||

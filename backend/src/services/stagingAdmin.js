@@ -11,7 +11,8 @@ function stagingAdmin(env = process.env) {
   const mail = transport(env);
   if (!isUuid(id) || !mail?.testUsers || mail.testUsers.some(user => user.id === id) ||
       typeof key !== 'string' || !/^(?:[\da-f]{32}|[\da-f]{64})$/i.test(key) ||
-      key === env.JWT_SECRET || key === env.RESUME_ENCRYPTION_KEY ||
+      /^([\da-f]{2})\1+$/i.test(key) ||
+      [env.JWT_SECRET, env.RESUME_ENCRYPTION_KEY].some(other => other?.toLowerCase() === key.toLowerCase()) ||
       (env.ADMIN_TOTP_SECRETS && env.ADMIN_TOTP_SECRETS !== '{}')) {
     throw new Error('Check the isolated staging administrator settings.');
   }

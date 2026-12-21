@@ -74,6 +74,7 @@ integration('forgot-password hides unknown, disabled and throttled accounts and 
     { email, code: Number(code), newPassword },
   ]) assert.equal((await post('reset-password', payload)).status, 400);
   assert.equal((await challenge(user)).attempts_left, 5);
+  await pool.query('UPDATE users SET login_attempts=10, login_window_started_at=now() WHERE id=$1', [user.profile.id]);
   assert.equal((await reset(email, code)).status, 200);
   const login = await post('login', { email, password: newPassword });
   assert.equal(login.status, 200);

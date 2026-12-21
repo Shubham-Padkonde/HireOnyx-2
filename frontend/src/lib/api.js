@@ -38,7 +38,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   const deadline = AbortSignal.timeout(timeout === undefined ? defaultRequestTimeout(base) : timeout);
-  let res, json, file;
+  let res, json, file, transportError;
   try {
     res = await fetch(base + path, {
       method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
@@ -55,15 +55,24 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     }
   } catch (error) {
     if (signal?.aborted) throw error;
-    if (deadline.aborted) throw new Error('The request timed out. Check for changes before retrying.', { cause: error });
-    throw new Error('Unable to reach HireOnyx. Please try again.', { cause: error });
+    transportError = new Error(deadline.aborted
+      ? 'The request timed out. Check for changes before retrying.'
+      : 'Unable to reach HireOnyx. Please try again.', { cause: error });
+    // The server may have completed a write even when its reply was lost.
+    transportError.outcomeUnknown = method !== 'GET';
   }
+  // Check identity and status even when an intermediary returned an empty or
+  // unreadable body. A delayed response must never expire a different session.
   if (elevation && path !== '/api/admin/lock') {
     if (elevation !== getAdminToken()) throw new DOMException('Admin locked', 'AbortError');
     if (json?.code === 'ADMIN_LOCKED') window.dispatchEvent(new Event('hireonyx:admin-expired'));
   }
   if (credential && credential !== getToken() && path !== '/api/auth/logout') throw new DOMException('Session changed', 'AbortError');
-  if (credential && credential === getToken() && res.status === 401) window.dispatchEvent(new Event('hireonyx:expired'));
+  if (credential && credential === getToken() && res?.status === 401) {
+    window.dispatchEvent(new Event('hireonyx:expired'));
+    throw Object.assign(new Error('Please sign in again.'), { status: 401 });
+  }
+  if (transportError) throw transportError;
   if (pdf && res.ok) {
     if (!file) throw new Error('The résumé PDF is unavailable.');
     return file;
@@ -71,6 +80,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   if (!res.ok || json?.success !== true) {
     const error = new Error(typeof json?.error === 'string' ? json.error : 'Request failed.');
     error.status = res.status;
+    if (res.ok && method !== 'GET' && json?.success !== false) error.outcomeUnknown = true;
     throw error;
   }
   return json;
@@ -95,7 +105,15 @@ export const api = {
   applications: {
     create: data => request('/api/applications', { method: 'POST', body: data }),
     mine: () => request('/api/applications/mine'),
-    check: jobId => request('/api/applications/check/' + idPath(jobId)),
+    check: async jobId => {
+      const result = await request('/api/applications/check/' + idPath(jobId));
+      const { application } = result;
+      // Only an explicit null confirms that this candidate has no record.
+      if (application !== null && (!application?.id || application.job_id !== jobId)) {
+        throw new Error('Could not confirm your application.');
+      }
+      return result;
+    },
     recruiterAll: () => request('/api/applications/recruiter'),
     summary: () => request('/api/applications/recruiter?summary=true'),
     getOne: id => request('/api/applications/' + idPath(id)),

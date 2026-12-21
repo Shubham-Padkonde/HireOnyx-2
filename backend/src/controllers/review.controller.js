@@ -185,6 +185,15 @@ exports.membership = reviewerOnly(async (client, req) => {
          verified_at=CASE WHEN $1='approved' THEN now() END WHERE id=$5`,
       [status, reason, approved ? account.email : null, approved ? req.user.id : null, link.id]
     );
+    if (approved) {
+      // A pending job can predate a change in hiring authority. Require the
+      // reviewer to refresh it before publishing under the new approval.
+      await client.query(
+        `UPDATE jobs SET revision=revision+1
+         WHERE recruiter_id=$1 AND company=$2 AND review_status='pending'`,
+        [account.id, link.company]
+      );
+    }
     await client.query(
       `INSERT INTO review_events (reviewer_id, membership_id, action, reason, mailbox_verified, authority_verified)
        VALUES ($1,$2,$3,$4,$5,$5)`,

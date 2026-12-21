@@ -21,6 +21,8 @@ test('enrollment requires a dedicated key, isolated test accounts and the owner 
   assert.equal(stagingAdmin(settings).secret.base32 === admin.secret.base32, true);
   for (const change of [{ STAGING_ADMIN_ID: undefined }, { STAGING_ADMIN_KEY: '' }, { STAGING_TEST_USERS: undefined },
     { STAGING_ADMIN_ID: JSON.parse(settings.STAGING_TEST_USERS).candidate },
+    { STAGING_ADMIN_KEY: 'a4'.repeat(16) },
+    { RESUME_ENCRYPTION_KEY: settings.STAGING_ADMIN_KEY.toUpperCase() },
     { ADMIN_TOTP_SECRETS: '{"other":"key"}' }, { RESEND_FROM: 'sender@example.test' },
     { JWT_SECRET: settings.STAGING_ADMIN_KEY }, { RESUME_ENCRYPTION_KEY: settings.STAGING_ADMIN_KEY }]) {
     assert.throws(() => stagingAdmin({ ...settings, ...change }), /isolated staging/);
