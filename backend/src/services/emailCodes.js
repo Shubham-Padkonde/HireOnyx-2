@@ -91,6 +91,7 @@ function codeSet(table, purpose) {
 
 module.exports = {
   withCodeAccount,
+  enrollmentCodes: codeSet('email_challenges', 'staging-admin-enrollment'),
   verificationCodes: codeSet('email_challenges', 'email-verification'),
   recoveryCodes: codeSet('password_challenges', 'password-recovery'),
 };

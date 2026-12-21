@@ -27,6 +27,9 @@ function session(res, profile, version) {
 }
 
 exports.signup = async (req, res) => {
+  if (process.env.STAGING_TEST_USERS !== undefined) {
+    return fail(res, 403, 'Staging uses existing test accounts. Sign in or set a password with Forgot password.');
+  }
   const { password, role } = req.body || {};
   const email = cleanEmail(req.body?.email);
   const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
@@ -69,8 +72,11 @@ exports.login = async (req, res) => {
        FROM users u JOIN profiles p ON u.id = p.id
       WHERE lower(btrim(u.email)) = $1`, [email]
   );
-  const valid = await bcrypt.compare(password, account?.password_hash || dummyHash);
-  if (!account || account.disabled_at || !valid) return denied();
+  // Accounts awaiting an initial password must not authenticate. Spend the
+  // same bcrypt work as a missing account for these non-password markers.
+  const pending = account?.password_hash.startsWith('!');
+  const valid = await bcrypt.compare(password, pending ? dummyHash : account?.password_hash || dummyHash);
+  if (!account || account.disabled_at || pending || !valid) return denied();
   const { id, email: address, full_name, role, is_reviewer, email_verified } = account;
   return session(res, { id, email: address, full_name, role, is_reviewer, email_verified }, account.session_version);
 };

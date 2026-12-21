@@ -18,6 +18,7 @@ function createApp() {
   if (production && !require('./src/services/mailer').transport(process.env)) {
     throw new Error('Configure the transactional email sender.');
   }
+  require('./src/services/stagingAdmin').stagingAdmin(); // Validate before serving traffic.
   const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
   if (process.env.FRONTEND_URL) {
     if (!URL.canParse(process.env.FRONTEND_URL)) throw new Error('Invalid frontend origin.');

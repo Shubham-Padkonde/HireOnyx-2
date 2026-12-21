@@ -8,6 +8,7 @@ import AdminQueue from './admin/AdminQueue';
 import DecisionDialog from './admin/DecisionDialog';
 import LoadState from './recruiter/LoadState';
 import Icon from './admin/Icon';
+import Enrollment from './admin/Enrollment';
 import '../styles/admin.css';
 
 const sections = {
@@ -18,7 +19,7 @@ const sections = {
   history: ['History', 'history', 'Account activity and review decisions, newest first. Times use your local time zone.'],
 };
 
-function Unlock({ email }) {
+function UnlockForm() {
   const { unlockAdmin } = useAuth();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -46,36 +47,51 @@ function Unlock({ email }) {
   }, [error, busy]);
 
   return (
+    <>
+      <form onSubmit={verify}>
+        <label htmlFor="admin-code">Authenticator code</label>
+        <input id="admin-code" ref={input} required autoComplete="one-time-code" inputMode="numeric"
+          pattern="[0-9]{6}" maxLength={6} type="text" placeholder="000000" aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'ops-code-error' : undefined}
+          value={code} onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }} disabled={busy} />
+        {error && <p id="ops-code-error" role="alert">{error}</p>}
+        <button type="submit" disabled={busy || code.length !== 6} className="ops-btn ops-primary">
+          {busy ? 'Checking code…' : 'Unlock admin'} <Icon name="arrow_forward" />
+        </button>
+      </form>
+      <p className="ops-expiry"><Icon name="schedule" />Access lasts up to ten minutes. Leaving this panel locks it again.</p>
+    </>
+  );
+}
+
+function Unlock({ email }) {
+  const standard = (
+    <>
+      <svg width="74" height="64" viewBox="0 0 74 64" fill="none" aria-hidden="true">
+        <g stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+          <g transform="rotate(-12 28 27)">
+            <rect x="6" y="10" width="45" height="33" rx="5" fill="var(--c-bg)" />
+            <path d="M7 17h43v5H7z" fill="currentColor" />
+          </g>
+          <rect x="17" y="18" width="51" height="38" rx="6" fill="var(--c-surface)" />
+          <path d="M25 27h20m-20 5h10" strokeLinecap="round" />
+          <path d="M17 37h51v13q0 6-6 6H23q-6 0-6-6Z" fill="currentColor" />
+        </g>
+        {[26,33,40,47,54,61].map(x => <circle key={x} cx={x} cy="46" r="1.9" fill="var(--c-surface)" />)}
+        <path d="m56 9 12 4v8q0 9-12 15-12-6-12-15v-8z" fill="var(--signal)" />
+        <path d="m51 21 4 4 7-8" stroke="#191a18" strokeWidth="2.5" />
+      </svg>
+      <h1>Unlock admin access</h1>
+      <p>Enter the six-digit code from the authenticator app linked to <bdi>{email}</bdi>.</p>
+      <UnlockForm />
+    </>
+  );
+  return (
     <section className="ops-unlock">
       <div className="ops-gate">
-        <svg width="74" height="64" viewBox="0 0 74 64" fill="none" aria-hidden="true">
-          <g stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-            <g transform="rotate(-12 28 27)">
-              <rect x="6" y="10" width="45" height="33" rx="5" fill="var(--c-bg)" />
-              <path d="M7 17h43v5H7z" fill="currentColor" />
-            </g>
-            <rect x="17" y="18" width="51" height="38" rx="6" fill="var(--c-surface)" />
-            <path d="M25 27h20m-20 5h10" strokeLinecap="round" />
-            <path d="M17 37h51v13q0 6-6 6H23q-6 0-6-6Z" fill="currentColor" />
-          </g>
-          {[26,33,40,47,54,61].map(x => <circle key={x} cx={x} cy="46" r="1.9" fill="var(--c-surface)" />)}
-          <path d="m56 9 12 4v8q0 9-12 15-12-6-12-15v-8z" fill="var(--signal)" />
-          <path d="m51 21 4 4 7-8" stroke="#191a18" strokeWidth="2.5" />
-        </svg>
-        <h1>Unlock admin access</h1>
-        <p>Enter the six-digit code from the authenticator app linked to <bdi>{email}</bdi>.</p>
-        <form onSubmit={verify}>
-          <label htmlFor="admin-code">Authenticator code</label>
-          <input id="admin-code" ref={input} required autoComplete="one-time-code" inputMode="numeric"
-            pattern="[0-9]{6}" maxLength={6} type="text" placeholder="000000" aria-invalid={Boolean(error)}
-            aria-describedby={error ? 'ops-code-error' : undefined}
-            value={code} onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setError(''); }} disabled={busy} />
-          {error && <p id="ops-code-error" role="alert">{error}</p>}
-          <button type="submit" disabled={busy || code.length !== 6} className="ops-btn ops-primary">
-            {busy ? 'Checking code…' : 'Unlock admin'} <Icon name="arrow_forward" />
-          </button>
-        </form>
-        <p className="ops-expiry"><Icon name="schedule" />Access lasts up to ten minutes. Leaving this panel locks it again.</p>
+        {import.meta.env.VITE_STAGING_ACCESS === 'true'
+          ? <Enrollment email={email} codeForm={<UnlockForm />}>{standard}</Enrollment>
+          : standard}
       </div>
       <Link className="ops-inline" to="/"><Icon name="arrow_back" />Back to HireOnyx</Link>
     </section>
@@ -269,7 +285,7 @@ export default function Admin() {
           </button>
         </div>
       </header>
-      {!adminActive ? <Unlock email={profile.email} /> : (
+      {!adminActive ? <Unlock key={profile.id} email={profile.email} /> : (
         <div className="ops-layout">
           <aside className="ops-side">
             <nav aria-label="Admin">

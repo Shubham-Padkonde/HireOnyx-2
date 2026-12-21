@@ -491,3 +491,30 @@
 @media (prefers-reduced-motion: reduce) {
   :is(.ops,.ops-inspector) :is(button,a,summary) { transition: none }
 }
+
+/* Staging authenticator setup */
+.ops-pairing .ops-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+.ops-pairing h1 { margin-top: 12px }
+.ops-pairing > svg {
+  display: block;
+  width: min(100%, 228px);
+  height: auto;
+  margin: 18px auto 0;
+  border: var(--ops-line);
+  border-radius: 10px;
+  background: #fff;
+}
+.ops-pairing > .ops-inline { display: flex; margin: 4px auto; min-height: 44px; text-decoration: underline }
+.ops-key { padding: 12px 14px; border-radius: 8px; background: var(--ops-soft); font-size: 13px }
+.ops-key code { display: block; font-size: 15px; user-select: all; margin-top: 7px; overflow-wrap: anywhere }
+.ops-privacy { font-size: 13px; margin: 8px 0 0 }
+.ops-pairing form { margin: 18px 0 }
+.ops-pairing #setup-code { letter-spacing: .23em; padding-left: calc(6px + .23em); font-size: clamp(18px,5vw,24px) }
+@media print { .ops-pairing { display: none } }

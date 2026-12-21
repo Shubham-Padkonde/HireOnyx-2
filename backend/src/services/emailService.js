@@ -29,7 +29,7 @@ async function requestCode(req) {
     const role = req.user.role === 'recruiter' ? 'recruiter' : 'candidate';
     await sendEmail(req.app, {
       idempotencyKey: 'verify/' + challengeId,
-      to: account.email,
+      to: account.email, accountId: account.id,
       subject: 'Verify your HireOnyx ' + role + ' email',
       text: [
         'Your HireOnyx ' + role + ' verification code is ' + code + '.',

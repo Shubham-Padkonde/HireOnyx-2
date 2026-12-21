@@ -17,6 +17,10 @@ export default function Signup() {
 
   if (profile) return <Navigate to={destination(profile, state?.from)} state={verificationState(state?.from)} replace />;
 
+  if (import.meta.env.VITE_STAGING_ACCESS === 'true') {
+    return <Navigate to="/forgot-password" state={{ from: state?.from, setup: true }} replace />;
+  }
+
   async function handleSubmit(e) {
     e.preventDefault();
     if (!role) { setError('Please select your role.'); return; }

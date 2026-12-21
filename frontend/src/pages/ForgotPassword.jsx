@@ -6,9 +6,13 @@ import { request } from '../lib/api';
 
 const titles = { request: 'Forgot password?', reset: 'Reset your password', complete: 'Password reset complete' };
 
+const setupTitles = { request: 'Set up password', reset: 'Choose your password', complete: 'Password set' };
+
 export default function ForgotPassword() {
   const { profile } = useAuth();
   const { state } = useLocation();
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
+  const setup = staging && state?.setup === true;
   const [step, setStep] = useState('request');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState('');
@@ -98,16 +102,20 @@ export default function ForgotPassword() {
 
   return (
     <section aria-labelledby="reset-heading" className="auth-recovery">
-      <h1 id="reset-heading" ref={heading} tabIndex={-1} className="auth-title">{titles[step]}</h1>
+      <h1 id="reset-heading" ref={heading} tabIndex={-1} className="auth-title">{(setup ? setupTitles : titles)[step]}</h1>
       {step === 'request' && (
         <form method="post" onSubmit={begin} className="auth-form">
-          <p className="auth-muted">Enter the email address you used to sign up for HireOnyx.</p>
+          <p className="auth-muted">
+            {staging
+              ? 'Enter the sign-in address for your invited account. Codes for all three roles go to the tester’s Resend inbox.'
+              : 'Enter the email address you used to sign up for HireOnyx.'}
+          </p>
           <label className="auth-field">
             Email address
             <input required type="email" autoComplete="username" maxLength={254} className="auth-input"
               placeholder="you@example.com" readOnly={!!busy} value={email} onChange={e => setEmail(e.target.value)} />
           </label>
-          <button type="submit" disabled={!!busy} className="auth-primary">{busy ? 'Requesting…' : 'Send reset code'}</button>
+          <button type="submit" disabled={!!busy} className="auth-primary">{busy ? 'Requesting…' : setup ? 'Send setup code' : 'Send reset code'}</button>
           <button type="submit" value="existing" disabled={!!busy} className="auth-secondary">I already have a code</button>
         </form>
       )}
@@ -115,7 +123,9 @@ export default function ForgotPassword() {
         <form method="post" onSubmit={reset} className="auth-form">
           <div>
             <p className="auth-muted">
-              If an eligible account uses <strong>{email.trim()}</strong>, check its inbox for the latest eight-digit code.
+              {staging
+                ? <>Check the tester’s Resend inbox for the latest eight-digit reset code for <strong>{email.trim()}</strong>.</>
+                : <>If an eligible account uses <strong>{email.trim()}</strong>, check its inbox for the latest eight-digit code.</>}{' '}
               Each code expires in ten minutes and allows five attempts.
             </p>
             <button type="button" className="auth-link" onClick={editEmail} disabled={!!busy}>Change email address</button>
@@ -137,11 +147,13 @@ export default function ForgotPassword() {
             aria-describedby="reset-rules" readOnly={!!busy}
             hint={<p id="reset-rules" className="auth-hint">Use at least 15 characters and at most 72 UTF-8 bytes.</p>} />
           <PasswordField label="Confirm new password" id="confirm-password" name="confirmation" autoComplete="new-password" readOnly={!!busy} />
-          <button type="submit" disabled={!!busy} className="auth-primary">{busy === 'reset' ? 'Resetting…' : 'Reset password'}</button>
+          <button type="submit" disabled={!!busy} className="auth-primary">{busy === 'reset' ? 'Resetting…' : setup ? 'Set password' : 'Reset password'}</button>
         </form>
       )}
       {step === 'complete' && (
-        <p role="status" className="auth-muted">You’re signed out on every device. Sign in with your new password.</p>
+        <p role="status" className="auth-muted">
+          {setup ? 'Sign in with the same address and your new password to finish verification.' : 'You’re signed out on every device. Sign in with your new password.'}
+        </p>
       )}
       {error && <p role="alert" className="auth-error">{error}</p>}
       <Link to="/login" state={{ from: state?.from }} className={step === 'complete' ? 'auth-primary' : 'auth-link'}>

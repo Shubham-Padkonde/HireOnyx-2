@@ -43,7 +43,7 @@ async function deliverNext(app) {
   // Resolve the current recipient immediately before dispatch. No résumé,
   // cover letter, company, job title or other user-controlled text is mailed.
   const { rows: [recipient] } = await pool.query(
-    `SELECT u.email,a.applied_at,n.status
+    `SELECT u.id,u.email,a.applied_at,n.status
        FROM application_notices n JOIN applications a ON a.id=n.application_id
        JOIN approved_jobs j ON j.id=a.job_id
        JOIN users u ON u.id=a.seeker_id JOIN profiles p ON p.id=u.id
@@ -75,7 +75,9 @@ async function deliverNext(app) {
   ].join('\n');
 
   try {
-    await sendEmail(app, { to: recipient.email, subject, text, idempotencyKey: 'application/' + notice.event_id });
+    await sendEmail(app, {
+      to: recipient.email, accountId: recipient.id, subject, text, idempotencyKey: 'application/' + notice.event_id,
+    });
   } catch {
     // Provider diagnostics can contain personal data. Keep only the outcome.
     await finish(notice, 'failed');

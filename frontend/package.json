@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:staging": "node scripts/build-staging.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "node --test test/*.test.js && vitest run --maxWorkers=2 --environment jsdom ui.test.jsx"
@@ -16,6 +17,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource/material-symbols-outlined": "^5.3.13",
     "@radix-ui/react-dialog": "^1.1.15",
+    "qrcode.react": "4.2.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-hot-toast": "^2.6.0",

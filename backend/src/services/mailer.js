@@ -26,6 +26,24 @@ function smtpOptions(env) {
   };
 }
 
+// Isolated demos can give the owner two additional, operator-created profiles.
+// The .test identifiers are sign-in names only. No configurable alias domains
+// or message destinations are accepted.
+function testIdentities(json) {
+  let users;
+  try { users = JSON.parse(json); } catch { return null; }
+  const roles = ['recruiter', 'candidate'];
+  const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+  if (!users || typeof users !== 'object' || Object.keys(users).length !== 2 ||
+      users.candidate === users.recruiter ||
+      !roles.every(role => Object.hasOwn(users, role) && typeof users[role] === 'string' && uuid.test(users[role]))) {
+    return null;
+  }
+  return roles.map(role => ({
+    role, id: users[role], email: role + '-' + users[role].slice(0, 8) + '@hireonyx.test',
+  }));
+}
+
 // Keep existing SMTP installations usable. A partial Resend configuration
 // must not silently redirect sensitive messages to a second provider.
 function transport(env) {
@@ -33,10 +51,17 @@ function transport(env) {
   const stagingTo = env.STAGING_EMAIL_TO;
   // A configured but empty recipient must never enable unrestricted delivery.
   if (stagingTo !== undefined && (name !== 'resend' || !isMailbox(stagingTo))) return null;
+  let testUsers;
+  if (env.STAGING_TEST_USERS !== undefined) {
+    if (!stagingTo || name !== 'resend' || env.RESEND_FROM !== 'onboarding@resend.dev' ||
+        stagingTo !== stagingTo.toLowerCase() || stagingTo.endsWith('@hireonyx.test')) return null;
+    testUsers = testIdentities(env.STAGING_TEST_USERS);
+    if (!testUsers) return null;
+  }
   if (name === 'resend') {
     if (!isMailbox(env.RESEND_FROM) || !/^re_[A-Za-z0-9_-]+$/.test(env.RESEND_API_KEY || '')) return null;
     if (/@resend\.dev$/i.test(env.RESEND_FROM) && stagingTo === undefined) return null;
-    return { name, from: env.RESEND_FROM, key: env.RESEND_API_KEY, stagingTo };
+    return { name, from: env.RESEND_FROM, key: env.RESEND_API_KEY, stagingTo, testUsers };
   }
   if (name !== 'smtp') return null;
   const options = smtpOptions(env);
@@ -84,15 +109,25 @@ async function sendResend(config, message, fetchImpl = fetch) {
   if (typeof data?.id !== 'string' || !data.id.trim() || data.error) throw new Error('Invalid mail response.');
 }
 
-async function sendEmail(app, { to, subject, text, idempotencyKey }) {
+async function sendEmail(app, { to, accountId, subject, text, idempotencyKey }) {
   try {
     if (!isMailbox(to) || typeof subject !== 'string' || !subject.trim() || /[\r\n]/.test(subject) ||
         typeof text !== 'string' || !text.trim() || typeof idempotencyKey !== 'string' ||
         !/^[a-zA-Z0-9._:/-]{1,256}$/.test(idempotencyKey)) throw new Error();
     const testing = process.env.NODE_ENV === 'test';
-    const config = testing ? { from: 'no-reply@example.test' } : transport(process.env);
+    const config = testing && process.env.STAGING_TEST_USERS === undefined
+      ? { from: 'no-reply@example.test' } : transport(process.env);
     if (!config) throw new Error();
-    if (config.name === 'resend') {
+    if (config.testUsers) {
+      const identity = config.testUsers.find(user => user.id === accountId);
+      if (identity) {
+        // Both values come from the same account lookup, never the HTTP body.
+        if (to !== identity.email) throw new Error();
+        to = config.stagingTo;
+        subject = '[Staging ' + identity.role + '] ' + subject;
+      } else if (to !== config.stagingTo) throw new Error();
+    }
+    if (!testing && config.name === 'resend') {
       await sendResend(config, { to, subject, text, idempotencyKey });
       return;
     }

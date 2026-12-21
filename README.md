@@ -48,13 +48,13 @@ Use a separate Vercel preview, one Render Free web service in a workspace withou
 
 HireOnyx sends text-only account and application messages through the [Resend HTTPS API](https://resend.com/docs/api-reference/emails/send-email). No SMS service, browser SDK, public API key or separate OTP provider is needed.
 
-**Owner-only staging.** Use a separate Resend sending key, `EMAIL_PROVIDER=resend`, `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO` set to the exact lowercase address of the Resend account. Only that inbox can receive test mail. Messages to other accounts are rejected and never forwarded. Test multi-account delivery locally with the isolated mailbox. Never use one person's inbox to verify someone else's account.
+**Owner-only staging.** Use a separate Resend sending key, `EMAIL_PROVIDER=resend`, `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO` set to the exact lowercase address of the Resend account. Only that inbox can receive test mail. The optional [invited staging accounts](LAUNCH.md#invited-staging-accounts) give that tester a distinct admin, recruiter and candidate sign-in. Only the two operator-created test identifiers can share this inbox. Real third-party addresses are rejected. Never use one person's inbox to verify someone else's account.
 
 **Verified-domain delivery**
 
 1. In [Resend Domains](https://resend.com/domains), add a domain or subdomain you control. Publish the exact DNS records provided by Resend, then wait for verification. The [resend.dev test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) is restricted to your own account address.
 2. In [API Keys](https://resend.com/api-keys), create a sending-only key restricted to the verified domain. Use separate keys per environment. Never commit the key or put it in a Vite variable.
-3. Remove `STAGING_EMAIL_TO` entirely for normal production or SMTP delivery. A blank value is invalid. Configure the backend secrets below. Use a single sender address such as `no-reply@mail.example.com` on your verified domain. Set `FRONTEND_URL` to the exact public app origin, since status messages link to its dashboard. Use HTTPS outside local development.
+3. Remove every `STAGING_*` setting and `VITE_STAGING_ACCESS` for normal production or SMTP delivery. A blank value is invalid. Configure the backend secrets below. Use a single sender address such as `no-reply@mail.example.com` on your verified domain. Set `FRONTEND_URL` to the exact public app origin, since status messages link to its dashboard. Use HTTPS outside local development.
 
 ```dotenv
 EMAIL_PROVIDER=resend

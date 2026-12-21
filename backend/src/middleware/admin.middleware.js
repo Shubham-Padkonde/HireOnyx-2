@@ -2,7 +2,11 @@ const { createHash } = require('node:crypto');
 const { TOTP } = require('otpauth');
 const pool = require('../db/pool');
 
+const { stagingAdmin, isInvited } = require('../services/stagingAdmin');
+
 function authenticator(userId) {
+  const invitation = stagingAdmin();
+  if (invitation) return invitation.id === userId ? new TOTP({ secret: invitation.secret, digits: 6, period: 30 }) : null;
   // Private, operator-provisioned map. One unique 160-bit seed per reviewer.
   // Access needs both a current grant in the database and an independent seed.
   try {
@@ -20,6 +24,8 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 
 async function checkReviewer(client, req, lock) {
   if (!req.user.is_reviewer || !req.adminDigest || !authenticator(req.user.id)) return false;
+  const invitation = stagingAdmin();
+  if (invitation && (!isInvited(invitation, req.user) || !req.user.email_verified)) return false;
   const { rowCount } = await client.query(
     `SELECT r.user_id FROM reviewers r
        JOIN admin_sessions s USING (user_id)

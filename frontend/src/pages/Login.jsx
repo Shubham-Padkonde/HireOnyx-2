@@ -12,8 +12,10 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
+  const nextPath = account => destination(account, state?.from ?? (staging && account.is_reviewer ? '/admin' : undefined));
 
-  if (profile) return <Navigate to={destination(profile, state?.from)} state={verificationState(state?.from)} replace />;
+  if (profile) return <Navigate to={nextPath(profile)} state={verificationState(state?.from)} replace />;
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -21,14 +23,16 @@ export default function Login() {
     const res = await login(email, password);
     setLoading(false);
     if (res.error) { setError(res.error.message || 'Invalid credentials.'); return; }
-    navigate(destination(res.profile, state?.from), { replace: true, state: verificationState(state?.from) });
+    navigate(nextPath(res.profile), { replace: true, state: verificationState(state?.from) });
   }
 
   const admin = state?.from?.startsWith?.('/admin');
   return (
     <AuthFrame
       title={admin ? 'Admin sign-in' : 'Welcome back'}
-      description={admin ? 'Sign in with your reviewer account to continue.' : 'Sign in to your HireOnyx account.'}>
+      description={staging
+        ? (admin ? 'Use your Resend account email and your HireOnyx admin password.' : 'Use the sign-in address assigned to the role you want to test.')
+        : (admin ? 'Sign in with your reviewer account to continue.' : 'Sign in to your HireOnyx account.')}>
       <form method="post" onSubmit={handleSubmit} className="auth-form">
         <div className="auth-field">
           <label htmlFor="email">Email address</label>
@@ -44,7 +48,11 @@ export default function Login() {
         </button>
       </form>
       <p className="auth-alternative">
-        New to HireOnyx? <Link state={state} to="/signup" className="auth-link">Create an account</Link>
+        {staging ? (
+          <>First visit? <Link state={{ from: state?.from, setup: true }} to="/forgot-password" className="auth-link">Set up password</Link></>
+        ) : (
+          <>New to HireOnyx? <Link state={state} to="/signup" className="auth-link">Create an account</Link></>
+        )}
       </p>
       <p className="auth-fineprint">This demo signs you out on refresh or after one hour.</p>
     </AuthFrame>

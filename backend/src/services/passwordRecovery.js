@@ -13,7 +13,7 @@ async function requestReset(app, email) {
   if (!reservation || reservation.status) return;
   await sendEmail(app, {
     idempotencyKey: 'reset/' + reservation.challengeId,
-    to: reservation.account.email,
+    to: reservation.account.email, accountId: reservation.account.id,
     subject: 'Reset your HireOnyx password',
     text: [
       'Your password reset code is ' + reservation.code + '.',
@@ -55,7 +55,7 @@ async function resetPassword(app, email, code, newPassword) {
   try {
     await sendEmail(app, {
       idempotencyKey: 'password-changed/' + claim.challengeId,
-      to: claim.email,
+      to: claim.email, accountId: claim.id,
       subject: 'Your HireOnyx password changed',
       text: [
         'Your HireOnyx password was reset. All previous sign-ins have ended.',
