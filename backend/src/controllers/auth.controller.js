@@ -35,6 +35,10 @@ exports.signup = async (req, res) => {
   }
   if (!isMailbox(email)) return fail(res, 400, 'Enter a valid email address.');
   if (!validNewPassword(password)) return fail(res, 400, passwordPolicy);
+  // A public demo with a single test inbox must not collect third-party accounts.
+  if (process.env.STAGING_EMAIL_TO !== undefined && email !== process.env.STAGING_EMAIL_TO) {
+    return fail(res, 403, 'Registration is restricted to the staging tester.');
+  }
   // Hash before acquiring a connection. A single statement makes both inserts atomic.
   const hash = await bcrypt.hash(password, rounds);
   try {

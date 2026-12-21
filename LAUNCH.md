@@ -1,8 +1,10 @@
-# HireOnyx on Railway Free and Neon PostgreSQL
+# HireOnyx staging and launch checklist
 
 Use a private staging deployment with fictional data first. The review branch is a demo. Keep the public application closed to real résumés until the following checks pass. A passing local suite does not verify your hosting, backups, DNS or inbox delivery.
 
-Use one Railway API replica, one dedicated private Railway bucket, Neon Free for PostgreSQL, Resend Free for transactional mail and the existing static frontend. Leave paid add-ons, external AI, overages and always-on services disabled. This setup suits a low-traffic demo. A sender domain may cost money and no provider guarantees permanent free capacity.
+For free staging, use a separate Vercel preview, one Render Free web service, a dedicated Neon Free project for PostgreSQL and private object storage, and Resend Free for one test inbox. Keep existing Railway services and billing unchanged. The Railway instructions below apply only to deployments that already have an eligible Free workspace.
+
+Leave paid add-ons, external AI, overages and always-on services disabled. These plans suit a low-traffic demo. A sender domain may cost money and no provider guarantees permanent free capacity.
 
 ## 1. Protect existing accounts and data
 
@@ -12,25 +14,55 @@ Use one Railway API replica, one dedicated private Railway bucket, Neon Free for
 
 ## 2. Configure the server
 
-Use Node.js 24, the **backend** root, `npm ci --include=optional` and `npm start`. The native PDF renderer needs the platform package. Keep a single replica in serverless mode. Let Railway assign `PORT`. Generate a Railway HTTPS service domain. For deployment health use `/api/health`. Avoid external keep-alive checks, scheduled requests and separate workers. Check the [plan](https://railway.com/account/plans) after the trial and explicitly select Free, then redeploy if needed. A limited trial can restrict outbound connectivity. Use the backend host's secret manager. Never paste secret values in chat, a support ticket, a Vite variable or a build log.
+Use Node.js 24, root directory `backend`, build command `npm ci --include=optional` and start command `npm start`. The native PDF renderer needs the platform package. Let the host assign `PORT`. Use `/api/health` as the deployment health check. Avoid external keep-alive checks, scheduled requests and separate workers. Keep secrets in the backend host's secret manager. Never paste secret values in chat, tickets, Vite variables or build logs.
+
+### Render Free staging
+
+1. In a [Render Hobby workspace without a payment method](https://render.com/docs/free), choose **New → Web Service** and select **Free** for compute. Confirm the estimate is $0. Stop if asked for billing details, a paid plan or a paid add-on. Check existing workspace usage before deploying.
+2. Connect only the HireOnyx repository. Select `fix/hireonyx-review` and check the displayed commit against the reviewed revision before deploying. Disable automatic deployments while testing. Choose the same region as Neon when available, such as Singapore. Set `NODE_VERSION` to a [supported Node 24 release](https://render.com/docs/node-version).
+3. Use the settings below, the Neon storage mapping and the owner-only email settings in section 4. Run the owner setup in section 3 and validate the restricted credentials before accepting submissions. Use the service's HTTPS `onrender.com` origin for the staging frontend.
+4. Render's [edge and load balancers](https://render.com/articles/how-render-handles-ddos-attacks) forward client information. Keep `TRUST_PROXY_HOPS=0` until you verify the [Express proxy chain](https://expressjs.com/en/guide/behind-proxies.html) for every route to this service. With zero, different users can share a proxy's rate limit. Before public use, confirm separate clients get distinct limits and arbitrary forwarded headers cannot override the client IP.
+
+### Shared backend settings
 
 | Backend variable | Required setting |
 | --- | --- |
 | `NODE_ENV` | `production` |
-| `FRONTEND_URL` | Exact HTTPS origin. Use `https://hireonyx-frontend.vercel.app` only if it stays the public address. |
+| `FRONTEND_URL` | Exact HTTPS frontend origin for this environment. Set the stable Vercel staging address here and redeploy after it is assigned. |
 | `DATABASE_URL` | Use the **direct** Neon connection as `hireonyx_api`. Turn off pooling in Connect and use the hostname without `-pooler`. URL-encode credentials. The API maintains a four-connection maximum, per-session timeouts and a ten-second idle timeout. Remote TLS must validate. URL query parameters cannot disable validation. Configure trusted roots separately if needed. |
 | `JWT_SECRET` | Fresh random signing secret per environment. Rotating it invalidates existing sessions and outstanding challenges. |
 | `RESUME_ENCRYPTION_KEY` | A different 32-byte secret encoded as 64 hex characters. Keep it stable across restarts and replicas. The API refuses to start without it. |
 | `EMAIL_PROVIDER` | `resend` |
-| `RESEND_API_KEY` | Sending-only key scoped to the verified domain. |
-| `RESEND_FROM` | One plain email address on that domain, without a display name. |
+| `RESEND_API_KEY` | Separate sending-only key. Restrict it to the verified domain when using one. |
+| `RESEND_FROM` | `onboarding@resend.dev` for owner-only staging. For production use a single plain address on the verified domain. |
+| `STAGING_EMAIL_TO` | With the test sender, set the exact lowercase Resend account email. Remove this variable entirely for normal production delivery or SMTP. A blank value is invalid. |
 | `ADMIN_TOTP_SECRETS` | Private JSON mapping approved account UUIDs to distinct authenticator seeds. An empty object disables unlock. |
 | `TRUST_PROXY_HOPS` | Default 0. Only increase after verifying a fixed trusted proxy chain and blocking direct connections. Confirm rate limits work for separate real clients. |
 | `OPENROUTER_DAILY_CALL_LIMIT` | Leave at 0. Keep `OPENROUTER_API_KEY` and `OPENROUTER_MODEL` unset for local keyword matching only. |
 
+### Private Neon Object Storage for staging
+
+Use a dedicated [private bucket](https://neon.com/docs/storage/overview) on the staging branch. In Neon **Settings → Credentials**, create a [branch credential](https://neon.com/docs/storage/authentication) with only `storage:read` and `storage:write`. These credentials work across the branch, so keep unrelated buckets separate. Under **Connect → Storage**, check the S3 endpoint and region. Configure the API and the private shell used for hosting checks with the same values.
+
+| Backend variable | Neon value |
+| --- | --- |
+| `RESUME_PROVIDER` | `neon` |
+| `RESUME_BUCKET` | Exact private bucket name, such as `hireonyx-staging-resumes` |
+| `RESUME_REGION` | `AWS_REGION`, such as `ap-southeast-1` for Singapore |
+| `RESUME_ENDPOINT` | Branch-specific HTTPS `AWS_ENDPOINT_URL_S3` without a bucket name or path |
+| `RESUME_ACCESS_KEY_ID` | Storage credential's `AWS_ACCESS_KEY_ID` (`token_id`) |
+| `RESUME_SECRET_ACCESS_KEY` | Storage credential's `AWS_SECRET_ACCESS_KEY` (`s3_secret_access_key`) |
+
+Leave `RESUME_FORCE_PATH_STYLE` unset. The API automatically uses [Neon's required path-style S3 requests](https://neon.com/docs/storage/s3-compatibility). Keep the bucket private and credentials off the frontend. The API serves authorized downloads and retries file deletion. Neon does not enforce S3 lifecycle expiry or versioning. Test backup and recovery independently. Switching providers only changes where the app looks for files. Plan a verified copy before switching an existing bucket.
+
+### Alternative for an eligible Railway Free workspace
+
+Use one serverless API replica and a Railway HTTPS service domain. Check [Free plan availability](https://docs.railway.com/pricing/free-plan) after the trial. A limited trial can restrict outbound connectivity or exclude buckets. Stop if a paid upgrade is required.
+
 Create a [Railway bucket](https://docs.railway.com/storage-buckets) named `Resumes` for this environment only. Keep it private. Set these **reference variables on the API service** using the bucket's read/write credentials. Substitute the actual service name if different. For local tools use the resolved values from Credentials. Do not put credential values or object links in the frontend.
 
 ```dotenv
+RESUME_PROVIDER=railway
 RESUME_BUCKET=${{Resumes.BUCKET}}
 RESUME_REGION=${{Resumes.REGION}}
 RESUME_ENDPOINT=${{Resumes.ENDPOINT}}
@@ -39,6 +71,8 @@ RESUME_SECRET_ACCESS_KEY=${{Resumes.SECRET_ACCESS_KEY}}
 ```
 
 Use `BUCKET` as the S3 identifier. The display name in `RAILWAY_BUCKET_NAME` is different. Use the base HTTPS storage endpoint without a bucket prefix. New buckets use virtual hosting. Only legacy path-style buckets require `RESUME_FORCE_PATH_STYLE=true`. No public URL, frontend CORS permissions or filesystem volume is needed. Do not set a lifecycle rule that removes live résumés.
+
+### Signing and encryption keys
 
 For a fresh install generate the two secrets separately in a private terminal. Run the command twice and save each result to its own setting. **Keep the original PDF key when migrating existing files.**
 
@@ -76,7 +110,7 @@ psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
 ```
 
-**Existing PDF files** require the original encryption key, the five resolved bucket settings and an owner connection. Install the backend dependencies locally. Run the read-only count first. Run the second command only after confirming backups and capacity. Repeat the first command to verify zero pending files.
+**Existing inline PDF files** require the original encryption key, `RESUME_PROVIDER`, the five resolved bucket settings and an owner connection. Skip this section on a fresh staging database. Install the backend dependencies locally. Run the read-only count first. Run the second command only after confirming backups and capacity. Repeat the first command to verify zero pending files.
 
 ```sh
 npm ci --prefix backend --include=optional
@@ -88,7 +122,7 @@ unset ADMIN_DATABASE_URL SOURCE_DATABASE_URL
 
 The migration authenticates each document, uploads the original encrypted bytes and reads them back before clearing the database copy. Each verified row commits separately. If a step fails, the current row keeps its inline data. Check settings and repeat the dry run before resuming. Existing text submissions remain readable. Migration never reconstructs a PDF from text. Database backups and old row versions may retain earlier data. Allow space for those, and back up the bucket too. When restoring, keep the API stopped until object IDs, outstanding deletion records, the matching encrypted files and key are reconciled.
 
-**Before opening traffic**, run `npm run check:hosting --prefix backend` once in a private environment with the actual API settings, including `NODE_ENV=production`, the restricted `DATABASE_URL` and resolved bucket secrets. Inside the Railway backend root use `npm run check:hosting`. It checks role restrictions and the schema, then writes, reads and deletes a small encrypted probe. An interrupted probe can be cleaned up on the next API start. The command sends no email. Test real delivery and historical downloads separately.
+**Before opening traffic**, run `npm run check:hosting --prefix backend` once in a private environment with the actual API settings, including `NODE_ENV=production`, the restricted `DATABASE_URL` and resolved bucket secrets. From the `backend` directory use `npm run check:hosting`. Render Free has no interactive service shell. Use a trusted operator machine with the same environment or set the first start command to `npm run check:hosting && npm start` and revert to `npm start` after the check passes. It checks role restrictions and the schema, then writes, reads and deletes a small encrypted probe. An interrupted probe can be cleaned up on the next API start. The command sends no email. Test real delivery and historical downloads separately.
 
 - [ ] Verify the restricted login cannot create tables, add reviewers, change audit history or insert résumé text. Reapply grants after upgrades. New submissions require the new API and frontend together.
 - [ ] Review existing listings, historical access and company approvals before reopening intake. Prior text applications remain readable. No original PDF can be recovered for them.
@@ -96,19 +130,24 @@ The migration authenticates each document, uploads the original encrypted bytes 
 
 ## 4. Connect the frontend and email
 
-- [ ] Use **frontend** as the Vercel root, `npm run build` and `dist`. Set `VITE_BACKEND_URL` to the HTTPS API origin. The checked-in [Vercel policy](frontend/vercel.json) allows `https://hireonyx-backend-production.up.railway.app`. If the API changes, update `connect-src` and rebuild. An address in source control does not confirm that a service is live.
-- [ ] Verify a domain you control in [Resend](https://resend.com/domains). Publish its exact DNS records and check verification. Create the [sending key](https://resend.com/api-keys) on the server. Test recruiter and candidate codes, password reset, password-change alert, application receipt and status updates in controlled inboxes. Check delivery, bounces, complaints, expiry and duplicate suppression. No separate SMS service is required. See [email checks](REVIEW.md#email-acceptance-checks).
+- [ ] Confirm the selected Vercel deployment uses the reviewed staging commit and leaves production unchanged. Use **frontend** as the Vercel root, `npm run build` and `dist`. Set `VITE_BACKEND_URL` to the HTTPS API origin. Check that the deployed [Vercel policy](frontend/vercel.json) allows that exact staging origin in `connect-src`. Rebuild if the API address changes. Confirm the browser makes no staging requests to the production API. An address in source control does not confirm that a service is live.
+- [ ] For **owner-only staging**, use `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO=owner@example.test`, replacing the example with your actual lowercase [Resend account address](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain). Confirm one code arrives there. New registrations are restricted to that address. Messages for other accounts are blocked and never rerouted. Use the [local journey test](README.md#reproduce-the-checks) for multi-account mail. Never reuse one person's verification code for another account.
+- [ ] For **multi-account delivery**, verify a domain you control in [Resend](https://resend.com/domains). Publish its exact DNS records and check verification. Create the [sending key](https://resend.com/api-keys) on the server. Test recruiter and candidate codes, password reset, password-change alert, application receipt and status updates in controlled inboxes. Check delivery, bounces, complaints, expiry and duplicate suppression. No separate SMS service is required. See [email checks](REVIEW.md#email-acceptance-checks).
 
 ## 5. Check costs and background work
 
 | Service | Operational checks |
 | --- | --- |
+| [Render Free](https://render.com/docs/free) | One 512 MB web service draws from 750 free instance hours per workspace each month. Monitor the [Hobby allowances](https://render.com/pricing) of 5 GB outbound bandwidth and 500 [standard build minutes](https://render.com/docs/build-pipeline) per month. Overage charges can apply with a payment method. Without one, exhaustion can suspend services or block new builds. Local files disappear on restart. High outbound usage can suspend the service. Use Resend over HTTPS because common SMTP ports are blocked. |
+| [Neon Object Storage](https://neon.com/docs/storage/overview) | Free includes 5 GB per project. The API stops reserving new uploads at 4,500,000,000 tracked bytes, including unfinished uploads and pending deletions. Other buckets and branches also use the project allowance. Monitor the dashboard. |
 | [Railway Free](https://docs.railway.com/pricing/free-plan) | Current monthly usage credit is $5. One service is limited to 0.5 GB RAM and 1 vCPU. Check usage after normal traffic and after idling. When the credit runs out the service stops until reset or upgrade. |
 | [Railway bucket](https://docs.railway.com/storage-buckets/billing) | The 10 GB-month allowance draws on the same credit. Service egress also uses credit. The API stops reserving new uploads at 9,000,000,000 tracked bytes including staging and pending deletion. It never evicts live files to make space. This guard cannot see unrelated objects or cap traffic charges. |
 | [Neon Free](https://neon.com/docs/introduction/plans) | Monitor 1 GB database storage per project, 100 CU-hours and 5 GB public transfer per project per month. Check disk usage, backups, active hours and network transfer. A busy or frequently woken database can use up the allowance. |
 | [Resend Free](https://resend.com/docs/knowledge-base/account-quotas-and-limits) | Monitor 100 emails per UTC day and 3,000 per month across all verification, recovery and application traffic. Leave paid overages disabled. If blocked, verification and password resets require a new request after service returns. |
 
-The worker has no repeating idle query. Committed applications, status updates and withdrawals wake it. It schedules due work while running and checks on restart or resumed activity. Railway Free can sleep after 5–10 idle minutes. Retries and physical file deletion may wait for the next request. Status remains available in the dashboard. Mail expires after twelve hours or five attempts. A withdrawal immediately ends access through HireOnyx. Storage deletion retries with increasing delays up to daily. Review failed or overdue work after outages. Never assume a green health endpoint proves delivery or deletion.
+Render Free sleeps after 15 minutes without incoming traffic. A cold start can take about a minute. The frontend allows 120 seconds by default for API requests to HTTPS subdomains of `onrender.com` and 40 seconds elsewhere. Explicit timeouts still apply. Open the staging health page once before a demo. After a timeout check the dashboard before retrying any write. Railway Free can sleep after 5–10 idle minutes.
+
+The worker has no repeating idle query. Committed applications, status updates and withdrawals wake it. It schedules due work while running and checks on restart or resumed activity. Retries and physical file deletion may wait for the next request. Status remains available in the dashboard. Mail expires after twelve hours or five attempts. A withdrawal immediately ends access through HireOnyx. Storage deletion retries with increasing delays up to daily. Review failed or overdue work after outages. Never assume a green health endpoint proves delivery or deletion.
 
 ```sql
 SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size;

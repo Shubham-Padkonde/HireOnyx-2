@@ -13,7 +13,18 @@ export const getToken = () => token;
 export const setToken = value => { if (value !== token) adminToken = null; token = value; };
 export const clearToken = () => { token = null; adminToken = null; };
 
-export async function request(path, { method = 'GET', body, auth = true, signal, timeout = 40000, pdf = false } = {}) {
+function defaultRequestTimeout(base) {
+  // A sleeping Render Free service can take about a minute to wake up.
+  try {
+    const { protocol, hostname } = new URL(base);
+    if (protocol === 'https:' && hostname.endsWith('.onrender.com')) return 120_000;
+  } catch {
+    // A relative API path uses the standard timeout.
+  }
+  return 40_000;
+}
+
+export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false } = {}) {
   const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
   if (!base) throw new Error('The API address has not been configured.');
   const headers = { Accept: pdf ? 'application/pdf, application/json' : 'application/json' };
@@ -26,7 +37,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   if (elevation) headers['X-Admin-Session'] = elevation;
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
-  const deadline = AbortSignal.timeout(timeout);
+  const deadline = AbortSignal.timeout(timeout === undefined ? defaultRequestTimeout(base) : timeout);
   let res, json, file;
   try {
     res = await fetch(base + path, {

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
-const { transport, mailConfigured, sendEmail } = require('../src/services/mailer');
+const { transport, mailConfigured, sendEmail, sendResend } = require('../src/services/mailer');
 
 const options = {
   EMAIL_PROVIDER: 'resend',
@@ -84,4 +84,46 @@ test('test mode never sends real mail even if a provider is configured', async t
   assert.equal(mailConfigured(app), false);
   await assert.rejects(sendEmail(app, message));
   assert.equal(client.mock.callCount(), 0);
+});
+
+test('staging requires a single recipient with Resend and fails closed for SMTP or missing test inboxes', () => {
+  for (const sender of ['onboarding@resend.dev', 'Onboarding@Resend.Dev', 'other@resend.dev']) {
+    assert.equal(transport({ ...options, RESEND_FROM: sender }), null);
+    assert.equal(transport({ ...options, RESEND_FROM: sender, STAGING_EMAIL_TO: message.to }).name, 'resend');
+  }
+  for (const address of ['', ' ', 'missing-domain', 'Name <a@example.test>', 'a@example.test,b@example.test',
+    'a@example.test\r\nBcc:other@example.test']) {
+    assert.equal(transport({ ...options, STAGING_EMAIL_TO: address }), null);
+  }
+  const smtp = {
+    SMTP_HOST: 'smtp.example.test', SMTP_PORT: '587', SMTP_FROM: 'demo@example.test',
+    SMTP_USER: 'demo', SMTP_PASS: 'test', STAGING_EMAIL_TO: message.to,
+  };
+  assert.equal(transport(smtp), null);
+  assert.equal(transport({ ...options, ...smtp, EMAIL_PROVIDER: 'smtp' }), null);
+});
+
+test('staging blocks other recipients before any request and never redirects their mail', async t => {
+  const client = production(t, async () => Response.json({ id: randomUUID() }));
+  const sender = 'onboarding@resend.dev';
+  process.env.RESEND_FROM = sender;
+  const failed = { message: 'Email delivery unavailable.' };
+  assert.equal(mailConfigured({}), false);
+  await assert.rejects(sendEmail({}, message), failed);
+  await assert.rejects(sendResend({ from: sender, key: options.RESEND_API_KEY }, message, client), failed);
+  process.env.STAGING_EMAIL_TO = message.to;
+  assert(mailConfigured({}));
+  for (const from of [sender, options.RESEND_FROM]) {
+    process.env.RESEND_FROM = from;
+    for (const to of ['other@example.test', 'candidate+alias@example.test', 'Candidate@example.test']) {
+      await assert.rejects(sendEmail({}, { ...message, to }), failed);
+    }
+  }
+  assert.equal(client.mock.callCount(), 0);
+  process.env.RESEND_FROM = sender;
+  await sendEmail({}, message);
+  assert.equal(client.mock.callCount(), 1);
+  assert.deepEqual(JSON.parse(client.mock.calls[0].arguments[1].body), {
+    from: sender, to: [message.to], text: message.text, subject: message.subject,
+  });
 });

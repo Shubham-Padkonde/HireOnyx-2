@@ -2,14 +2,17 @@ const { randomUUID } = require('node:crypto');
 const pool = require('../db/pool');
 const { wakeNotifications } = require('./notifications');
 
-// A dedicated bucket has a 10 GB plan limit. Count encrypted bytes including
-// unfinished writes and pending deletions, leaving room for reconciliation.
+// Leave 10% headroom on Railway's 10 GB bucket or Neon's 5 GB project.
+// Count unfinished writes and pending deletions. Other Neon branches or
+// buckets share its project allowance and must be monitored separately.
 const STORAGE_BUDGET = 9_000_000_000;
+const NEON_STORAGE_BUDGET = 4_500_000_000;
 class StorageUnavailable extends Error {
   constructor() { super('Private résumé storage is temporarily unavailable.'); }
 }
 
-async function reserve(applicationId, size) {
+async function reserve(applicationId, size, provider) {
+  const budget = provider === 'neon' ? NEON_STORAGE_BUDGET : STORAGE_BUDGET;
   const id = randomUUID();
   const db = await pool.connect();
   try {
@@ -21,7 +24,7 @@ async function reserve(applicationId, size) {
     const result = await db.query(
       `INSERT INTO resume_objects (id, application_id, byte_count)
        SELECT $1, $2, $3::int WHERE (SELECT coalesce(sum(byte_count),0) FROM resume_objects)
-         + $3::int <= $4::bigint`, [id, applicationId, size, STORAGE_BUDGET]
+         + $3::int <= $4::bigint`, [id, applicationId, size, budget]
     );
     if (!result.rowCount) throw new StorageUnavailable();
     await db.query('COMMIT');
@@ -38,7 +41,7 @@ async function reserve(applicationId, size) {
 // If PUT times out, a short grace period lets a late remote write settle.
 // An ambiguous database commit must never delete an already attached file.
 async function withResumeObject(app, applicationId, sealed, attach) {
-  const objectId = await reserve(applicationId, sealed.length);
+  const objectId = await reserve(applicationId, sealed.length, app.locals.resumeBucket.provider);
   try {
     await app.locals.resumeBucket.put(objectId, sealed);
   } catch {

@@ -15,6 +15,7 @@ delete process.env.ADMIN_TOTP_SECRETS;
 delete process.env.EMAIL_PROVIDER;
 delete process.env.RESEND_API_KEY;
 delete process.env.RESEND_FROM;
+delete process.env.STAGING_EMAIL_TO;
 for (const key of Object.keys(process.env)) if (key.startsWith('SMTP_')) delete process.env[key];
 const adminSessions = new Map();
 const OTPAuth = require('otpauth');

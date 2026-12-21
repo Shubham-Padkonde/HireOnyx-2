@@ -16,20 +16,33 @@ function objectKey(id) {
   return 'resumes/v1/' + id.toLowerCase();
 }
 
+function trustedEndpoint(provider, endpoint, region) {
+  if (provider === 'railway') return /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.storageapi\.dev\/?$/.test(endpoint);
+  if (provider !== 'neon') return false;
+  // Only the dedicated branch S3 host, never a database, console, or
+  // customer-controlled function host. Sign for the endpoint's own region.
+  const neon = /^https:\/\/br-[a-z0-9][a-z0-9-]{0,58}[a-z0-9]\.storage\.c-\d{1,4}\.(us-east-[12]|eu-central-1|ap-southeast-1)\.aws\.neon\.tech\/?$/;
+  return neon.exec(endpoint)?.[1] === region;
+}
+
 // Read only the bucket's own variables, never ambient AWS credentials.
-// Railway gives each environment a unique S3 name separate from the display name.
+// Existing Railway deployments can omit RESUME_PROVIDER. Neon only supports
+// path-style S3 requests and uses a branch-scoped read/write credential.
 function createResumeBucket() {
   const {
+    RESUME_PROVIDER: provider = 'railway',
     RESUME_BUCKET: Bucket, RESUME_REGION: region, RESUME_ENDPOINT: endpoint,
     RESUME_ACCESS_KEY_ID: accessKeyId, RESUME_SECRET_ACCESS_KEY: secretAccessKey,
-    RESUME_FORCE_PATH_STYLE: pathStyle = 'false',
+    RESUME_FORCE_PATH_STYLE: pathStyle = provider === 'neon' ? 'true' : 'false',
   } = process.env;
+  if (!['railway', 'neon'].includes(provider)) throw new Error('Set RESUME_PROVIDER to railway or neon.');
   if (!Bucket || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(Bucket) ||
       !region || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(region) ||
-      !endpoint || !/^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.storageapi\.dev\/?$/.test(endpoint) ||
+      !endpoint || !trustedEndpoint(provider, endpoint, region) ||
       !accessKeyId || !/^[\w.+/=-]{1,256}$/.test(accessKeyId) ||
       !secretAccessKey || !/^[!-~]{1,512}$/.test(secretAccessKey) ||
-      !['true', 'false'].includes(pathStyle)) {
+      !['true', 'false'].includes(pathStyle) || (provider === 'neon' && pathStyle !== 'true')) {
+    if (provider === 'neon') throw new Error('Configure the private Neon bucket using the backend RESUME_ variables.');
     throw new Error('Configure the private Railway bucket using the backend RESUME_ variables.');
   }
 
@@ -55,6 +68,7 @@ function createResumeBucket() {
   }
 
   return {
+    provider,
     async put(id, bytes) {
       if (!validEnvelope(bytes)) throw unavailable();
       await send(new PutObjectCommand({

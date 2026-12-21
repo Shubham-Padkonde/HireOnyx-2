@@ -30,9 +30,13 @@ function smtpOptions(env) {
 // must not silently redirect sensitive messages to a second provider.
 function transport(env) {
   const name = env.EMAIL_PROVIDER || (env.RESEND_API_KEY || env.RESEND_FROM ? 'resend' : 'smtp');
+  const stagingTo = env.STAGING_EMAIL_TO;
+  // A configured but empty recipient must never enable unrestricted delivery.
+  if (stagingTo !== undefined && (name !== 'resend' || !isMailbox(stagingTo))) return null;
   if (name === 'resend') {
     if (!isMailbox(env.RESEND_FROM) || !/^re_[A-Za-z0-9_-]+$/.test(env.RESEND_API_KEY || '')) return null;
-    return { name, from: env.RESEND_FROM, key: env.RESEND_API_KEY };
+    if (/@resend\.dev$/i.test(env.RESEND_FROM) && stagingTo === undefined) return null;
+    return { name, from: env.RESEND_FROM, key: env.RESEND_API_KEY, stagingTo };
   }
   if (name !== 'smtp') return null;
   const options = smtpOptions(env);
@@ -47,6 +51,12 @@ function mailConfigured(app) {
 // content can never be forwarded to a different host. An accepted request is
 // not proof of inbox delivery.
 async function sendResend(config, message, fetchImpl = fetch) {
+  // Never redirect another account's recovery code or notice to the test inbox.
+  if (config.stagingTo !== undefined || /@resend\.dev$/i.test(config.from)) {
+    if (!isMailbox(config.stagingTo) || message.to !== config.stagingTo) {
+      throw new Error('Email delivery unavailable.');
+    }
+  }
   const response = await fetchImpl('https://api.resend.com/emails', {
     method: 'POST',
     redirect: 'error',

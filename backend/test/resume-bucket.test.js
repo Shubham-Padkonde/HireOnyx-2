@@ -10,13 +10,18 @@ const settings = {
   RESUME_BUCKET: 'test-jdhhd8oe18xi', RESUME_ENDPOINT: 'https://t3.storageapi.dev',
   RESUME_REGION: 'auto', RESUME_ACCESS_KEY_ID: 'test-key', RESUME_SECRET_ACCESS_KEY: 'fictional-key',
 };
+const neon = {
+  RESUME_PROVIDER: 'neon', RESUME_BUCKET: 'test-resumes', RESUME_REGION: 'ap-southeast-1',
+  RESUME_ENDPOINT: 'https://br-staging-fake-a1b2c3d4.storage.c-1.ap-southeast-1.aws.neon.tech',
+  RESUME_ACCESS_KEY_ID: 'test_neon_key', RESUME_SECRET_ACCESS_KEY: 'fictional-neon-secret',
+};
 const failed = { message: 'Private résumé storage unavailable.' };
 const id = randomUUID();
 const envelope = size => Buffer.concat([Buffer.from([1]), randomBytes(size - 1)]);
 const limit = 8388637;
 
 // Exercise SDK signing, addressing, serialization and streaming against only
-// a disposable loopback HTTP server. No real AWS or Railway configuration.
+// a disposable loopback HTTP server. No real provider credentials.
 async function fixture(t, respond) {
   const server = http.createServer(respond);
   server.listen(0, '127.0.0.1');
@@ -98,6 +103,80 @@ test('signed requests limit keys to UUIDs and preserve encrypted bytes in both a
     assert.deepEqual(batch[0].data, bytes);
   }
   assert.equal(wire.mock.callCount(), 6);
+});
+
+test('Neon requires opt-in, a matching AWS region, an HTTPS branch storage endpoint and path style', async t => {
+  const wire = await fixture(t, (req, res) => res.end());
+  const endpoint = neon.RESUME_ENDPOINT;
+  for (const override of [
+    { RESUME_PROVIDER: 'railway' }, { RESUME_PROVIDER: 'unknown' }, { RESUME_PROVIDER: '' },
+    { RESUME_FORCE_PATH_STYLE: 'false' }, { RESUME_REGION: 'us-east-2' },
+    { RESUME_ENDPOINT: settings.RESUME_ENDPOINT }, { RESUME_ENDPOINT: endpoint.replace('https:', 'http:') },
+    { RESUME_ENDPOINT: endpoint.replace('br-', 'ep-') }, { RESUME_ENDPOINT: endpoint.replace('.storage.', '.functions.') },
+    { RESUME_ENDPOINT: endpoint.replace('.c-1.', '.') }, { RESUME_ENDPOINT: endpoint + '.example.test' },
+    { RESUME_ENDPOINT: endpoint + '/other' }, { RESUME_ENDPOINT: endpoint + '@example.test' },
+    { RESUME_ENDPOINT: endpoint + ':8443' }, { RESUME_ENDPOINT: endpoint + '?other=true' },
+  ]) {
+    process.env = { ...neon, ...override };
+    assert.throws(createResumeBucket, /RESUME_/);
+  }
+  process.env = { ...neon };
+  delete process.env.RESUME_PROVIDER;
+  assert.throws(createResumeBucket, /RESUME_/);
+  process.env = { ...neon, RESUME_FORCE_PATH_STYLE: 'true', RESUME_ENDPOINT: endpoint + '/' };
+  assert.equal(createResumeBucket().provider, 'neon');
+  assert.equal(wire.mock.callCount(), 0);
+});
+
+test('Neon signs path-style requests and refuses an over-budget reservation before writing', async t => {
+  const calls = [];
+  let saved;
+  const wire = await fixture(t, async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    calls.push({ method: req.method, path: req.url.split('?')[0], headers: req.headers });
+    if (req.method === 'GET') return res.end(saved);
+    if (req.method === 'PUT') saved = Buffer.concat(chunks);
+    if (req.method === 'DELETE') { saved = null; res.statusCode = 204; }
+    res.end();
+  });
+  process.env = { ...neon };
+  const bucket = createResumeBucket();
+  const bytes = envelope(512);
+  await bucket.put(id, bytes);
+  assert.deepEqual(await bucket.get(id), bytes);
+  await bucket.remove(id);
+  assert.equal(saved, null);
+  assert.deepEqual(calls.map(call => call.method), ['PUT', 'GET', 'DELETE']);
+  for (const { headers, path } of calls) {
+    assert.equal(headers.host, new URL(neon.RESUME_ENDPOINT).host);
+    assert.equal(path, '/test-resumes/resumes/v1/' + id);
+    assert.match(headers.authorization, /^AWS4-HMAC-SHA256 Credential=test_neon_key\/\d+\/ap-southeast-1\/s3\/aws4_request/);
+    assert(!JSON.stringify(headers).includes(neon.RESUME_SECRET_ACCESS_KEY));
+    assert.equal(headers['x-amz-acl'], undefined);
+  }
+  assert.equal(calls[0].headers['if-none-match'], '*');
+  assert.equal(calls[0].headers['cache-control'], 'no-store');
+
+  // The quota belongs to the configured adapter, including a migration or
+  // operator probe. Changing the environment later must not raise it.
+  process.env = { ...settings };
+  const pool = require('../src/db/pool');
+  const { withResumeObject, StorageUnavailable } = require('../src/services/resumeObjects');
+  const limits = [];
+  t.mock.method(pool, 'connect', async () => ({
+    async query(sql, args) {
+      if (sql.includes('INSERT INTO resume_objects')) limits.push(args[3]);
+      return { rowCount: 0 };
+    },
+    release() {},
+  }));
+  for (const resumeBucket of [bucket, createResumeBucket()]) {
+    const app = { locals: { resumeBucket } };
+    await assert.rejects(withResumeObject(app, id, bytes, () => assert.fail('must not attach')), StorageUnavailable);
+  }
+  assert.deepEqual(limits, [4_500_000_000, 9_000_000_000]);
+  assert.equal(wire.mock.callCount(), 3);
 });
 
 test('bucket operations refuse redirects and redact provider failures, including write conflicts', async t => {

@@ -27,7 +27,7 @@ psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
 ```
 
-A running API also requires a dedicated private Railway bucket. Copy the five S3 values into the backend `RESUME_` variables as described in the [hosting checklist](LAUNCH.md#2-configure-the-server). Use a separate development bucket for manual development. The test suite uses disposable in-memory storage and a loopback S3 fixture without any cloud keys.
+A running API also requires a dedicated private bucket. For Render Free staging use `RESUME_PROVIDER=neon` with Neon Object Storage. For a Railway bucket use `RESUME_PROVIDER=railway`. Map the five S3 settings into the backend `RESUME_` variables in the [hosting checklist](LAUNCH.md#2-configure-the-server). Use a separate development bucket for manual development. The test suite uses disposable in-memory storage and a loopback S3 fixture without any cloud keys.
 
 Use the [transactional email setup](#transactional-email) below for interactive verification and recovery. The automated checks use an isolated mailbox and require no Resend credentials, SMTP account or admin secrets.
 
@@ -40,13 +40,21 @@ npm run dev --prefix frontend
 
 Open [localhost:5173](http://localhost:5173). The backend listens on port 5000 by default. The API uses a one-hour bearer session in tab memory. Refreshing clears the tab. Successful sign-out and password changes revoke all active logins for that account. Use **Account** to change a password with the current password. New passwords need at least 15 characters and at most 72 UTF-8 bytes.
 
+## Free staging
+
+Use a separate Vercel preview, one Render Free web service in a workspace without a payment method, and a dedicated Neon Free project for PostgreSQL and private storage. Use fictional records and a new signing secret and PDF key. Follow the [staging checklist](LAUNCH.md#2-configure-the-server) for branch selection, service settings, quotas and `npm run check:hosting --prefix backend`. An idle Render service can take about a minute to wake. Check the current application status before retrying a timed-out submission.
+
 ## Transactional email
 
 HireOnyx sends text-only account and application messages through the [Resend HTTPS API](https://resend.com/docs/api-reference/emails/send-email). No SMS service, browser SDK, public API key or separate OTP provider is needed.
 
+**Owner-only staging.** Use a separate Resend sending key, `EMAIL_PROVIDER=resend`, `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO` set to the exact lowercase address of the Resend account. Only that inbox can receive test mail. Messages to other accounts are rejected and never forwarded. Test multi-account delivery locally with the isolated mailbox. Never use one person's inbox to verify someone else's account.
+
+**Verified-domain delivery**
+
 1. In [Resend Domains](https://resend.com/domains), add a domain or subdomain you control. Publish the exact DNS records provided by Resend, then wait for verification. The [resend.dev test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) is restricted to your own account address.
 2. In [API Keys](https://resend.com/api-keys), create a sending-only key restricted to the verified domain. Use separate keys per environment. Never commit the key or put it in a Vite variable.
-3. Configure the backend secrets below. Use a single sender address such as `no-reply@mail.example.com` on your verified domain. Set `FRONTEND_URL` to the exact public app origin, since status messages link to its dashboard. Use HTTPS outside local development.
+3. Remove `STAGING_EMAIL_TO` entirely for normal production or SMTP delivery. A blank value is invalid. Configure the backend secrets below. Use a single sender address such as `no-reply@mail.example.com` on your verified domain. Set `FRONTEND_URL` to the exact public app origin, since status messages link to its dashboard. Use HTTPS outside local development.
 
 ```dotenv
 EMAIL_PROVIDER=resend
@@ -92,7 +100,7 @@ A mail outage does not undo an application or hiring decision. Each event is att
 
 New applications require a single unlocked PDF, up to 5 MiB and five pages. Scans are supported. The optional cover letter remains separate. The browser sends multipart form data with `job_id`, `resume` and optionally `cover_letter` only on submission. The server rejects text-only and mixed résumé submissions.
 
-The renderer creates a fresh PDF of page images, discarding the source, metadata, embedded files, active content and links. The resulting copy has no selectable text or accessibility tags. Put working contact details in the account and check the copy for rendering problems. The API encrypts the copy with AES-256-GCM, bound to the application, applicant and job. A private Railway bucket holds the encrypted bytes under a random name. PostgreSQL tracks access, an opaque reference, size and cleanup state. Existing inline PDFs can be [migrated with verification](LAUNCH.md#3-apply-database-changes-and-grant-access). The application encrypts only the résumé PDF. Previously submitted text remains readable on its original application. Withdrawal removes that row.
+The renderer creates a fresh PDF of page images, discarding the source, metadata, embedded files, active content and links. The resulting copy has no selectable text or accessibility tags. Put working contact details in the account and check the copy for rendering problems. The API encrypts the copy with AES-256-GCM, bound to the application, applicant and job. A private Neon or Railway bucket holds the encrypted bytes under a random name. PostgreSQL tracks access, an opaque reference, size and cleanup state. Existing inline PDFs can be [migrated with verification](LAUNCH.md#3-apply-database-changes-and-grant-access). The application encrypts only the résumé PDF. Previously submitted text remains readable on its original application. Withdrawal removes that row.
 
 The bearer-authenticated route `GET /api/applications/:id/resume` returns an attachment to the applicant or to the authorized recruiter for that approved listing. The owner can still download their submission if the listing closes. A pause retains recruiter access to prior applicants. Revoking the listing or employer approval ends that access. Reviewer status grants no special file access. Never expose this route through a public cache.
 
