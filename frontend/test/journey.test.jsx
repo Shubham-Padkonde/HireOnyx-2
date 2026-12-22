@@ -130,6 +130,8 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   fill(/Job description/, 'Develop a fictional web app.');
   fill(/Requirements/, 'Experience with accessible forms.');
   fill(/Skills/, 'React, CSS');
+  fill(/Salary min/, '45000');
+  fill(/Salary max/, '65000');
   await click(/Submit for review/);
   await screen.findByText(/Company authority verified/);
   expect(screen.queryByText(/Approve listing/)).toBeNull();
@@ -155,6 +157,14 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   fill('Full name', 'Demo Applicant');
   fill('Password', password);
   await click('Create Account');
+  const save = await button(/Save job · Demo frontend engineer/);
+  await waitFor(() => expect(save.disabled).toBe(false));
+  await user.click(save);
+  await button(/Remove from saved jobs · Demo frontend engineer/);
+  await link('Find jobs');
+  await click(/^Saved 1$/);
+  await link(/Demo frontend engineer/);
+  await button(/Remove from saved jobs · Demo frontend engineer/);
   await click('Apply Now');
   // Node fetch must use its own Blob, File and FormData constructors together.
   // Mixing jsdom and Node constructors breaks multipart lengths and filenames.
@@ -197,6 +207,8 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   await screen.findByText(/No open listings yet/);
 
   await signIn('applicant@example.test', password);
+  await screen.findByText('Listing unavailable');
+  expect(screen.queryByText(/₹45,000/)).toBeNull();
   await click(/View submission for Demo frontend engineer/);
   await downloadResume();
   await click('Withdraw application');

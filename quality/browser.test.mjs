@@ -11,19 +11,25 @@ const dist = join(import.meta.dirname, '../frontend/dist');
 const site = 'https://careers.company.org';
 const chrome = process.env.CHROME_PATH ||
   ['/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
+const edge = process.env.QA_EDGE === '1';
 const listing = {
   id: 'opening', title: 'Frontend Engineer — Transit Maps', company: 'Example Studio',
   location: 'Bengaluru', type: 'full-time', salary_min: 45000, salary_max: 65000,
   description: 'Build public transport maps with the journey planning team.',
   requirements: 'Experience with accessible forms and mobile browsers.',
   skills_required: ['React', 'TypeScript'], revision: 1, created_at: '2026-12-18T18:35:00.000Z',
+  ...(edge && {
+    title: 'Senior Frontend Engineer — Regional Transport Planning and Accessible Navigation',
+    company: 'Bengaluru Metropolitan Transport Infrastructure and Research Centre',
+    location: 'Bengaluru, Whitefield International Technology Park, Karnataka',
+  }),
 };
 
 function populatedDashboards() {
   const titles = [listing.title, 'Product Designer', 'Data Analyst', 'UX Researcher', 'Mobile Engineer', 'Platform Engineer'];
   const jobs = titles.map((title, i) => ({
-    ...listing, title, id: 'job-' + i, company_verified: true, is_active: true,
-    location: ['Bengaluru', 'Remote', 'Pune', 'Bengaluru', 'Hyderabad', 'Mumbai'][i],
+    ...listing, title, id: 'job-' + i, company_verified: true, is_active: i !== 4,
+    location: [listing.location, 'Remote', 'Pune', 'Bengaluru', 'Hyderabad', 'Mumbai'][i],
     review_status: i === 5 ? 'pending' : 'approved',
     application_count: [8, 5, 4, 3, 2, 0][i],
   }));
@@ -54,7 +60,52 @@ function populatedDashboards() {
   };
 }
 
-for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,false]]) {
+// The regular matrix exercises both saved preferences. Run the extra dark
+// viewports separately so screenshots with the same width never collide.
+// QA_EDGE=1 npm test --prefix quality exercises long employer records on
+// narrow phones, at the filter/sidebar breakpoint and in tablet landscape.
+const viewports = edge
+  ? [[320,640,true],[390,844,false],[992,744,false],[1180,820,true]]
+  : process.env.QA_DARK === '1'
+  ? [[1440,960,true],[360,800,true]]
+  : [[360,800,false],[768,1024,true],[1440,960,false]];
+
+// A page can fit its viewport while text spills into the next grid cell.
+// Measure rendered content blocks and controls, excluding hidden variants.
+function clippedContent() {
+  const selectors = [
+    '.hx-search button', '.summit-employer', '.summit-place', '.summit-card h3',
+    '.summit-card footer', '.summit-save', '.summit-tabs button', '.hx-detailHead',
+    '.hx-detailHead h1', '.ap-role', '.ap-role p', 'li.ap-row', '.ap-row button',
+    '.hr-board-lane > h3', '.hr-board-card', '.hr-board-card header bdi',
+    '.hr-board-card h4', '.hr-board-place', '.hr-board-card footer', '.hr-board-card footer > *',
+  ];
+  const failures = [];
+  for (const el of document.querySelectorAll(selectors.join(','))) {
+    if (!el.clientWidth || !el.clientHeight) continue;
+    const dx = el.scrollWidth - el.clientWidth;
+    const dy = el.scrollHeight - el.clientHeight;
+    if (dx > 2 || dy > 2) failures.push([el.tagName, el.className, el.innerText.slice(0,32), dx, dy]);
+  }
+  return failures;
+}
+
+async function checkFocus(locator, name) {
+  const result = await locator.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    // The search input uses a focus-within ring on the enclosing label.
+    const style = getComputedStyle(el.closest('label') ?? el);
+    return {
+      focused: el === document.activeElement,
+      unobscured: el.contains(target),
+      visibleRing: parseFloat(style.outlineWidth) > 0 && style.outlineStyle !== 'none'
+        && style.outlineColor !== 'rgba(0, 0, 0, 0)',
+    };
+  });
+  assert.deepEqual(result, { focused:true, unobscured:true, visibleRing:true }, name + ' keyboard focus');
+}
+for (const [width, height, dark] of viewports) {
   test('hiring pages at ' + width + 'px ' + (dark ? 'dark' : 'light'), {timeout: 180000}, async t => {
     assert.equal(readFileSync(join(dist,'.hireonyx-origin'),'utf8').trim(), site);
     assert.ok(chrome, 'Use CHROME_PATH to point at a local Chrome or Chromium binary.');
@@ -67,6 +118,8 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
     // These synthetic responses exercise layout only. The PostgreSQL journey
     // separately tests authentication, decisions, uploads and authorization.
     let role;
+    let latest = [];
+    let saved = false;
     const fixtures = {
       '/api/applications/mine': {applications:[]},
       '/api/jobs/mine': {jobs:[]},
@@ -92,6 +145,16 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
         if (role === 'admin' && req.method() === 'POST' && pathname === '/api/admin/unlock') {
           return reply({adminToken:'fixture-admin', expiresIn:600});
         }
+        if (role === 'seeker' && pathname === '/api/jobs/shortlist' && req.method() === 'GET') {
+          assert.equal(req.headers().authorization, 'Bearer fixture');
+          const jobs = searchParams.get('view') === 'saved' && !saved ? [] : [{ ...listing, saved }];
+          return reply({ jobs, total: jobs.length, open_total: 1, saved_total: Number(saved) });
+        }
+        if (role === 'seeker' && pathname === '/api/jobs/opening/saved' && ['POST','DELETE'].includes(req.method())) {
+          assert.equal(req.headers().authorization, 'Bearer fixture');
+          saved = req.method() === 'POST';
+          return reply({ saved });
+        }
         if (req.method() === 'GET' && Object.hasOwn(fixtures,pathname)) return reply(fixtures[pathname]);
       }
       if (origin !== site || req.method() !== 'GET') {
@@ -99,12 +162,17 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
         return route.abort();
       }
       if (pathname === '/api/jobs') {
-        const jobs = searchParams.get('location') === 'Bengaluru' ? [listing] : [];
+        const jobs = searchParams.get('location') === 'Bengaluru' ? [listing] : latest;
         return route.fulfill({json:{success:true, jobs, total:jobs.length}});
       }
       if (pathname === '/api/jobs/opening') return route.fulfill({json:{success:true, job:listing}});
+      if (pathname === '/api/jobs/locations') {
+        return route.fulfill({json:{success:true, counts:{
+          Bengaluru:1, Pune:0, Mumbai:0, Hyderabad:0, Delhi:0, Chennai:0, Kolkata:0, Remote:0,
+        }}});
+      }
       if (req.isNavigationRequest()) return route.fulfill({path:join(dist, 'index.html')});
-      if (/^\/(assets|images)\/[\w-]+\.(js|css|woff2|webp)$/.test(pathname) || pathname === '/favicon.svg') {
+      if (/^\/(assets|images)\/[\w-]+\.(js|css|woff2|webp)$/.test(pathname) || ['/favicon.svg','/appearance.js'].includes(pathname)) {
         return route.fulfill({path: join(dist,pathname)});
       }
       errors.push('Unexpected path ' + pathname);
@@ -115,6 +183,10 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
       await page.evaluate(()=>document.fonts.ready);
       const outside = await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       if (outside > 1) errors.push(name + ' overflows by ' + outside + 'px');
+      if (edge) {
+        const clipped = await page.evaluate(clippedContent);
+        if (clipped.length) errors.push([name, 'overflow inside control or content block', clipped]);
+      }
       const failures = await page.evaluate(async () => {
         const result = await window.axe.run(document, {
           runOnly: { type:'tag', values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa'] },
@@ -129,10 +201,57 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
     const link = name => page.getByRole('link',{name,exact:true});
     const button = name => page.getByRole('button',{name,exact:true});
     await page.goto(site);
+    const mode = page.getByRole('switch', {name:'Dark mode'});
+    assert.equal(await mode.getAttribute('aria-checked'), 'true');
+    assert.equal(await page.locator('html').evaluate(node=>node.classList.contains('dark')),true);
+    await mode.press('Space');
+    assert.equal(await mode.getAttribute('aria-checked'), 'false');
+    if (dark) await mode.click();
+    await page.reload();
+    assert.equal(await mode.getAttribute('aria-checked'), String(dark));
+    assert.equal(await page.locator('html').evaluate(node=>node.classList.contains('dark')),dark);
     await page.addScriptTag({content:axe.source});
-    if (dark) await button('Switch to dark mode').click();
     await page.getByText(/No open listings yet/).waitFor();
     await check('home');
+    if (edge) {
+      const search = page.getByRole('search', {name:'Search jobs'});
+      await search.getByRole('searchbox').focus();
+      await page.keyboard.press('Tab');
+      await checkFocus(search.getByLabel('Location'), 'Location');
+      await page.keyboard.press('Tab');
+      await checkFocus(button('Find jobs'), 'Find jobs');
+    }
+    if (process.env.QA_DARK === '1') {
+      const primary = page.locator('.hx-search button[type="submit"]');
+      const track = mode.locator('.theme-track');
+      for (const motion of ['no-preference', 'reduce']) {
+        await page.emulateMedia({ reducedMotion: motion });
+        await primary.hover();
+        const original = await primary.boundingBox();
+        await page.mouse.down();
+        await primary.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        const pressed = await primary.boundingBox();
+        assert.equal(pressed.y - original.y, motion === 'reduce' ? 0 : 3);
+        await page.mouse.move(1, 1);
+        await page.mouse.up();
+      }
+      await page.emulateMedia({ forcedColors: 'active' });
+      assert.notEqual(await track.evaluate(el => getComputedStyle(el).outlineStyle), 'none');
+      await page.emulateMedia({ forcedColors: 'none' });
+      latest = [
+        listing,
+        { ...listing, id:'design', title:'Product Designer', company:'South Mill',
+          type:'remote', location:'Remote', salary_min:65000, salary_max:95000 },
+        { ...listing, id:'data', title:'Data Analyst', company:'Pinecone Labs',
+          location:'Pune', salary_min:40000, salary_max:60000 },
+      ];
+      await page.reload();
+      await page.addScriptTag({ content: axe.source });
+      await page.getByText('Data Analyst', {exact:true}).waitFor();
+      assert.equal(await page.locator('.hx-open .hx-listing').count(), latest.length);
+      await check('home-active');
+      latest = [];
+    }
     const rail = page.locator('#cities');
     assert.equal(await button('Previous locations').isDisabled(),true);
     await button('More locations').click();
@@ -148,6 +267,7 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
       assert.equal(await button('Open menu').evaluate(node=>node===document.activeElement),true);
     }
     await link('All locations').click();
+    await page.getByText('1 open role', {exact:true}).waitFor();
     await check('locations');
     assert.equal(await page.locator('main .hx-city').count(),8);
     for (const img of await page.locator('main .hx-city img').all()) {
@@ -227,7 +347,52 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
         }
       } else await page.getByText(populated ? 'Data Analyst' : 'No applications yet').waitFor();
       assert.equal(new URL(page.url()).pathname,path);
+      assert.equal(await mode.getAttribute('aria-checked'), String(dark));
       await check(populated ? identity + '-active' : identity);
+      if (role === 'seeker' && populated) {
+        await link('Browse jobs').click();
+        await button('Save job · ' + listing.title).click();
+        await button('Saved 1').click();
+        await button('Remove from saved jobs · ' + listing.title).waitFor();
+        await check('saved');
+        const compare = button('Upload a PDF to compare skills');
+        assert.equal(await compare.getAttribute('aria-expanded'), 'false');
+        await compare.focus();
+        await page.keyboard.press('Enter');
+        await button('Choose a Resume PDF').waitFor();
+        await check('comparison');
+        await page.keyboard.press('Space');
+        assert.equal(await compare.getAttribute('aria-expanded'), 'false');
+        assert.equal(await button('Choose a Resume PDF').isVisible(), false);
+        await button('Remove from saved jobs · ' + listing.title).click();
+        await page.getByText('No saved jobs are open right now.').waitFor();
+        await button('Open roles 1').click();
+        await button('Save job · ' + listing.title).waitFor();
+        assert.equal(saved, false);
+      }
+      if (role === 'recruiter' && populated) {
+        for (const [stage, count] of [['Open', 4], ['Pending', 1], ['Paused', 1]]) {
+          const lane = page.locator('.hr-board-lane[data-stage="' + stage + '"]');
+          await lane.waitFor();
+          assert.equal(await lane.locator('h3 > span').first().innerText(), String(count));
+        }
+        if (edge) {
+          const card = page.locator('.hr-board-card').filter({hasText:listing.title});
+          await card.getByRole('link',{name:'Applicants (8)'}).focus();
+          await page.keyboard.press('Tab');
+          const manage = card.getByRole('button',{name:/^Manage /});
+          await checkFocus(manage, 'Manage listing');
+          await page.keyboard.press('Enter');
+          const close = card.getByRole('button',{name:/^Close /});
+          await close.waitFor();
+          await check('board-expanded', close);
+          await page.keyboard.press('Tab');
+          await checkFocus(card.getByRole('button',{name:'Pause',exact:true}), 'Pause job');
+          await page.keyboard.press('Escape');
+          await manage.waitFor();
+          await checkFocus(manage, 'Return from listing details');
+        }
+      }
     }
     const routes = [['seeker','/dashboard'], ['recruiter','/recruiter/dashboard'], ['admin','/admin']];
     for (const populated of [false, true]) {

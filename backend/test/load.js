@@ -71,6 +71,16 @@ async function verify(t, ids) {
       return { kind, elapsed };
     }
     for (let i = 0; i < 3; i++) await read(i);
+    // In this fixture the highest salaries are the oldest jobs. Validate the
+    // restricted API role filters and orders all rows before taking a page.
+    for (const page of [1, 2]) {
+      const path = '/api/jobs?minSalary=61180&sort=salary&limit=20&page=' + page;
+      const [response] = await once(http.get({ host, port, agent, path }), 'response');
+      const result = await json(response);
+      assert.equal(response.statusCode, 200);
+      assert.equal(result.total, 21);
+      assert.deepEqual(result.jobs.map(row => row.id), ids.slice(-21).reverse().slice((page - 1) * 20, page * 20));
+    }
     for (const readers of [1, 8]) {
       const times = { page: [], filter: [], detail: [] };
       const start = performance.now();

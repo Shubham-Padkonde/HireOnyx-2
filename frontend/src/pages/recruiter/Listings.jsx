@@ -5,6 +5,8 @@ import { api } from '../../lib/api';
 import { daysAgo, formatDateTime } from '../../lib/utils';
 import { listingStatus, canReviewApplications } from './listings';
 import ListingDetails from './ListingDetails';
+import HiringBoard from './HiringBoard';
+import { ListingAction, ListingFeedback } from './ListingControls';
 import { EmptyList, Filters, Glyph, RefreshButton } from './Workspace';
 
 const statuses = ['All', 'Open', 'Pending', 'Paused', 'Rejected', 'Revoked'];
@@ -24,7 +26,6 @@ export default function Listings({ jobs, reload, compact = false }) {
     (filter === 'All' || listingStatus(job) === filter) &&
     [job.title, job.company, job.location].some(text => text?.toLowerCase().includes(query))
   );
-  const visible = compact ? filtered.slice(0, 5) : filtered;
   const counts = { All: jobs.length };
   for (const job of jobs) {
     const status = listingStatus(job);
@@ -75,84 +76,72 @@ export default function Listings({ jobs, reload, compact = false }) {
         </select>}
         {compact && <Link to="/recruiter/jobs" className="hr-link">View all <Glyph>arrow_forward</Glyph></Link>}
       </div>
-      <div className="hr-panel hr-list">
-        {visible.length === 0 ? (
-          <EmptyList icon="search_off" title="No jobs match these filters.">
-            <button type="button" className="hr-btn hr-small"
-              onClick={() => { setSearch(''); setFilter('All'); searchBox.current?.focus(); }}>
-              Clear filters
-            </button>
-          </EmptyList>
-        ) : (
-          <div className="hr-job-line hr-table-head" aria-hidden="true">
-            <span>Role and company</span><span>Status</span><span>Applicants</span><span>Submitted</span><span>Actions</span>
-          </div>
-        )}
-        {visible.map(job => {
-          const status = listingStatus(job);
-          return (
-            <article className="hr-job" key={job.id}>
-              <div className="hr-job-line">
-                <button className="hr-preview-link" onClick={() => setExpanded(expanded === job.id ? null : job.id)}
-                  aria-expanded={expanded === job.id} aria-label={'View listing for ' + job.title}>
-                  <span className="hr-identity">
-                    <strong><bdi>{job.title}</bdi></strong>
-                    <span><bdi>{job.company}</bdi> · <bdi>{job.location}</bdi></span>
-                  </span>
-                  <Glyph>expand_more</Glyph>
-                </button>
-                <div className="hr-job-status">
-                  <span className="hr-status" data-status={status}>{status}</span>
-                  {!job.is_active && status !== 'Paused' && <small>Also paused</small>}
+      {compact && filtered.length > 0 ? (
+        <HiringBoard key={filter + ':' + query} jobs={filtered} filter={filter} saving={saving} toggle={toggle} />
+      ) : (
+        <div className="hr-panel hr-list">
+          {filtered.length === 0 ? (
+            <EmptyList icon="search_off" title="No jobs match these filters.">
+              <button type="button" className="hr-btn hr-small"
+                onClick={() => { setSearch(''); setFilter('All'); searchBox.current?.focus(); }}>
+                Clear filters
+              </button>
+            </EmptyList>
+          ) : (
+            <div className="hr-job-line hr-table-head" aria-hidden="true">
+              <span>Role and company</span><span>Status</span><span>Applicants</span><span>Submitted</span><span>Actions</span>
+            </div>
+          )}
+          {filtered.map(job => {
+            const status = listingStatus(job);
+            return (
+              <article className="hr-job" key={job.id}>
+                <div className="hr-job-line">
+                  <button className="hr-preview-link" onClick={() => setExpanded(expanded === job.id ? null : job.id)}
+                    aria-expanded={expanded === job.id} aria-label={'View listing for ' + job.title}>
+                    <span className="hr-identity">
+                      <strong><bdi>{job.title}</bdi></strong>
+                      <span><bdi>{job.company}</bdi> · <bdi>{job.location}</bdi></span>
+                    </span>
+                    <Glyph>expand_more</Glyph>
+                  </button>
+                  <div className="hr-job-status">
+                    <span className="hr-status" data-status={status}>{status}</span>
+                    {!job.is_active && status !== 'Paused' && <small>Also paused</small>}
+                  </div>
+                  <div className="hr-apps">
+                    {canReviewApplications(job) ? (
+                      <Link to={`/recruiter/jobs/${encodeURIComponent(job.id)}/applicants`}
+                        aria-label={`Applicants (${job.application_count})`}>
+                        {job.application_count} <span>{job.application_count === 1 ? 'applicant' : 'applicants'}</span><Glyph>north_east</Glyph>
+                      </Link>
+                    ) : <span aria-label="Unavailable">—</span>}
+                  </div>
+                  <p className="hr-submitted" title={formatDateTime(job.created_at)}><span>Submitted </span>{daysAgo(job.created_at)}</p>
+                  <div className="hr-actions">
+                    <ListingAction job={job} saving={saving} toggle={toggle}>
+                      <button className="hr-link" onClick={() => setExpanded(expanded === job.id ? null : job.id)}>
+                        {expanded === job.id ? 'Hide details' : 'Details'}
+                      </button>
+                    </ListingAction>
+                  </div>
                 </div>
-                <div className="hr-apps">
-                  {canReviewApplications(job) ? (
-                    <Link to={`/recruiter/jobs/${encodeURIComponent(job.id)}/applicants`}
-                      aria-label={`Applicants (${job.application_count})`}>
-                      {job.application_count} <span>{job.application_count === 1 ? 'applicant' : 'applicants'}</span><Glyph>north_east</Glyph>
-                    </Link>
-                  ) : <span aria-label="Unavailable">—</span>}
-                </div>
-                <p className="hr-submitted" title={formatDateTime(job.created_at)}><span>Submitted </span>{daysAgo(job.created_at)}</p>
-                <div className="hr-actions">
-                  {!job.can_resubmit && ['rejected', 'revoked'].includes(job.review_status) && (
-                    <button className="hr-link" onClick={() => setExpanded(expanded === job.id ? null : job.id)}>
-                      {expanded === job.id ? 'Hide details' : 'Details'}
-                    </button>
-                  )}
-                  {job.can_resubmit && (
-                    <Link to={`/post-job?resubmit=${encodeURIComponent(job.id)}`} className="hr-btn hr-small">
-                      Edit and resubmit
-                    </Link>
-                  )}
-                  {!['rejected', 'revoked'].includes(job.review_status) && (
-                    <button onClick={() => toggle(job)} disabled={saving} className="hr-btn hr-small hr-pause">
-                      <Glyph>{job.is_active ? 'pause' : 'play_arrow'}</Glyph>
-                      {job.is_active ? 'Pause' : 'Resume'}
-                    </button>
-                  )}
-                </div>
-              </div>
-              {job.company_verified && !job.can_resubmit && ['rejected', 'revoked'].includes(job.review_status) && (
-                <p className="hr-note">Submit revisions as a new listing to preserve existing applications.</p>
-              )}
-              {job.review_reason && (
-                <p className="hr-feedback"><strong>Reviewer feedback</strong><br /><bdi>{job.review_reason}</bdi></p>
-              )}
-              {expanded === job.id && (
-                <div className="hr-detail-copy">
-                  <p>{job.company_verified ? 'Company authority verified' : 'Company authority unverified'} · Listing {job.review_status}</p>
-                  <ListingDetails job={job} />
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      {visible.length > 0 && (
+                <ListingFeedback job={job} />
+                {expanded === job.id && (
+                  <div className="hr-detail-copy">
+                    <p>{job.company_verified ? 'Company authority verified' : 'Company authority unverified'} · Listing {job.review_status}</p>
+                    <ListingDetails job={job} />
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {!compact && filtered.length > 0 && (
         <div className="hr-list-foot">
-          <span role="status">Showing {visible.length} of {filtered.length} listings</span>
-          {!compact && <span>Only open jobs accept applications. Paused jobs stay paused after approval.</span>}
+          <span role="status">Showing {filtered.length} of {jobs.length} listings</span>
+          <span>Only open jobs accept applications. Paused jobs stay paused after approval.</span>
         </div>
       )}
     </section>

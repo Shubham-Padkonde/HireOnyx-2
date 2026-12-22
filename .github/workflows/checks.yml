@@ -40,7 +40,9 @@ jobs:
         env:
           VITE_BACKEND_URL: http://localhost:5000
       - name: Verify the single-service public build
-        run: npm run build:public --prefix frontend
+        run: |
+          npm run build:public --prefix frontend
+          node -e "require('./backend/serve-public').publicFrontend({ NODE_ENV: 'production', FRONTEND_URL: process.env.FRONTEND_URL })"
         env:
           FRONTEND_URL: https://careers.company.org
           VITE_SUPPORT_EMAIL: support@company.org
@@ -49,8 +51,11 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           npm ci --prefix quality --ignore-scripts
+          npm run check:backend --prefix quality
           npm audit --prefix quality --audit-level=high
           npm test --prefix quality
+          QA_DARK=1 npm test --prefix quality
+          QA_EDGE=1 npm test --prefix quality
       - name: Verify the isolated staging build without deployment
         run: npm run build:staging --prefix frontend
         env:
@@ -59,9 +64,9 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:isolated-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/hireonyx_test
         run: |
-          npm test --prefix backend
+          npm run test:coverage --prefix backend
           npm run test:journey --prefix backend
       - name: Restore a synthetic PostgreSQL archive and encrypted PDF
-        run: PATH="$(pg_config --bindir):$PATH" RESTORE_FORMAT=custom node --test --test-concurrency=1 backend/test/restore.js backend/test/load.js backend/test/registration.js
+        run: PATH="$(pg_config --bindir):$PATH" RESTORE_FORMAT=custom node --test --test-concurrency=1 backend/test/restore.js backend/test/load.js backend/test/registration.js backend/test/hosting-grants.js
       - run: npm audit --audit-level=high --prefix backend
       - run: npm audit --audit-level=high --prefix frontend

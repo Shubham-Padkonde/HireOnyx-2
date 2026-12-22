@@ -12,6 +12,7 @@
     "migrate:resumes": "node src/db/migrate-resumes.js",
     "dev": "node --watch server.js",
     "test": "node --test --test-concurrency=2 test/*.test.js",
+    "test:coverage": "node --test --test-concurrency=2 --experimental-test-coverage --test-coverage-include=\"src/**/*.js\" --test-coverage-include=\"server.js\" --test-coverage-include=\"serve-public.js\" test/*.test.js",
     "test:journey": "node --test test/journey.js"
   },
   "keywords": [

@@ -1,7 +1,7 @@
 // One upload per short-lived child process. The API limits runtime and JS heap.
 // No PDF bytes, metadata, parser exceptions or console output go to the logs.
-const [, , parserPath, ...bootstrap] = process.argv;
-const { PDFParse } = require(parserPath);
+const bootstrap = process.argv.slice(3);
+const { PDFParse } = require('pdf-parse');
 // PDF.js needs the canvas addon during startup, even when extracting text.
 process.permission?.drop?.('addon');
 for (const path of bootstrap) process.permission?.drop?.('fs.read', path);

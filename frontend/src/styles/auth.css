@@ -112,7 +112,12 @@
 .auth-roles > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--c-border);
+  background: var(--c-s1);
+  border-radius: 13px;
+  box-shadow: inset 0 1px 3px #0001;
   margin-block: 6px;
 }
 .auth-roles button, .auth-primary, .auth-secondary {
@@ -131,19 +136,22 @@
   line-height: 1.35;
   letter-spacing: -.015em;
 }
-.auth-roles button { font-size: .9rem; gap: 9px; padding-inline: 6px; }
-.auth-roles button::before {
-  content: '';
-  width: 15px;
-  height: 15px;
-  border: 1px solid var(--c-text-muted);
-  border-radius: 50%;
-  flex-shrink: 0;
+/* HeroUI's tracked selection surface, keeping the form's pressed button semantics. */
+.auth-roles button {
+  font-size: .9rem; gap: 8px; padding-inline: 5px; color: var(--c-text-muted);
+  border-color: transparent;
+  background: transparent;
+  transition: color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
-.auth-roles button[aria-pressed="true"], .auth-roles button:hover, .auth-secondary:hover {
-  border-color: var(--c-text);
+.auth-roles button:is(:hover, :focus-visible) { color: var(--c-text); background: var(--c-s2); }
+.auth-roles button[aria-pressed="true"] {
+  color: var(--c-text);
+  background: var(--c-surface);
+  border-color: var(--signal-text);
+  box-shadow: 0 1px 3px #0002, inset 0 1px #ffffff14;
 }
-.auth-roles button[aria-pressed="true"]::before { border: 5px solid var(--signal-text); }
+.auth-roles button[aria-pressed="true"] svg { color: var(--signal-text); }
+.auth-secondary:hover { border-color: var(--c-text); }
 .auth-primary { background: var(--c-primary); color: var(--c-on-primary); border-color: transparent; }
 .auth-form > .auth-primary + .auth-secondary { margin-top: -6px; }
 .auth-primary:disabled, .auth-secondary:disabled, .auth-inline:disabled, .auth-link:disabled {

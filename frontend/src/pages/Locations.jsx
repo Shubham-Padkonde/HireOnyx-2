@@ -1,10 +1,23 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { api } from '../lib/api';
 import { cities, jobsUrl } from '../lib/places';
 import PlaceLink from '../components/jobs/PlaceLink';
 import Footer from '../components/layout/Footer';
 
 export default function Locations() {
   const navigate = useNavigate();
+  const [counts, setCounts] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    api.jobs.locations(controller.signal).then(({ counts }) => {
+      if (!controller.signal.aborted) setCounts(counts);
+    }).catch(() => {
+      // An older or unavailable API must never turn an unknown count into zero.
+      if (!controller.signal.aborted) setCounts(null);
+    });
+    return () => controller.abort();
+  }, []);
   return (
     <>
       <div className="hx-wrap hx-locations">
@@ -22,7 +35,7 @@ export default function Locations() {
           </form>
         </div>
         <div className="hx-grid">
-          {cities.map(city => <PlaceLink city={city} key={city} />)}
+          {cities.map(city => <PlaceLink city={city} key={city} count={counts?.[city]} />)}
         </div>
       </div>
       <Footer />

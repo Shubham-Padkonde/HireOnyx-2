@@ -5,6 +5,7 @@ backend/node_modules/
 
 # Build output
 frontend/dist/
+frontend/editions/dist/
 frontend/.vite/
 
 # Environment files — NEVER commit these

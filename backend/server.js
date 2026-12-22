@@ -7,6 +7,7 @@ const { requireAuth } = require('./src/middleware/auth.middleware');
 const { requireAdmin } = require('./src/middleware/admin.middleware');
 const { wakeOnTraffic } = require('./src/services/notifications');
 const { apiLimit } = require('./src/middleware/limits');
+const { apiContract, methods } = require('./src/middleware/apiContract');
 const { hostname, transport } = require('./src/services/mailer');
 
 function frontendOrigin(value, httpsOnly) {
@@ -70,7 +71,7 @@ function createApp({ frontend } = {}) {
     if (origin && !origins.has(origin)) return res.status(403).json({ success: false, error: 'Origin not allowed.' });
     return next();
   });
-  app.use(cors({ origin: [...origins], methods: ['GET', 'POST', 'PATCH', 'DELETE'], allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] }));
+  app.use(cors({ origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] }));
   // A listening port lets the host find us while PostgreSQL wakes. Nothing
   // (including health, queue wakeups and uploads) may pass before preflight.
   app.locals.ready = !production;
@@ -85,6 +86,7 @@ function createApp({ frontend } = {}) {
   if (frontend) app.use(frontend);
   app.use('/api/health', require('./src/routes/health.routes'));
   app.use(apiLimit);
+  app.use('/api', apiContract);
   const maintain = production
     ? require('./src/services/maintenance').maintenance(app, require('./src/db/pool'), process.env)
     : null;

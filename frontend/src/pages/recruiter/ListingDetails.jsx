@@ -4,7 +4,7 @@ export default function ListingDetails({ job }) {
   const pay = formatSalary(job.salary_min, job.salary_max);
   return (
     <div className="text-body-sm text-text-secondary space-y-3 [overflow-wrap:anywhere]">
-      <p>{formatType(job.type)} · {job.location}{pay && ` · ${pay}`}</p>
+      <p>{[formatType(job.type, job.location), job.location, pay].filter(Boolean).join(' · ')}</p>
       <div>
         <h3 className="font-semibold text-text-primary mb-1">Job description</h3>
         <p className="whitespace-pre-wrap">{job.description}</p>

@@ -37,10 +37,11 @@
 .hx-detailHead .hx-mark { width: 42px; height: 42px; }
 .hx-detailHead h1 {
   font-size: clamp(30px, 2.65vw, 46px);
-  line-height: 1.12;
+  line-height: 1.23;
   font-weight: 640;
-  letter-spacing: -.05em;
-  margin: 14px 0 12px;
+  letter-spacing: -.04em;
+  padding-bottom: .12em;
+  margin: 14px 0 8px;
   text-wrap: balance;
 }
 .hx-detailHead ul { flex-wrap: wrap; gap: 8px 21px; }

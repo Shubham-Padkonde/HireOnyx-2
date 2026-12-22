@@ -73,7 +73,7 @@ async function request(path, { token, method = 'GET', body, headers = {} } = {})
       ...(!multipart && body !== undefined && { 'Content-Type': 'application/json' }),
       ...headers,
     },
-    body: multipart || typeof body === 'string' ? body : JSON.stringify(body),
+    ...(body !== undefined && { body: multipart || typeof body === 'string' ? body : JSON.stringify(body) }),
   });
   const data = response.headers.get('content-type') === 'application/pdf'
     ? Buffer.from(await response.arrayBuffer())

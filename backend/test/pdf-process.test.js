@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { dirname } = require('node:path');
+const { dirname, join } = require('node:path');
 const { resume } = require('./pdf-fixtures');
 
 test('worker setup limits access, holds the slot through an IPC failure and rejects unknown responses', async t => {
@@ -21,6 +21,13 @@ test('worker setup limits access, holds the slot through an IPC failure and reje
   child.emit('close', null);
   await assert.rejects(pending, { code: 'invalid' });
   const options = fork.mock.calls[0].arguments[2];
+  const [mode, ...bootstrap] = fork.mock.calls[0].arguments[1];
+  assert.equal(mode, 'skills');
+  const manifest = bootstrap.find(path => path.endsWith(join('pdf-parse', 'package.json')));
+  assert(manifest);
+  assert(bootstrap.includes(require.resolve('pdf-parse')));
+  assert(options.execArgv.includes('--allow-fs-read=' + manifest));
+  assert(!options.execArgv.includes('--allow-fs-read=' + dirname(manifest)));
   assert.deepEqual(options.env, { DISABLE_SYSTEM_FONTS_LOAD: '1' });
   assert.deepEqual(options.stdio, ['ignore', 'ignore', 'ignore', 'ipc']);
   assert(options.execArgv.includes('--permission'));

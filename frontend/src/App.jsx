@@ -33,6 +33,10 @@ import Reports from './pages/recruiter/Reports';
 
 import './styles/globals.css';
 import './styles/explore.css';
+import './styles/navigation.css';
+import './styles/action-controls.css';
+import './styles/appearance.css';
+import './styles/summit.css';
 
 const Admin = lazy(() => import('./pages/Admin'));
 

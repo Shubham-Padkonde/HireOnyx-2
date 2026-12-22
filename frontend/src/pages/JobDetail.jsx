@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatDate, formatSalary, formatType } from '../lib/utils';
 import { jobsUrl, knownPlace } from '../lib/places';
 import CityPicture from '../components/jobs/CityPicture';
+import SaveJob from '../components/jobs/SaveJob';
 import CompanyMark from '../components/jobs/CompanyMark';
 import ReportJob from '../components/jobs/ReportJob';
 import ApplyModal from '../components/applications/ApplyModal';
@@ -56,7 +57,7 @@ function MoreOpenings({ currentId, backSearch }) {
               <CompanyMark name={item.company} />
               <span>
                 <strong>{item.title}</strong>
-                <span>{[item.company, item.location, formatType(item.type)].filter(Boolean).join(' · ')}</span>
+                <span>{[item.company, item.location, formatType(item.type, item.location)].filter(Boolean).join(' · ')}</span>
               </span>
               <Icon name="north_east" />
             </Link>
@@ -176,6 +177,7 @@ function Listing({ id, reload }) {
   const required = [...new Set((job.skills_required ?? []).filter(skill => typeof skill === 'string' && skill.trim()))];
   const salary = formatSalary(job.salary_min, job.salary_max);
   const location = job.location?.trim();
+  const typeLabel = formatType(job.type, location);
   const remote = knownPlace(location) === 'Remote';
 
   function renderApplication() {
@@ -233,7 +235,7 @@ function Listing({ id, reload }) {
           <h1>{job.title}</h1>
           <ul>
             {location && <li><Icon name="location_on" />{location}</li>}
-            <li><Icon name="work_outline" />{formatType(job.type)}</li>
+            {typeLabel && <li><Icon name="work_outline" />{typeLabel}</li>}
             {job.created_at && <li><Icon name="calendar_today" />Posted {formatDate(job.created_at)}</li>}
           </ul>
         </header>
@@ -244,6 +246,7 @@ function Listing({ id, reload }) {
               <strong>{salary?.replace(' per month', '') || 'Not listed'}</strong>
             </div>
             {(!profile || seeker) && renderApplication()}
+            {seeker && profile.id && <SaveJob key={profile.id + job.id} job={job} />}
             {verifiedSeeker && skills && <WhyMatched skills={skills} jobId={job.id} />}
           </div>
           {(!profile || seeker) && (

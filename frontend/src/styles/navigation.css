@@ -1,0 +1,173 @@
+/* Ant Design Menu uses a separate active bar, keeping selected links the
+   same size as their neighbours. The marker follows the navigation axis. */
+.hx-header .hx-disclosure { display: contents; }
+.hx-header .hx-theme,
+.ops-toolbar .ops-theme { flex: none; width: 58px; min-height: 44px; }
+.ops .ops-toolbar { display: flex; align-items: center; gap: clamp(6px, 1vw, 16px); }
+.hx-header .hx-logo { flex: none; }
+.hx-header .hx-menu {
+  width: 44px;
+  min-height: 44px;
+  color: var(--c-text);
+  border-radius: 10px;
+}
+.hx-header .hx-menu[aria-expanded=true] { background: var(--c-s2); }
+.hx-header .hx-links > a {
+  color: var(--c-text-muted);
+  position: relative;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+.hx-header .hx-links > a[aria-current] { color: var(--c-text); font-weight: 640; }
+.hx-header .hx-desktop .hx-links > a::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px calc((44px - var(--bar-height)) / 2);
+  border-bottom: 3px solid var(--signal);
+  border-radius: 3px 3px 0 0;
+  transform: scaleX(0);
+  opacity: 0;
+  transition: transform .17s ease-out, opacity .14s;
+}
+.hx-header .hx-desktop .hx-links > a[aria-current]::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+.hx-header .hx-desktop .hx-links { gap: clamp(1px, .44vw, 9px); }
+.hx-header .hx-desktop .hx-links > a { padding-inline: 9px; min-height: 44px; }
+.hx-header .hx-tools > a[aria-current] .hx-avatar {
+  outline: 2px solid var(--signal-text);
+  outline-offset: 2px;
+}
+@media (min-width: 1021px) {
+  .hx-header:not(.hx-workbar) .hx-links { padding-left: 12px; margin-left: 2px; }
+}
+@media (min-width: 1021px) and (max-width: 1110px) {
+  .hx-header .hx-headerRow { column-gap: 10px; }
+  .hx-header .hx-desktop .hx-links { gap: 0; }
+  .hx-header .hx-desktop .hx-links > a { padding-inline: 7px; }
+}
+
+/* The open mobile disclosure is anchored to the masthead. */
+.hx-header .hx-mobile {
+  padding-block: 10px max(16px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  box-shadow: 0 14px 24px -10px rgb(0 0 0 / 26%);
+}
+.hx-header .hx-mobile .hx-links > a {
+  padding-inline: 14px;
+  min-height: 48px;
+  font-size: 16px;
+  justify-content: space-between;
+}
+.hx-header .hx-mobile .hx-links > a[aria-current] {
+  background: color-mix(in srgb, var(--signal) 10%, var(--c-surface));
+  color: var(--signal-text);
+}
+.hx-header .hx-mobile .hx-links > a::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-block-start: 1.5px solid;
+  border-inline-end: 1.5px solid;
+  transform: rotate(45deg);
+}
+.hx-header .hx-mobile .hx-links > a[aria-current]::before {
+  position: absolute;
+  content: "";
+  inset-inline-start: 0;
+  height: 24px;
+  border-inline-start: 3px solid;
+}
+@media (max-width: 352px) {
+  .hx-header.hx-workbar .hx-context { display: none; }
+  .hx-header .hx-context { margin: 0; padding-inline: 4px; }
+  .ops .ops-toolbar { gap: 2px; }
+}
+
+/* Mantine NavLink layout. Keep both icon slots stable with long labels. */
+:is(.hr-nav, .ops-side) .hx-workspace-link { position: relative; }
+:is(.hr-nav, .ops-side) .hx-workspace-link .hx-nav-leading,
+:is(.hr-nav, .ops-side) .hx-workspace-link .hx-nav-trailing {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  font-size: 20px;
+}
+.hx-workspace-link .hx-nav-body { min-width: 0; }
+.hr-nav .hx-workspace-link .hx-nav-trailing {
+  width: 14px;
+  font-size: 15px;
+  color: #b6b8c1;
+  transition: transform .16s ease-out;
+}
+:is(.hr-nav,.ops-side) a.hx-workspace-link[aria-current]::before { content: none; }
+:is(.hr-nav,.ops-side) a.hx-workspace-link::after {
+  position: absolute;
+  content: "";
+  pointer-events: none;
+  opacity: 0;
+  transition: transform .18s ease-out, opacity .15s;
+}
+:is(.hr-nav,.ops-side) a.hx-workspace-link[aria-current]::after {
+  opacity: 1;
+  transform: scale(1);
+}
+@media (min-width: 901px) {
+  .hr-nav .hr-nav-inner { grid-template-rows: repeat(6, auto) minmax(min-content, 1fr); }
+  .hr-nav .hr-resources { align-self: end; margin-bottom: 16px; }
+  .hr-nav .hr-resources .hx-workspace-link { font-size: 13px; gap: 8px; }
+  .hr-nav .hx-nav-body { flex: 1; }
+  .hr-nav a.hx-workspace-link { min-height: 44px; }
+  .hr-nav a.hx-workspace-link[aria-current] {
+    background-color: color-mix(in srgb, #ff784b 14%, var(--rail-bg));
+    color: #fff;
+  }
+  .hr-nav a.hx-workspace-link::after {
+    inset: 10px 0 10px auto;
+    border-inline-end: 3px solid #ff784b;
+    transform: scaleY(0);
+  }
+}
+@media (min-width: 981px) {
+  .ops-side .hx-nav-body { flex: 1; }
+  .ops-side nav a.hx-workspace-link { min-height: 44px; }
+  .ops-side a.hx-workspace-link::after {
+    inset: 10px 0 10px auto;
+    border-inline-end: 3px solid #ff784b;
+    transform: scaleY(0);
+  }
+}
+.ops .ops-side nav a.hx-workspace-link[aria-current] {
+  background-color: color-mix(in srgb, #ff784b 14%, var(--rail-bg));
+  color: #fff;
+}
+@media (max-width: 980px) {
+  .ops-side nav a.hx-workspace-link::after {
+    inset: auto calc(50% - 13px) -5px;
+    border-block-end: 3px solid #ff784b;
+    transform: scaleX(0);
+  }
+}
+@media (max-width: 900px) {
+  .hr-nav a.hx-workspace-link[aria-current] { color: var(--signal-text); box-shadow: none; }
+  .hr-nav a.hx-workspace-link::after {
+    inset: 0 calc(50% - 14px) auto;
+    border-block-start: 3px solid var(--signal-text);
+    transform: scaleX(0);
+  }
+  .hr-nav .hr-nav-inner { grid-template-columns: 1.02fr 1.14fr .76fr 1.17fr .91fr; }
+}
+@media (hover: hover) {
+  .hx-header .hx-desktop .hx-links > a:not([aria-current]):hover {
+    color: var(--c-text);
+    background-color: var(--c-s1);
+  }
+  .hr-nav .hx-workspace-link:hover .hx-nav-trailing { transform: translateX(2px); }
+}
+@media (forced-colors: active) {
+  :is(.hx-header, .hr-nav, .ops-side) a[aria-current] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

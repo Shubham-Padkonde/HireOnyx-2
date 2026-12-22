@@ -1,18 +1,80 @@
-import { useState, useRef } from 'react';
+import { useEffect, useId, useState, useRef } from 'react';
 import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../context/ThemeContext';
+import ThemeSwitch from './ThemeSwitch';
 import Brand from './Brand';
 import { verificationState } from '../../lib/destination';
 
+// Mantine NavLink's two fixed sections flank a flexible text column.
+export function WorkspaceLink({ to, icon, children, current, trailing }) {
+  const Entry = current === undefined ? NavLink : Link;
+  const selection = current === undefined ? { end: true } : { 'aria-current': current ? 'page' : undefined };
+  return (
+    <Entry to={to} className="hx-workspace-link" {...selection}>
+      <span className="hx-nav-leading material-symbols-outlined" aria-hidden="true">{icon}</span>
+      <span className="hx-nav-body">{children}</span>
+      {trailing && <span className="hx-nav-trailing material-symbols-outlined" aria-hidden="true">{trailing}</span>}
+    </Entry>
+  );
+}
+
+// Headless UI Disclosure pattern. Keep normal link semantics and tab order.
+function MobileNavigation({ children }) {
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+  const opener = useRef(null);
+  const container = useRef(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    function dismissOutside(event) {
+      if (!container.current?.contains(event.target)) setExpanded(false);
+    }
+    function escape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setExpanded(false);
+      opener.current?.focus();
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [expanded]);
+
+  function toggle() {
+    setExpanded(open => !open);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggle();
+    }
+  }
+
+  return (
+    <div ref={container} className="hx-disclosure">
+      <button type="button" className="hx-iconButton hx-menu" ref={opener} aria-expanded={expanded}
+        aria-label={expanded ? 'Close menu' : 'Open menu'} aria-controls={expanded ? panelId : undefined}
+        onKeyDown={handleKeyDown} onKeyUp={event => { if (event.key === ' ') event.preventDefault(); }} onClick={toggle}>
+        <span className="material-symbols-outlined" aria-hidden="true">{expanded ? 'close' : 'menu'}</span>
+      </button>
+      {expanded && <nav id={panelId} aria-label="Mobile" className="hx-mobile">{children}</nav>}
+    </div>
+  );
+}
+
 export default function Navbar() {
   const { profile, logout } = useAuth();
-  const { dark, toggle } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
-  const [menu, setMenu] = useState(null);
-  const opener = useRef(null);
-  const expanded = menu === location.key;
+  const how = !profile && location.pathname === '/' && location.hash === '#how-it-works';
   const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
   const jobState = verificationState(location.pathname) ?? verificationState(location.state?.from);
   const recruiter = profile?.role === 'recruiter';
@@ -24,22 +86,17 @@ export default function Navbar() {
   const page = location.pathname === '/post-job' ? 'Post a job' :
     ({ dashboard: 'Dashboard', onboarding: 'Companies', jobs: 'My jobs', candidates: 'Candidates', reports: 'Reports' })[section];
 
-  function close() {
-    setMenu(null);
-    opener.current?.focus();
-  }
-
   const links = (
     <>
       <div className="hx-links">
         {inside ? <span className="hx-crumb"><span>Recruiter</span>
           <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>{page}
         </span> : <>
-          <NavLink to="/" end>Explore</NavLink>
+          <Link to="/" aria-current={location.pathname === '/' && !how ? 'page' : undefined}>Explore</Link>
           <NavLink to="/jobs">Find jobs</NavLink>
         </>}
         {!inside && <NavLink to="/locations">Locations</NavLink>}
-        {!profile && <Link to="/#how-it-works">How it works</Link>}
+        {!profile && <Link to="/#how-it-works" aria-current={how ? 'location' : undefined}>How it works</Link>}
         {seeker && <NavLink to="/dashboard">Applications</NavLink>}
         {seeker && verify && <NavLink to="/verify-email">Verify email</NavLink>}
         {recruiter && !inside && <NavLink to="/recruiter/dashboard">Dashboard</NavLink>}
@@ -65,24 +122,16 @@ export default function Navbar() {
   );
 
   return (
-    <header className={'hx-header' + (inside ? ' hx-workbar' : '')} onKeyDown={e => { if (expanded && e.key === 'Escape') close(); }}
-      onBlur={e => { if (expanded && !e.currentTarget.contains(e.relatedTarget)) setMenu(null); }}>
+    <header className={'hx-header' + (location.pathname === '/' ? ' summit-header' : '') + (inside ? ' hx-workbar' : '')}>
       <a href="#main" className="hx-skip">Skip to content</a>
       <div className="hx-wrap hx-headerRow">
         <Link className="hx-logo" to="/"><Brand /></Link>
         {inside ? <span className="hx-context">Recruiter</span> : staging && (
           <span className="hx-context"><Link to="/privacy" title="Use fictional details only">Staging</Link></span>
         )}
-        <button type="button" className="hx-iconButton hx-theme" onClick={toggle}
-          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
-          <span className="material-symbols-outlined" aria-hidden="true">{dark ? 'light_mode' : 'dark_mode'}</span>
-        </button>
-        <button type="button" className="hx-iconButton hx-menu" ref={opener} aria-expanded={expanded}
-          aria-label={expanded ? 'Close menu' : 'Open menu'} aria-controls="navigation" onClick={() => expanded ? close() : setMenu(location.key)}>
-          <span className="material-symbols-outlined" aria-hidden="true">{expanded ? 'close' : 'menu'}</span>
-        </button>
         <nav aria-label="Main" className="hx-desktop">{links}</nav>
-        {expanded && <nav id="navigation" aria-label="Mobile" className="hx-mobile" onClick={() => setMenu(null)}>{links}</nav>}
+        <ThemeSwitch className="hx-theme" />
+        <MobileNavigation key={location.key}>{links}</MobileNavigation>
       </div>
     </header>
   );

@@ -1,7 +1,7 @@
 // Separate entry point for a public single-origin deployment. The API-only
 // service and invited builds never serve files from the frontend directory.
 const express = require('express');
-const { readFileSync } = require('node:fs');
+const { readFileSync, readdirSync, statSync } = require('node:fs');
 const { join } = require('node:path');
 const { productionPolicy, checkPublicBundle } = require('../frontend/scripts/deployment-policy.mjs');
 
@@ -41,10 +41,43 @@ function configureResumeKey(env) {
 }
 
 const asset = /^\/assets\/[A-Za-z0-9_-]+\.(?:css|js|woff2)$/;
-const file = /^\/(?:images\/[A-Za-z0-9_-]+\.webp|favicon\.svg|font-licenses\.txt)$/;
+const file = /^\/(?:images\/[A-Za-z0-9_-]+\.webp|favicon\.svg|appearance\.js|(?:font|component)-licenses\.txt)$/;
 const page = /^\/(?:index\.html|[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\/?)?$/i;
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
   "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
+
+// The HTML can survive a partial artifact copy or a change to the pairing
+// settings between build and launch. Check the actual local files before
+// declaring the service ready. Never fetch or execute an asset to check it.
+function checkPublicFiles(dist, index, initialSetup) {
+  checkPublicBundle([{ type: 'asset', fileName: 'index.html', source: index }], initialSetup);
+  if (!index.includes('<div id="root"></div>') ||
+      !/<script\b[^>]*\btype="module"[^>]*\bsrc="\/assets\/[\w-]+\.js"/.test(index)) {
+    throw new Error('Public build has no application entry point.');
+  }
+  const required = new Set();
+  for (const [, path] of index.matchAll(/<(?:link|script)\b[^>]*\b(?:src|href)="([^"]+)"/g)) {
+    if (!asset.test(path) && !file.test(path)) throw new Error('Unsupported public build asset.');
+    required.add(path);
+  }
+  let pairing = false;
+  for (const fileName of readdirSync(join(dist, 'assets'))) {
+    if (!/^[\w-]+\.js$/.test(fileName)) continue;
+    const code = readFileSync(join(dist, 'assets', fileName), 'utf8');
+    checkPublicBundle([{ type: 'chunk', fileName, code }], initialSetup);
+    if (code.includes('/api/admin/setup')) pairing = true;
+    // Vite's lazy dependency list includes the admin JS and CSS, which
+    // aren't linked in index.html. Only match complete local asset names.
+    for (const [, name] of code.matchAll(/["'`]assets\/([\w-]+\.(?:css|js|woff2))["'`]/g)) {
+      required.add('/assets/' + name);
+    }
+  }
+  if (initialSetup && !pairing) throw new Error('Rebuild the public UI for reviewer pairing.');
+  for (const path of required) {
+    const item = statSync(join(dist, path), { throwIfNoEntry: false });
+    if (!item?.isFile() || item.size === 0) throw new Error('Missing or empty public build asset.');
+  }
+}
 
 function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
   const origin = configureOrigin(env);
@@ -53,10 +86,14 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
     throw new Error('Build the public UI for this exact origin.');
   }
   const index = readFileSync(join(dist, 'index.html'), 'utf8');
-  checkPublicBundle([{ type: 'asset', fileName: 'index.html', source: index }]);
+  checkPublicFiles(dist, index, Boolean(env.REGISTRATION_REVIEWER_EMAIL?.trim() && env.INITIAL_REVIEWER_ID?.trim()));
   const files = express.static(dist, {
     index: false, dotfiles: 'deny', redirect: false,
     setHeaders(res) {
+      if (res.req.path === '/appearance.js') {
+        res.set('Cache-Control', 'no-cache');
+        return;
+      }
       res.set('Cache-Control', asset.test(res.req.path)
         ? 'public, max-age=31536000, immutable' : 'public, max-age=3600');
     },

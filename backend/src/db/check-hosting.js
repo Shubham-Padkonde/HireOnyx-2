@@ -6,6 +6,15 @@ const { withResumeObject, readObject } = require('../services/resumeObjects');
 const { transport } = require('../services/mailer');
 const pool = require('./pool');
 
+// The single-service launcher accepts a Render-generated key instead of the
+// API-only hex setting. Use its exact validation for the operator CLIs too.
+function configureCheckEnvironment(env) {
+  if (env.RESUME_KEY_BASE64 === undefined) return;
+  const { configureOrigin, configureResumeKey } = require('../../serve-public');
+  configureOrigin(env);
+  configureResumeKey(env);
+}
+
 // Refuse to serve traffic with an owner, the default Neon admin role, stale
 // application grants or an unmigrated database. Never log the connection URL.
 async function checkRuntime(db = pool, env = process.env) {
@@ -49,6 +58,10 @@ async function checkRuntime(db = pool, env = process.env) {
       AND has_column_privilege(current_user, 'applications', 'job_revision', 'INSERT')
       AND has_column_privilege(current_user, 'job_reports', 'job_revision', 'INSERT')
       AND has_column_privilege(current_user, 'public_jobs', 'revision', 'SELECT')
+      AND has_table_privilege(current_user, 'saved_jobs', 'SELECT')
+      AND has_column_privilege(current_user, 'saved_jobs', 'seeker_id', 'INSERT')
+      AND has_column_privilege(current_user, 'saved_jobs', 'job_id', 'INSERT')
+      AND has_table_privilege(current_user, 'saved_jobs', 'DELETE')
       AND has_column_privilege(current_user, 'applications', 'resume_object_id', 'INSERT')
       AND has_column_privilege(current_user, 'resume_objects', 'phase', 'UPDATE')
       AND has_table_privilege(current_user, 'resume_objects', 'DELETE')
@@ -111,9 +124,10 @@ async function checkBucket(app) {
 if (require.main === module) {
   (async () => {
     if (process.env.NODE_ENV !== 'production') throw new Error();
+    configureCheckEnvironment(process.env);
     const app = require('../../server').createApp();
     console.log('Checking the runtime login and schema.');
-    await checkRuntime();
+    await waitForRuntime();
     console.log('Checking private storage with one temporary encrypted object.');
     await checkBucket(app);
     console.log('Checks passed. Provider delivery and existing file keys require separate verification.');
@@ -123,4 +137,4 @@ if (require.main === module) {
   }).finally(() => pool.end());
 }
 
-module.exports = { checkRuntime, waitForRuntime, checkBucket };
+module.exports = { checkRuntime, waitForRuntime, checkBucket, configureCheckEnvironment };

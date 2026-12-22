@@ -53,11 +53,13 @@ if (require.main === module) {
     require('dotenv').config({ quiet: true });
     console.log('Checking production settings and sender.');
     checkPublicSettings(process.env);
+    const { configureCheckEnvironment, waitForRuntime } = require('./check-hosting');
+    configureCheckEnvironment(process.env);
     require('../../server').createApp();
     const pool = require('./pool');
     try {
       console.log('Checking restricted access and database isolation.');
-      await require('./check-hosting').checkRuntime(pool);
+      await waitForRuntime(pool);
       console.log('Checking for staging records and a verified reviewer.');
       await checkPublicData(pool);
       console.log('Production preflight passed. Verify storage, delivery and reviewer sign-in separately.');

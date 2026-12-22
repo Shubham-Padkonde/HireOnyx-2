@@ -36,7 +36,8 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     sent = true;
     return fetch(base + path, {
       method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
-      signal: active, body: multipart ? body : JSON.stringify(body),
+      signal: active,
+      ...(body !== undefined && { body: multipart ? body : JSON.stringify(body) }),
     });
   };
   try {
@@ -99,7 +100,15 @@ export const api = {
     logout: () => request('/api/auth/logout', { method: 'POST', timeout: 5000 }),
   },
   jobs: {
-    list: (params = {}, signal) => request('/api/jobs?' + new URLSearchParams(params), { auth: false, signal }),
+    locations: signal => request('/api/jobs/locations', { auth: false, signal }),
+    list: (params = {}, signal) => {
+      const privateList = params.view !== undefined;
+      const filters = new URLSearchParams(params);
+      if (/\s/.test((params.search || '').trim())) filters.set('match', 'all');
+      return request((privateList ? '/api/jobs/shortlist?' : '/api/jobs?') + filters, { auth: privateList, signal });
+    },
+    saved: (id, signal) => request('/api/jobs/' + idPath(id) + '/saved', { signal }),
+    save: (id, enabled) => request('/api/jobs/' + idPath(id) + '/saved', { method: enabled ? 'POST' : 'DELETE' }),
     getOne: id => request('/api/jobs/' + idPath(id), { auth: false }),
     mine: () => request('/api/jobs/mine'),
     create: data => request('/api/jobs', { method: 'POST', body: data }),

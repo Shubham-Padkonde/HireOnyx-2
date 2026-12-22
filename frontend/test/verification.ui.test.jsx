@@ -206,3 +206,24 @@ it('retries the requested listing in place after a temporary outage', async () =
   expect(await screen.findByRole('heading', { name: job.title })).toBeTruthy();
   expect(api.jobs.getOne).toHaveBeenCalledTimes(2);
 });
+
+it('keeps Saved selected when clearing search filters and makes PDF matching optional', async () => {
+  const user = userEvent.setup();
+  api.jobs.list.mockImplementation(async ({ search }) => search
+    ? { jobs: [], total: 0, open_total: 0, saved_total: 0 }
+    : { jobs: [{ ...job, saved: true }], total: 1, open_total: 15, saved_total: 1 });
+  open('/jobs?view=saved&q=missing', { ...seeker, id: 'current', email_verified: true });
+  await user.click(await button('Clear filters'));
+  await screen.findByText('Engineer');
+  expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ view: 'saved', search: '', page: 1 });
+  expect((await button('Saved 1')).getAttribute('aria-pressed')).toBe('true');
+  const compare = await button('Upload a PDF to compare skills');
+  expect(compare.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('button', { name: 'Choose a Resume PDF' })).toBeNull();
+  await user.click(compare);
+  expect(await button('Choose a Resume PDF')).toBeTruthy();
+  expect(compare.getAttribute('aria-expanded')).toBe('true');
+  await user.keyboard('{Enter}');
+  expect(compare.getAttribute('aria-expanded')).toBe('false');
+  expect(request).not.toHaveBeenCalled();
+});

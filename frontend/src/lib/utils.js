@@ -59,8 +59,10 @@ export function formatSalary(min, max) {
   return `Up to ${fmt(max)} per month`;
 }
 
-// Capitalise job type for display: "full-time" → "Full-time"
-export function formatType(type = '') {
+// Keep a separate type when it adds information (Pune + Remote or
+// Remote + Full-time). Do not repeat a location that already says Remote.
+export function formatType(type = '', location) {
+  if (type === 'remote' && location?.trim().toLowerCase() === 'remote') return '';
   return type.split('-').map((w, i) =>
     i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w
   ).join('-');

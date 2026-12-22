@@ -24,6 +24,7 @@ async function seed(owner, root, { recruiter, reviewer, candidate }) {
   await owner.query("UPDATE jobs SET review_status='approved',reviewed_by=$1,reviewed_at=now() WHERE id=$2",
     [reviewer, row.job_id]);
 
+  await owner.query('INSERT INTO saved_jobs (seeker_id,job_id) VALUES ($1,$2)', [candidate, row.job_id]);
   const bucket = require('./memory-bucket')();
   async function attach(id) {
     const object = randomUUID();
@@ -75,6 +76,9 @@ async function verify(root, fixture) {
       const [res] = await once(req, 'response');
       return { status: res.statusCode, headers: res.headers, bytes: await buffer(res) };
     };
+    const saved = await request(fixture.seeker_id, 'jobs/shortlist?view=saved');
+    assert.equal(saved.status, 200);
+    assert.deepEqual(JSON.parse(saved.bytes).jobs.map(job => job.id), [fixture.job_id]);
     const download = user => request(user, 'applications/' + fixture.id + '/resume');
     // A database snapshot without its external object cannot serve this PDF.
     assert.equal((await download(fixture.seeker_id)).status, 503);

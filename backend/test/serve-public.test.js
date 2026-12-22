@@ -11,7 +11,8 @@ const { configureOrigin, configureResumeKey, publicFrontend } = require('../serv
 
 const origin = 'https://public.example.org';
 const settings = () => ({ NODE_ENV: 'production', RENDER_EXTERNAL_URL: origin });
-const index = '<!doctype html><div id="root"></div>';
+const index = '<!doctype html><script src="/appearance.js"></script>' +
+  '<script type="module" crossorigin src="/assets/index-Ab1_cd.js"></script><div id="root"></div>';
 function fixture(t) {
   const dist = mkdtempSync(join(tmpdir(), 'hireonyx-web-'));
   t.after(() => rmSync(dist, { recursive: true, force: true }));
@@ -20,6 +21,7 @@ function fixture(t) {
   for (const [path, data] of Object.entries({
     '.hireonyx-origin': origin, 'index.html': index, 'assets/index-Ab1_cd.js': 'const x=1',
     'assets/index-Ab1_cd.js.map': '{}', 'images/team.webp': 'picture', 'font-licenses.txt': 'license',
+    'component-licenses.txt': 'components', 'appearance.js': '/* initial theme */', 'private.js': 'private',
     'favicon.svg': '<svg/>', 'vercel.json': '{}', 'assets/data.json': '{}', '.env': 'private',
   })) writeFileSync(join(dist, path), data);
   return dist;
@@ -41,6 +43,62 @@ test('public startup pins the canonical frontend and mail origin and refuses inv
   assert.throws(() => publicFrontend(custom, dist), /exact origin/);
   writeFileSync(join(dist, 'index.html'), '<aside>Invited testers only</aside>');
   assert.throws(() => publicFrontend(env, dist), /Staging-only/);
+});
+
+test('public startup detects incomplete entry points and missing lazy assets before serving', t => {
+  const dist = fixture(t);
+  const verify = () => publicFrontend(settings(), dist);
+  verify();
+  writeFileSync(join(dist, 'index.html'), '<div id="root"></div>');
+  assert.throws(verify, /entry point/);
+  writeFileSync(join(dist, 'index.html'), index.replace('/appearance.js', 'https://other.example.org/appearance.js'));
+  assert.throws(verify, /Unsupported public build asset/);
+  writeFileSync(join(dist, 'index.html'), index);
+  const entry = join(dist, 'assets/index-Ab1_cd.js');
+  rmSync(entry);
+  assert.throws(verify, /Missing or empty/);
+  writeFileSync(entry, '');
+  assert.throws(verify, /Missing or empty/);
+  writeFileSync(entry, 'const deps = ["assets/Admin-A1.js", "assets/Admin-A2.css"]');
+  assert.throws(verify, /Missing or empty/);
+  writeFileSync(join(dist, 'assets/Admin-A1.js'), 'const admin = true');
+  assert.throws(verify, /Missing or empty/);
+  writeFileSync(join(dist, 'assets/Admin-A2.css'), '.admin { color: blue }');
+  verify();
+});
+
+test('a public release requires the correct reviewer pairing build and checks lazy chunks', t => {
+  const dist = fixture(t);
+  const restricted = { ...settings(), REGISTRATION_REVIEWER_EMAIL: 'operator@company.org' };
+  const pairing = { ...restricted, INITIAL_REVIEWER_ID: 'fixture' };
+  publicFrontend(restricted, dist);
+  assert.throws(() => publicFrontend(pairing, dist), /Rebuild.*pairing/);
+  const admin = join(dist, 'assets/Admin-A1.js');
+  writeFileSync(admin, 'const endpoint = "/api/admin/setup"');
+  publicFrontend(pairing, dist);
+  for (const env of [settings(), restricted, { ...settings(), INITIAL_REVIEWER_ID: pairing.INITIAL_REVIEWER_ID }]) {
+    assert.throws(() => publicFrontend(env, dist), /Reviewer setup content/);
+  }
+  writeFileSync(admin, 'const endpoint = "/api/admin/enrollment"');
+  assert.throws(() => publicFrontend(pairing, dist), /Staging-only/);
+});
+
+test('operator checks normalize the Render service origin and generated key exactly once', t => {
+  const previous = process.env;
+  t.after(() => { process.env = previous; });
+  process.env = { NODE_ENV: 'test', DATABASE_URL: 'postgres://api@127.0.0.1/unused_test' };
+  const { configureCheckEnvironment } = require('../src/db/check-hosting');
+  const key = randomBytes(32);
+  const env = { ...settings(), RESUME_KEY_BASE64: key.toString('base64') };
+  assert.throws(() => configureCheckEnvironment({ ...env, STAGING_TEST_USERS: '{}' }), /production/);
+  assert.throws(() => configureCheckEnvironment({ ...env, RESUME_ENCRYPTION_KEY: '' }), /only one/);
+  configureCheckEnvironment(env);
+  configureCheckEnvironment(env);
+  assert.equal(env.FRONTEND_URL, origin);
+  assert.equal(env.RESUME_KEY_BASE64, undefined);
+  assert.ok(env.RESUME_ENCRYPTION_KEY === key.toString('hex'));
+  const split = { ...settings(), FRONTEND_URL: 'https://app.company.org', STAGING_EMAIL_TO: 'test@company.org' };
+  configureCheckEnvironment(Object.freeze(split));
 });
 
 test('generated key conversion preserves the normal hex contract and rejects ambiguity or shared keys', () => {
@@ -108,6 +166,13 @@ test('single deployment serves public HTML and limited built assets, leaving API
   assert.match(script.headers['cache-control'], /immutable/);
   assert.equal((await get('/images/team.webp')).body, 'picture');
   assert.equal((await get('/font-licenses.txt')).body, 'license');
+  assert.equal((await get('/component-licenses.txt')).body, 'components');
+  const theme = await get('/appearance.js');
+  assert.equal(theme.body, '/* initial theme */');
+  assert.equal(theme.headers['cache-control'], 'no-cache');
+  assert.match(theme.headers['content-type'], /javascript/);
+  assert.match(theme.headers['content-security-policy'], /script-src 'self';/);
+  assert.equal((await get('/private.js')).status, 404);
   assert.equal((await get('/favicon.svg')).body, '<svg/>');
   for (const path of ['/.env', '/.hireonyx-origin', '/vercel.json', '/assets/index-Ab1_cd.js.map',
     '/assets/missing.js', '/assets/data.json', '/images/unknown', '/api', '/api/missing']) {

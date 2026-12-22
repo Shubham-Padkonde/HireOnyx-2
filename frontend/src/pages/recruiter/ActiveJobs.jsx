@@ -18,13 +18,13 @@ export default function ActiveJobs({ compact = false, children }) {
 
   return (
     <RecruiterLayout>
-      <CompanyAccess title={compact ? 'Hiring overview' : 'My jobs'} access={access} />
+      <CompanyAccess title={compact ? 'Hiring board' : 'My jobs'} access={access} />
       {listings.loading || listings.error ? (
         <LoadState label={compact ? 'your dashboard' : 'jobs'} error={listings.error} reload={refresh} />
       ) : (
         <>
-          {listings.data.jobs.length > 0 && children}
           <Listings jobs={listings.data.jobs} reload={refresh} compact={compact} />
+          {listings.data.jobs.length > 0 && children}
         </>
       )}
     </RecruiterLayout>

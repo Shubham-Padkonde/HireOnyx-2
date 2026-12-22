@@ -1,17 +1,8 @@
 export default function Brand() {
-  return (
-    <span className="hx-brand" dir="ltr">
-      <svg width="28" height="32" viewBox="2 0 28 32" aria-hidden="true">
-        <path fill="#ff5324" d="M16 0 30 8v16l-14 8L2 24V8Z"/>
-        <path fill="#ff8c49" d="M2 8 16 0l14 8-7 4-7-4-7 4Z"/>
-        <path fill="#de3512" d="m16 32 14-8-7-4-7 4Z"/>
-        <path fill="#b8240c" d="M30 8v16l-7-4v-8Z"/>
-        <path fill="#ff6934" d="m2 24 7-4 7 4v8Z"/>
-        <path fill="#74200e" d="m9 12 7-4 7 4-7 4Z"/>
-        <path fill="#c5360a" d="m9 12 7 4v8l-7-4Z"/>
-        <path fill="#ffad69" d="M23 12v8l-7 4v-8Z"/>
-      </svg>
-      <span>HireOnyx</span>
-    </span>
-  );
+  return <span className="hx-brand" dir="ltr">
+    <svg width="40" height="32" viewBox="0 0 40 32" aria-hidden="true" fill="currentColor">
+      <path fillRule="evenodd" d="M0 29 15 3l6 10L27 3l13 26h-6L26.6 14 18 29h-6l6-10-3-5L6 29z"/><path d="m22 29 5-9 4.5 9z"/>
+    </svg>
+    <span>HireOnyx</span>
+  </span>;
 }

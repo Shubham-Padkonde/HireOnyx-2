@@ -40,6 +40,7 @@ function combinedSkills(skills, input) {
 }
 
 function PostingSummary({ fields, skills }) {
+  const typeLabel = formatType(fields.type, fields.location);
   const pay = formatSalary(fields.salary_min === '' ? null : fields.salary_min, fields.salary_max === '' ? null : fields.salary_max);
   return (
     <aside className="hr-panel hr-pad hr-preview" aria-label="Listing preview">
@@ -53,7 +54,7 @@ function PostingSummary({ fields, skills }) {
       </div>
       <ul>
         <li><Glyph>location_on</Glyph><bdi>{fields.location.trim() || 'Location'}</bdi></li>
-        <li><Glyph>schedule</Glyph>{formatType(fields.type)}</li>
+        {typeLabel && <li><Glyph>schedule</Glyph>{typeLabel}</li>}
         <li><Glyph>payments</Glyph>{pay || 'Salary not specified'}</li>
       </ul>
       {skills.length > 0 && (

@@ -11,7 +11,7 @@ import Locations from '../src/pages/Locations';
 
 vi.mock('../src/context/AuthContext', () => ({ useAuth: () => ({ profile: null }) }));
 vi.mock('../src/lib/api', () => ({
-  api: { jobs: { list: vi.fn(), getOne: vi.fn() } },
+  api: { jobs: { list: vi.fn(), getOne: vi.fn(), locations: vi.fn(async () => ({ counts: {} })) } },
 }));
 
 const job = {
@@ -72,6 +72,7 @@ it('advances the displayed hiring guide chapter when the handbook is activated',
 });
 
 it('offers a distinct destination and photo for each featured place', () => {
+  api.jobs.locations.mockReturnValueOnce(new Promise(() => {}));
   visit('/locations');
   const pictures = cities.map(city => {
     const link = screen.getByRole('link', { name: city });
@@ -81,6 +82,27 @@ it('offers a distinct destination and photo for each featured place', () => {
   });
   expect(new Set(pictures).size).toBe(cities.length);
   expect(jobsUrl(' C++ & SQL ', ' BANGALORE ')).toBe('/jobs?q=C%2B%2B+%26+SQL&location=Bengaluru');
+});
+
+it('describes known totals without substituting a zero for a missing count', async () => {
+  api.jobs.locations.mockResolvedValueOnce({ counts: { Bengaluru: 1, Pune: 0, Remote: 5, Mumbai: -1 } });
+  visit('/locations');
+  await screen.findByText('1 open role');
+  for (const [city, label] of [['Bengaluru','1 open role'], ['Pune','No open roles yet'], ['Remote','5 open roles']]) {
+    const card = screen.getByRole('link', { name: city });
+    expect(document.getElementById(card.getAttribute('aria-describedby')).textContent).toBe(label);
+  }
+  for (const city of ['Mumbai', 'Delhi']) {
+    expect(screen.getByRole('link', { name: city }).hasAttribute('aria-describedby')).toBe(false);
+  }
+});
+
+it('keeps the location index usable if the totals service is offline', async () => {
+  api.jobs.locations.mockRejectedValueOnce(new Error('Offline'));
+  visit('/locations');
+  const pune = await screen.findByRole('link', { name: 'Pune' });
+  expect(pune.getAttribute('href')).toBe('/jobs?location=Pune');
+  expect(screen.queryByText('No open roles yet')).toBeNull();
 });
 
 it('keeps an unlisted city visible with no matches and offers a fresh remote search', async () => {
@@ -152,6 +174,40 @@ it('copies the public job URL without query parameters or fragments', async () =
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('shows Remote once per listing and keeps distinct city and work type information', async () => {
+  api.jobs.list.mockResolvedValue({ total: 3, jobs: [
+    { ...job, type: 'remote', location: 'Remote' },
+    { ...job, id: 'next', type: 'remote', location: 'Pune', title: 'Editor' },
+    { ...job, id: 'third', location: 'Remote', title: 'Animator' },
+  ] });
+  visit('/');
+  const first = await screen.findByRole('link', { name: /Design Engineer/ });
+  expect(within(first).getAllByText('Remote')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: /Editor.*Pune.*Remote/ })).toBeTruthy();
+  expect(screen.getByRole('link', { name: /Animator.*Remote.*Full-time/ })).toBeTruthy();
+});
+
+it('keeps city and pay order when the monthly target changes and when removing just that target', async () => {
+  api.jobs.list.mockResolvedValue({ jobs: [job], total: 1 });
+  visit('/jobs?location=Bengaluru&minSalary=45000&sort=salary');
+  await screen.findByText(job.title);
+  expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ minSalary: 45000, sort: 'salary', location: 'Bengaluru' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Monthly target' }), { target: { value: '80000' } });
+  await screen.findByText(job.title);
+  expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ minSalary: 80000, page: 1, sort: 'salary' });
+  fireEvent.click(screen.getByRole('button', { name: /Remove pay filter/ }));
+  await screen.findByText(job.title);
+  expect(api.jobs.list.mock.lastCall[0].minSalary).toBeUndefined();
+  expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ sort: 'salary', location: 'Bengaluru' });
+});
+
+it('does not describe a whole city as empty if a pay target limits the results', async () => {
+  api.jobs.list.mockResolvedValue({ jobs: [], total: 0 });
+  visit('/jobs?location=Pune&minSalary=120000');
+  expect(await screen.findByText('Try a different keyword or remove a filter.')).toBeTruthy();
+  expect(screen.queryByText('There are no open listings here right now.')).toBeNull();
 });
 
 it('returns focus to job search after clearing an empty result', async () => {

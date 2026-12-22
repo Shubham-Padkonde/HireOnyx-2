@@ -1,0 +1,170 @@
+/*!
+ * Button variant and icon sizing adapted from shadcn/ui Button (b37b8de).
+ * Surface depth and pressure feedback adapted from daisyUI Button (6b54204).
+ * Icon behavior adapted from Material UI IconButton and ButtonBase (b38a4ad).
+ *
+ * MIT License
+ * Copyright (c) 2023 shadcn
+ * Copyright (c) 2020 Pouya Saadeghi
+ * Copyright (c) 2014 Call-Em-All
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+/* Keep the existing control layout, including compact rows and full-width forms.
+   Specify the finish here so actions in portals and lazy routes match. */
+:root :is(
+  .hx-action, .hx-search > button[type="submit"], .hx-mobileFilter,
+  .hx-searchLine > a, .hx-results nav button, .hx-railActions button,
+  .auth-primary, .auth-secondary, .ap-btn, .hr-btn, .ops-btn,
+  button.bg-primary-container, a.bg-primary-container,
+  :where(form:has(#report-category)) button.border
+) {
+  --face: color-mix(in srgb, var(--c-surface), var(--c-text) 4%);
+  --ink: var(--c-text);
+  --rim: var(--c-border-strong);
+  --edge: color-mix(in srgb, var(--c-border-strong), black 17%);
+  --shine: rgb(255 255 255 / 11%);
+  --rise: 1px;
+  --wash: transparent;
+
+  &:is(.hx-action, .hx-search > button, .auth-primary, .ap-btn-primary, .hr-primary, .ops-primary, .bg-primary-container) {
+    --face: #ffd2ac;
+    --ink: #302015;
+    --rim: #e6aa7a;
+    --edge: #ad6943;
+    --shine: rgb(255 245 213 / 58%);
+    --rise: 3px;
+    font-weight: 650;
+  }
+
+  &:is(.ap-btn-danger, .hr-reject) {
+    --ink: var(--c-error);
+    --face: color-mix(in srgb, var(--c-surface), var(--c-error) 5%);
+    --rim: color-mix(in srgb, var(--c-surface), var(--c-error) 42%);
+    --edge: color-mix(in srgb, var(--rim), black 22%);
+  }
+
+  &:is(.ops-danger, .ap-btn-destructive) {
+    --ink: #fff;
+    --face: #b22925;
+    --rim: #ab241f;
+    --edge: #730f10;
+    --shine: rgb(255 217 213 / 34%);
+    --rise: 3px;
+  }
+
+  &:is(.hr-small, .ops-record > button, .ops-membership > button) {
+    --rise: 1px;
+    gap: 6px;
+  }
+
+  /* Also match the existing per-route hover rules when touch browsers
+     leave an element hovered after a tap. Only pointers get the wash. */
+  &, &:is(a, :enabled):hover {
+    background-color: var(--face);
+    background-image:
+      linear-gradient(var(--wash), var(--wash)),
+      linear-gradient(180deg, color-mix(in srgb, var(--shine), transparent 54%), transparent 48%, rgb(0 0 0 / 6%));
+    color: var(--ink);
+    border: 1px solid var(--rim);
+    border-radius: 9px;
+    box-shadow:
+      inset 0 1px 0 var(--shine),
+      inset 0 -1px 0 rgb(0 0 0 / 9%),
+      0 var(--rise) 0 var(--edge),
+      0 calc(2px + var(--rise)) 5px -1px rgb(0 0 0 / 16%);
+    touch-action: manipulation;
+    user-select: none;
+    transform: none;
+    transition: color .14s, background-color .14s, border-color .14s,
+      box-shadow .14s cubic-bezier(0, 0, .2, 1), translate .14s cubic-bezier(0, 0, .2, 1);
+  }
+
+  & > svg { flex-shrink: 0; pointer-events: none; }
+  & > svg:not([width], [class*="size-"]) { width: 1rem; height: 1rem; }
+  &:focus-visible { outline: 3px solid var(--signal-text); outline-offset: 4px; }
+
+  @media (hover: hover) {
+    &:is(a, :enabled):hover {
+      --wash: color-mix(in srgb, var(--ink), transparent 94%);
+      opacity: 1;
+    }
+  }
+
+  &:is(a, :enabled):active, &:is(a, :enabled):hover:active {
+    --wash: rgb(0 0 0 / 7%);
+    box-shadow: inset 0 2px 3px rgb(0 0 0 / 24%), inset 0 -1px 0 var(--shine);
+    translate: 0 var(--rise);
+    transition-duration: 55ms;
+  }
+
+  &:disabled {
+    background: var(--c-s2);
+    border-color: var(--c-border);
+    color: var(--c-text-muted);
+    box-shadow: none;
+    opacity: 1;
+    cursor: not-allowed;
+  }
+  &:disabled[aria-busy="true"] { cursor: progress; }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:is(a, :enabled):active, &:is(a, :enabled):hover:active { translate: none; }
+  }
+  @media (forced-colors: active) {
+    &, &:is(a, :enabled):hover {
+      color: ButtonText;
+      background: ButtonFace;
+      border-color: ButtonText;
+      box-shadow: none;
+    }
+    &:disabled { color: GrayText; border-color: GrayText; }
+    &:focus-visible { outline-color: Highlight; }
+  }
+}
+
+/* Center compact icons in the available target. In-field icons get a
+   translucent surface on pointer hover and keep the surrounding field border. */
+:root :is(
+  .hr-btn.hr-icon, .ap-refresh, .ap-close, .auth-eye, .hx-railActions button,
+  .hx-jobSearch > button, .ops-inspector .ops-quiet[aria-label="Close review"]
+) {
+  &, &:enabled:hover {
+    flex: 0 0 auto;
+    padding: 5px;
+    border-radius: 50%;
+    text-align: center;
+  }
+  & > .material-symbols-outlined { font-size: 18px; }
+  &:disabled {
+    background: transparent;
+    color: var(--c-text-subtle);
+    opacity: .55;
+  }
+  @media (hover: hover) {
+    &:enabled:hover { --wash: color-mix(in srgb, var(--c-text), transparent 91%); }
+    &:is(.ap-close, .auth-eye, .hx-jobSearch > button, .ops-quiet):enabled:hover {
+      background: var(--wash);
+    }
+  }
+  @media (hover: none) {
+    &:is(.ap-close, .hx-jobSearch > button, .ops-quiet):hover { background: transparent; }
+  }
+}

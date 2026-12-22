@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
-import { daysAgo, formatDateTime } from '../../lib/utils';
+import { daysAgo, formatDateTime, formatSalary } from '../../lib/utils';
 import StatusBadge from '../../components/applications/StatusBadge';
 import CompanyMark from '../../components/jobs/CompanyMark';
 import ResumeUpload from '../../components/ai/ResumeUpload';
@@ -52,6 +52,7 @@ function ApplicationRow({ application, onWithdraw }) {
   const { jobs: job, applied_at: date, status, job_id: id } = application;
   const company = job?.company || 'Company unavailable';
   const title = job?.title || 'Role unavailable';
+  const pay = job?.available && formatSalary(job.salary_min, job.salary_max);
   const Title = job?.available ? Link : 'span';
 
   return (
@@ -61,6 +62,7 @@ function ApplicationRow({ application, onWithdraw }) {
         <div className="min-w-0">
           <Title to={job?.available ? '/jobs/' + id : undefined} className="ap-title">{title}</Title>
           <p>{company}{job?.location && <span className="ap-inline-place"> · {job.location}</span>}</p>
+          {pay && <p>{pay}</p>}
           {!job?.available && <p>Listing unavailable</p>}
         </div>
       </div>

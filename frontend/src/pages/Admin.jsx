@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
+import ThemeSwitch from '../components/layout/ThemeSwitch';
+import { WorkspaceLink } from '../components/layout/Navbar';
 import { formatDateTime, formatTime } from '../lib/utils';
 import Brand from '../components/layout/Brand';
 import { loadAdminPage } from './admin/adminApi';
@@ -219,7 +220,7 @@ function AdminPage({ page }) {
 
   return (
     <section className="ops-page">
-      <header className="ops-heading">
+      <header className={'ops-heading' + (page === 'overview' ? ' summit-admin' : '')}>
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
         <div className="ops-refresh">
           {!loading && result.updatedAt && (
@@ -250,7 +251,6 @@ function AdminPage({ page }) {
 
 export default function Admin() {
   const { profile, adminActive, lockAdmin, logout } = useAuth();
-  const theme = useTheme();
   const navigate = useNavigate();
   if (!profile?.is_reviewer) return <Navigate to="/" replace />;
   return (
@@ -258,20 +258,19 @@ export default function Admin() {
       <header className="ops-bar">
         <Link to="/" className="ops-brand" aria-label="HireOnyx home"><Brand /></Link>
         <span className="ops-context">Admin workspace</span>
-        <div className="ops-actions">
-          {theme && <button type="button" className="ops-quiet" onClick={theme.toggle}
-            aria-label={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}>
-            <Icon name={theme.dark ? 'light_mode' : 'dark_mode'} />
-          </button>}
-          {adminActive && (
-            <button type="button" onClick={() => lockAdmin()} className="ops-btn" aria-label="Lock admin">
-              <Icon name="lock" /><span>Lock admin</span>
+        <div className="ops-toolbar">
+          <ThemeSwitch className="ops-theme" />
+          <div className="ops-actions">
+            {adminActive && (
+              <button type="button" onClick={() => lockAdmin()} className="ops-btn" aria-label="Lock admin">
+                <Icon name="lock" /><span>Lock admin</span>
+              </button>
+            )}
+            <button type="button" onClick={() => { logout(); navigate('/', { replace: true }); }}
+              className="ops-quiet" aria-label="Sign out">
+              <Icon name="logout" /><span>Sign out</span>
             </button>
-          )}
-          <button type="button" onClick={() => { logout(); navigate('/', { replace: true }); }}
-            className="ops-quiet" aria-label="Sign out">
-            <Icon name="logout" /><span>Sign out</span>
-          </button>
+          </div>
         </div>
       </header>
       {!adminActive ? <Unlock key={profile.id} email={profile.email} /> : (
@@ -279,9 +278,9 @@ export default function Admin() {
           <aside className="ops-side">
             <nav aria-label="Admin">
               {Object.entries(sections).map(([key, [name, icon]]) => (
-                <NavLink key={key} end to={key === 'overview' ? '/admin' : '/admin/' + key}>
-                  <Icon name={icon} />{name}
-                </NavLink>
+                <WorkspaceLink key={key} to={key === 'overview' ? '/admin' : '/admin/' + key} icon={icon}>
+                  {name}
+                </WorkspaceLink>
               ))}
             </nav>
             <Link to="/" className="ops-back"><Icon name="arrow_back" />Back to HireOnyx</Link>

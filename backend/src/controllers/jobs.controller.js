@@ -26,37 +26,112 @@ function locationTerms(value) {
   return aliases ? aliases.map(alias => alias + name.slice(city.length)) : [name];
 }
 
-exports.list = async (req, res) => {
-  const { page = '1', limit = '10', search = '', role = '', location = '', types = '' } = req.query;
-  if (!onlyFields(req.query, ['page', 'limit', 'search', 'role', 'location', 'types']) ||
-      !Object.values(req.query).every(value => typeof value === 'string') ||
-      !/^[1-9]\d{0,6}$/.test(page) || !/^[1-9]\d?$/.test(limit) || Number(limit) > 50 ||
-      !isText(search, 160, { optional: true }) || !isText(location, 100, { optional: true }) ||
-      (role && !Object.hasOwn(roles, role)) ||
-      (types && (types.length > 60 || !types.split(',').every(type => jobTypes.includes(type))))) {
+const featured = ['Bengaluru', 'Pune', 'Mumbai', 'Hyderabad', 'Delhi', 'Chennai', 'Kolkata', 'Remote'];
+
+// Both counts and search use one predicate. Every SQL fragment here is a
+// constant or a parameter index, never a location supplied by the caller.
+function placePredicate(index) {
+  const terms = '$' + index + '::text[]';
+  return `(EXISTS (SELECT FROM unnest(${terms}) AS names(term) WHERE strpos(lower(location), term) > 0)
+           OR ('remote' = ANY(${terms}) AND type = 'remote'))`;
+}
+
+exports.locations = async (req, res) => {
+  if (Object.keys(req.query).length) return failure(res, 400, 'Location totals do not take filters.');
+  // Aggregate only public records, in one snapshot and one scan. A job can
+  // appear in more than one city or in both a city and Remote.
+  const fields = featured.map((_, i) =>
+    `count(*) FILTER (WHERE ${placePredicate(i + 1)})::integer AS c${i}`);
+  const { rows: [totals] } = await pool.query(
+    'SELECT ' + fields.join(', ') + ' FROM public_jobs',
+    featured.map(locationTerms),
+  );
+  res.json({ success: true, counts: Object.fromEntries(featured.map((name, i) => [name, totals['c' + i]])) });
+};
+
+exports.list = (req, res) => list(req, res, null);
+exports.shortlist = (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  return list(req, res, req.user.id);
+};
+
+// Validate each raw parameter exactly once, before coercion or defaults.
+// Duplicate parameters arrive as arrays and are invalid for every filter.
+const publicFilters = {
+  page: value => /^[1-9]\d{0,6}$/.test(value),
+  limit: value => /^[1-9]\d?$/.test(value) && Number(value) <= 50,
+  search: value => isText(value, 160, { optional: true }),
+  location: value => isText(value, 100, { optional: true }),
+  minSalary: value => /^[1-9]\d{0,9}$/.test(value) && validSalary(Number(value)),
+  sort: value => ['newest', 'salary'].includes(value),
+  match: value => ['phrase', 'all'].includes(value),
+  role: value => !value || Object.hasOwn(roles, value),
+  types: value => !value || (value.length <= 60 && value.split(',').every(type => jobTypes.includes(type))),
+};
+const seekerFilters = { ...publicFilters, view: value => ['all', 'saved'].includes(value) };
+
+function validFilters(query, rules) {
+  return Object.entries(query).every(([name, value]) =>
+    typeof value === 'string' && Object.hasOwn(rules, name) && rules[name](value));
+}
+
+function listingValues(query, seekerId) {
+  const { search = '', location = '', types, role, minSalary, limit = 10, page = 1 } = query;
+  const text = search.trim();
+  const terms = query.match === 'all' ? [...new Set(text.split(/\s+/u).filter(Boolean))] : text;
+  const values = [
+    terms, roles[role] || '', locationTerms(location), types ? types.split(',') : null,
+    minSalary ? Number(minSalary) : null, Number(limit), (Number(page) - 1) * Number(limit),
+  ];
+  if (seekerId) values.push(seekerId);
+  return values;
+}
+
+async function list(req, res, seekerId) {
+  const query = req.query;
+  if (!validFilters(query, seekerId ? seekerFilters : publicFilters)) {
     return failure(res, 400, 'Invalid job filters or page size.');
   }
+  const { sort, view, match } = query;
+  // A pay band matches when its advertised upper end reaches the target.
+  // For a "from" salary, only use the amount the employer actually disclosed.
+  // Reuse the same fixed ordering for pagination and the returned array.
+  const order = sort === 'salary'
+    ? 'coalesce(salary_max, salary_min) DESC NULLS LAST, created_at DESC, id'
+    : 'created_at DESC, id';
+  // Keep public responses identical for existing clients. Only a private,
+  // role-checked route may join bookmarks or return personal counts.
+  const marker = seekerId ? ', EXISTS (SELECT FROM saved_jobs s WHERE s.seeker_id = $8 AND s.job_id = j.id) AS saved' : '';
+  const totals = seekerId ? `(SELECT count(*)::int FROM matches) AS open_total,
+            (SELECT count(*)::int FROM matches WHERE saved) AS saved_total,` : '';
+  const subset = view === 'saved' ? 'WHERE saved' : '';
+  // The Summit search can match words across multiple fields. Keep phrase
+  // semantics by default, with all user text bound as literal parameters.
+  const predicate = match === 'all'
+    ? `NOT EXISTS (SELECT FROM unnest($1::text[]) word
+        WHERE strpos(lower(concat_ws(' ', title, company, location, type,
+                     array_to_string(skills_required, ' '))), lower(word)) = 0)`
+    : `($1 = '' OR strpos(lower(title), lower($1)) > 0
+         OR strpos(lower(company), lower($1)) > 0 OR strpos(lower(location), lower($1)) > 0
+         OR EXISTS (SELECT FROM unnest(skills_required) skill WHERE strpos(lower(skill), lower($1)) > 0))`;
   const { rows: [result] } = await pool.query(
     `WITH matches AS (
-       SELECT id, title, company, location, type, salary_min, salary_max, created_at FROM public_jobs
-       WHERE ($1 = '' OR strpos(lower(title), lower($1)) > 0
-         OR strpos(lower(company), lower($1)) > 0 OR strpos(lower(location), lower($1)) > 0
-         OR EXISTS (SELECT FROM unnest(skills_required) skill WHERE strpos(lower(skill), lower($1)) > 0))
+       SELECT id, title, company, location, type, salary_min, salary_max, created_at ${marker}
+       FROM public_jobs j
+       WHERE ${predicate}
          AND ($2 = '' OR title ~* $2)
-         AND ($3::text[] IS NULL OR EXISTS (
-           SELECT FROM unnest($3::text[]) AS names(term) WHERE strpos(lower(location), term) > 0
-         ) OR ('remote' = ANY($3) AND type = 'remote'))
+         AND ($3::text[] IS NULL OR ${placePredicate(3)})
          AND ($4::text[] IS NULL OR type = ANY($4))
+         AND ($5::integer IS NULL OR coalesce(salary_max, salary_min) >= $5)
      ), page AS (
-       SELECT * FROM matches ORDER BY created_at DESC, id LIMIT $5 OFFSET $6
+       SELECT * FROM matches ${subset} ORDER BY ${order} LIMIT $6 OFFSET $7
      )
-     SELECT (SELECT count(*)::int FROM matches) AS total,
-            coalesce(json_agg(page ORDER BY created_at DESC, id), '[]') AS jobs FROM page`,
-    [search.trim(), roles[role] || '', locationTerms(location),
-      types ? types.split(',') : null, Number(limit), (Number(page) - 1) * Number(limit)]
+     SELECT ${totals} (SELECT count(*)::int FROM matches ${subset}) AS total,
+            coalesce(json_agg(page ORDER BY ${order}), '[]') AS jobs FROM page`,
+    listingValues(query, seekerId)
   );
   res.json({ success: true, ...result });
-};
+}
 
 exports.getOne = async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM public_jobs WHERE id = $1', [req.params.id]);
@@ -163,6 +238,8 @@ exports.applicants = async (req, res) => {
     [req.params.id, req.user.id]
   );
   if (!rows.length) return failure(res, 404, 'Job unavailable.');
-  const applicants = rows.filter(row => row.id).map(({ job, ...applicant }) => applicant);
+  // Adding a column to the query must not silently expand the recruiter response.
+  const applicants = rows.filter(row => row.id).map(({ id, job_id, status, applied_at, profiles }) =>
+    ({ id, job_id, status, applied_at, profiles }));
   res.json({ success: true, job: rows[0].job, applicants });
 };

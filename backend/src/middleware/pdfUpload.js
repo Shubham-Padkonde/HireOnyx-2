@@ -4,6 +4,17 @@ const { failure } = require('../controllers/review.validation');
 
 // Share one slot between matching and applying, from the first byte through
 // processing. Route-level authentication and account quotas run first.
+function validPdfName(name) {
+  if (!/\.pdf$/i.test(name)) return false;
+  // Multer exposes the multipart filename as Latin-1. Preserve high bytes
+  // in international names, but reject ASCII controls including DEL.
+  for (const char of name) {
+    const code = char.charCodeAt(0);
+    if (code < 32 || code === 127) return false;
+  }
+  return true;
+}
+
 let active = 0;
 function pdfUpload(handler, fields = 0) {
   const upload = multer({
@@ -13,7 +24,7 @@ function pdfUpload(handler, fields = 0) {
       fieldNameSize: 64, fieldSize: 20_000,
     },
     fileFilter: (req, file, done) => done(null, file.mimetype === 'application/pdf' &&
-      /\.pdf$/i.test(file.originalname) && !/[\x00-\x1f\x7f]/.test(file.originalname)),
+      validPdfName(file.originalname)),
   }).single('resume');
 
   return async (req, res) => {
@@ -27,7 +38,9 @@ function pdfUpload(handler, fields = 0) {
     const cancel = () => controller.abort();
     res.once('close', cancel);
     try {
-      const error = await new Promise(resolve => upload(req, res, resolve));
+      const error = await new Promise(resolve => {
+        upload(req, res, resolve);
+      });
       if (res.destroyed) return;
       if (error?.code === 'LIMIT_FILE_SIZE') return failure(res, 413, 'Choose a PDF up to 5 MB.');
       if (error || !req.file) return failure(res, 400, 'Upload one PDF and check the form fields.');

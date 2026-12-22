@@ -332,6 +332,16 @@ SELECT id, title, company, location, type, description, requirements,
        skills_required, salary_min, salary_max, created_at, is_active, revision
 FROM approved_jobs WHERE is_active;
 
+-- A bookmark references a job, never a copy of its listing or an application.
+-- Resolve current visibility through public_jobs at read and save time.
+CREATE TABLE IF NOT EXISTS saved_jobs (
+  seeker_id uuid NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (seeker_id, job_id)
+);
+CREATE INDEX IF NOT EXISTS saved_jobs_job_id ON saved_jobs(job_id);
+
 CREATE TABLE IF NOT EXISTS applications (
   id            uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   job_id        uuid REFERENCES jobs(id) ON DELETE CASCADE NOT NULL,

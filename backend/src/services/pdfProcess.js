@@ -1,5 +1,5 @@
 const { fork } = require('node:child_process');
-const { dirname, join } = require('node:path');
+const { dirname, join, sep } = require('node:path');
 const { workerOptions, watchMemory } = require('./pdfWorkerLimits');
 const renderer = dirname(require.resolve('pdfjs-dist/package.json'));
 const canvas = dirname(require.resolve('@napi-rs/canvas'));
@@ -16,6 +16,14 @@ const bindings = Object.keys(require('@napi-rs/canvas/package.json').optionalDep
     }
   });
 const parser = require.resolve('pdf-parse');
+// Node needs the package exports to resolve the worker's fixed import. Find
+// the exact manifest without granting directory access or depending on the
+// internal layout of dist/. The worker releases both reads after startup.
+const parserRoot = require.resolve.paths('pdf-parse')
+  .map(dir => join(dir, 'pdf-parse'))
+  .find(dir => parser.startsWith(dir + sep));
+if (!parserRoot) throw new Error('Cannot identify the installed PDF parser package.');
+const parserManifest = join(parserRoot, 'package.json');
 let running = 0;
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
@@ -49,7 +57,7 @@ async function processPdf(buffer, signal, mode) {
   const worker = render ? require.resolve('./flattenWorker') : require.resolve('./pdfWorker');
   const bootstrap = [worker, canvas, ...bindings, ...(render
     ? [require.resolve('./pdfCanvas'), join(renderer, 'legacy/build/pdf.mjs')]
-    : [parser])];
+    : [parser, parserManifest])];
   // PDF.js loads its worker module lazily. Only rendering needs font assets.
   const runtime = render
     ? [join(renderer, 'legacy/build/pdf.worker.mjs'), join(renderer, 'standard_fonts'), join(renderer, 'cmaps')]
@@ -59,7 +67,7 @@ async function processPdf(buffer, signal, mode) {
   try {
     return await new Promise((resolve, reject) => {
       const seconds = render ? 12 : 6;
-      const child = fork(worker, [render ? renderer : parser, ...bootstrap], {
+      const child = fork(worker, [render ? renderer : mode, ...bootstrap], {
         env: { DISABLE_SYSTEM_FONTS_LOAD: '1' },
         ...workerOptions(['--max-old-space-size=128', '--disallow-code-generation-from-strings',
           '--no-global-search-paths',

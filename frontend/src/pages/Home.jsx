@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { Search, MapPin } from 'lucide-react';
 import { api } from '../lib/api';
 import { cities, jobsUrl } from '../lib/places';
 import Footer from '../components/layout/Footer';
@@ -16,11 +18,13 @@ function JobSearch() {
       navigate(jobsUrl(query.value, city.value));
     }}>
       <label>
-        <span>Job title, skill or company</span>
-        <input name="query" type="search" placeholder="e.g. Product designer" maxLength={160} />
+        <Search aria-hidden="true" size={19} />
+        <span className="sr-only">Job title, skill or company</span>
+        <input name="query" type="search" placeholder="Job title, skill or company" maxLength={160} />
       </label>
       <label>
-        <span>Location</span>
+        <MapPin aria-hidden="true" size={19} />
+        <span className="sr-only">Location</span>
         <input name="city" list="places" placeholder="City or remote" maxLength={100} />
       </label>
       <datalist id="places">{cities.map(city => <option key={city} value={city} />)}</datalist>
@@ -74,17 +78,17 @@ function Destinations() {
   );
 }
 
-function Openings() {
+function Openings({ candidate }) {
   const [jobs, setJobs] = useState(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    api.jobs.list({ limit: 6 },controller.signal)
+    api.jobs.list({ limit: 6, ...(candidate ? { view: 'all' } : {}) }, controller.signal)
       .then(result => { if (!controller.signal.aborted) setJobs(result.jobs); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, candidate]);
 
   return (
     <section className="hx-open" aria-labelledby="latest-title">
@@ -97,20 +101,24 @@ function Openings() {
         ) : !jobs?.length && (
           <p role="status">{jobs ? 'No open listings yet. New jobs appear after review.' : 'Loading jobs…'}</p>
         )}
+        {candidate && <Link to="/jobs?view=saved">Saved jobs</Link>}
         <Link to="/jobs">All jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
       </div>
-      {jobs?.map(job => <JobCard key={job.id} job={job} />)}
+      <div className="summit-grid">
+        {jobs?.map(job => <JobCard key={job.id} job={job} />)}
+      </div>
     </section>
   );
 }
 
 export default function Home() {
+  const profile = useAuth()?.profile;
+  const candidate = profile?.role === 'seeker' ? profile.id : null;
   return (
     <>
-      <section className="hx-campaign">
-        <img src="/images/stride.webp" width="1550" height="775" fetchPriority="high" alt="" />
+      <section className="summit-hero">
         <div className="hx-wrap">
-          <h1>Find work<br />across India<span aria-hidden="true">.</span></h1>
+          <h1>Where will you<br />work <em>next?</em></h1>
           <JobSearch />
           <nav aria-label="Quick searches" className="hx-suggestions">
             <Link to="/jobs?role=engineer">Engineering</Link>
@@ -121,7 +129,7 @@ export default function Home() {
         </div>
       </section>
       <div className="hx-edition hx-wrap">
-        <Openings />
+        <Openings key={candidate || 'guest'} candidate={candidate} />
         <Destinations />
       </div>
       <HiringGuide />

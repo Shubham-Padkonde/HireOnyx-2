@@ -17,6 +17,7 @@ module.exports = {
   signupLimit: limit(12),
   loginLimit: limit(10, { skipSuccessfulRequests: true }),
   passwordLimit: limit(5, { keyGenerator: req => req.user.id, skipSuccessfulRequests: true }),
+  bookmarkLimit: limit(60, { keyGenerator: req => req.user.id }),
   applicationLimit: limit(20, { keyGenerator: req => req.user.id }),
   downloadLimit: limit(30, { keyGenerator: req => req.user.id }),
   aiLimit: limit(20, { keyGenerator: req => req.user.id }),

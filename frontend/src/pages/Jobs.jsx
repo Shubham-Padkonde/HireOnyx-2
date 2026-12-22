@@ -23,22 +23,14 @@ function AppliedFilter({ label, group, onRemove }) {
   );
 }
 
-function SkeletonJobRow() {
+function LoadingCards() {
   return (
-    <div className="flex items-center px-4 gap-3 min-h-[64px] py-3 border-b border-border-default last:border-0 animate-pulse lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_1fr_1fr_1.3fr] lg:px-6 lg:gap-4 lg:min-h-[64px]">
-      <div className="flex items-center gap-3 flex-1 min-w-0">
-        <div className="size-8 rounded-lg bg-surface-container-high flex-shrink-0" />
-        <div className="space-y-1.5 flex-1">
-          <div className="h-3.5 bg-surface-container-high rounded w-36" />
-          <div className="h-2.5 bg-surface-container-high rounded w-24" />
+    <div className="summit-grid" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, index) => (
+        <div className="summit-card summit-loading" key={index}>
+          <span /><span /><span /><span />
         </div>
-      </div>
-      <div className="hidden lg:block h-3 bg-surface-container-high rounded w-20" />
-      <div className="hidden lg:block h-5 bg-surface-container-high rounded-full w-16" />
-      <div className="hidden lg:block h-3 bg-surface-container-high rounded w-20" />
-      <div className="flex items-center gap-2 flex-shrink-0">
-        <div className="h-6 bg-surface-container-high rounded-full w-14" />
-      </div>
+      ))}
     </div>
   );
 }
@@ -47,32 +39,41 @@ export default function Jobs() {
   const { profile: userProfile } = useAuth();
   const { skills: detectedSkills } = useContext(MatchingContext);
   const seeker = userProfile?.role === 'seeker';
+  const candidate = seeker ? userProfile.id : null;
   const verified = seeker && userProfile.email_verified === true;
   const skills = verified ? detectedSkills : null;
   const [response, setResponse] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [params, setParams] = useSearchParams();
+  const savedOnly = !!candidate && params.get('view') === 'saved';
   const searchBox = useRef(null);
   const search = (params.get('q') || '').slice(0,160);
+  const salary = params.get('minSalary');
   const filters = {
+    minSalary: /^[1-9]\d{0,9}$/.test(salary) && Number(salary) <= 2147483647 ? Number(salary) : 0,
+    sort: params.get('sort') === 'salary' ? 'salary' : 'newest',
     role: ['engineer','design','product','data'].includes(params.get('role')) ? params.get('role') : '',
     location: (params.get('location') || '').slice(0,100).trim(),
     types: allowedTypes.filter(type => params.getAll('type').includes(type)),
   };
   const page = /^[1-9]\d{0,6}$/.test(params.get('page')) ? Number(params.get('page')) : 1;
-  const filterCount = filters.types.length + Number(!!filters.role) + Number(!!filters.location);
+  const filterCount = filters.types.length + Number(!!filters.role) + Number(!!filters.location) + Number(!!filters.minSalary);
   const [matches, setMatches] = useState(null);
 
   const query = search.trim();
   const types = filters.types.join(',');
-  const { role, location } = filters;
-  const key = JSON.stringify([query, role, location, types, page, attempt]);
+  const { role, location, minSalary, sort } = filters;
+  const key = JSON.stringify([candidate, savedOnly, query, role, location, types, minSalary, sort, page, attempt]);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     const timer = setTimeout(() => {
-      api.jobs.list({ search: query, role, location, types, page, limit: PAGE_SIZE }, signal)
-        .then(({ jobs, total }) => {
+      const options = { search: query, role, location, types, page, limit: PAGE_SIZE };
+      if (candidate) options.view = savedOnly ? 'saved' : 'all';
+      if (minSalary) options.minSalary = minSalary;
+      if (sort === 'salary') options.sort = sort;
+      api.jobs.list(options, signal)
+        .then(({ jobs, total, open_total, saved_total }) => {
           if (signal.aborted) return;
           // The last item on this page may have closed since the previous request.
           const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -81,7 +82,7 @@ export default function Jobs() {
             next.set('page', last);
             setParams(next, { replace: true });
           }
-          else setResponse({ key, jobs, total });
+          else setResponse({ key, jobs, total, open_total, saved_total });
         })
         .catch(err => {
           if (!signal.aborted) setResponse({ key, error: err.message || 'Jobs unavailable.' });
@@ -91,7 +92,7 @@ export default function Jobs() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, query, role, location, types, page, params, setParams]);
+  }, [key, candidate, savedOnly, query, role, location, types, minSalary, sort, page, params, setParams]);
 
   const loading = response?.key !== key;
   const { jobs: paginated = [], total = 0, error } = loading ? {} : response;
@@ -117,11 +118,25 @@ export default function Jobs() {
   const currentMatches = skills && matches?.skills === skills && matches.visibleIds === visibleIds
     ? matches : null;
 
-  function update(next, term = search, number = 1) {
+  function savedChanged(id, enabled) {
+    if (savedOnly) {
+      setAttempt(n => n + 1);
+      return;
+    }
+    setResponse(previous => previous?.key !== key ? previous : {
+      ...previous,
+      saved_total: previous.saved_total + (enabled ? 1 : -1),
+      jobs: previous.jobs.map(job => job.id === id ? { ...job, saved: enabled } : job),
+    });
+  }
+  function update(next, term = search, number = 1, onlySaved = savedOnly) {
     const queryParams = new URLSearchParams();
+    if (onlySaved) queryParams.set('view', 'saved');
     if (term) queryParams.set('q', term);
     if (next.location) queryParams.set('location',next.location);
     if (next.role) queryParams.set('role',next.role);
+    if (next.minSalary) queryParams.set('minSalary',next.minSalary);
+    if (next.sort === 'salary') queryParams.set('sort','salary');
     next.types.forEach(type => queryParams.append('type',type));
     if (number > 1) queryParams.set('page',number);
     setParams(queryParams,{replace:true});
@@ -131,14 +146,14 @@ export default function Jobs() {
     update(filters, search, number);
     document.documentElement.scrollTop = 0;
   }
-  function resetFilters() { setParams({}, {replace:true}); }
+  function resetFilters() { setParams(savedOnly ? {view:'saved'} : {}, {replace:true}); }
   const place = knownPlace(location) || location;
   const hasCriteria = Boolean(filterCount || query);
   function refineSearch(next, term = search) {
     update(next, term);
     searchBox.current?.focus();
   }
-  const filterControls = <JobFilters active={hasCriteria} filters={filters} onChange={changeFilters} reset={resetFilters} />;
+  const filterControls = <JobFilters active={hasCriteria || sort === 'salary'} filters={filters} onChange={changeFilters} reset={resetFilters} />;
 
   return (
     <div className="hx-jobs hx-wrap">
@@ -161,6 +176,14 @@ export default function Jobs() {
       </div>
       <aside className="hx-desktopFilters" aria-label="Job filters">{filterControls}</aside>
       <section className="hx-results">
+        {candidate && <div className="summit-tabs" role="group" aria-label="Job list">
+          <button type="button" aria-pressed={!savedOnly} onClick={() => update(filters, search, 1, false)}>
+            Open roles <span>{!loading && response.open_total}</span>
+          </button>
+          <button type="button" aria-pressed={savedOnly} onClick={() => update(filters, search, 1, true)}>
+            Saved <span>{!loading && response.saved_total}</span>
+          </button>
+        </div>}
         <div className="hx-resultsCount">
           <p role="status">{error ? 'Jobs unavailable' : loading ? 'Loading…' : `${total} role${total !== 1 ? 's' : ''} found`}</p>
           <Dialog.Root>
@@ -179,6 +202,7 @@ export default function Jobs() {
           </Dialog.Root>
         </div>
         {filterCount > 0 && <div className="hx-applied">
+          {!!minSalary && <AppliedFilter label={'₹' + minSalary.toLocaleString('en-IN') + '/mo'} group="pay" onRemove={() => refineSearch({...filters,minSalary:0})} />}
           {location && <AppliedFilter label={place} group="location" onRemove={() => refineSearch({...filters,location:''})} />}
           {role && <AppliedFilter label={{engineer:'Engineering',design:'Design',product:'Product',data:'Data & ML'}[role]}
             group="role" onRemove={() => refineSearch({...filters,role:''})} />}
@@ -196,24 +220,27 @@ export default function Jobs() {
         )}
         {verified && (
           <>
-            <ResumeUpload onClear={() => setMatches(null)} />
+            <ResumeUpload compact onClear={() => setMatches(null)} />
             {currentMatches && !currentMatches.scores && (
               <p role="alert" className="text-body-sm text-error">Match unavailable. You can still browse and apply.</p>
             )}
           </>
         )}
 
-        {/* Table / Loading / Empty */}
         {loading ? (
-          <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <SkeletonJobRow key={i} />
-            ))}
-          </div>
+          <LoadingCards />
         ) : error ? (
           <p role="alert" className="text-body-base text-error">{error}{' '}
             <button onClick={() => setAttempt(n => n + 1)} className="underline text-primary">Try again</button>
           </p>
+        ) : !total && savedOnly ? (
+          <div className="hx-none"><h2>{hasCriteria ? 'No saved jobs match these filters.' : 'No saved jobs are open right now.'}</h2>
+            <p>{hasCriteria ? 'Remove a filter or try another keyword.' : 'Save open roles with the bookmark button to find them here.'}</p>
+            <div>
+              {hasCriteria && <button className="hx-action" onClick={resetFilters}>Clear filters</button>}
+              <button className={hasCriteria ? 'hx-how' : 'hx-action'} onClick={() => setParams({}, {replace:true})}>Browse all jobs</button>
+            </div>
+          </div>
         ) : !total && !hasCriteria ? (
           <div className="hx-none hx-firstListing">
             <span className="material-symbols-outlined" aria-hidden="true">work_outline</span>
@@ -231,7 +258,7 @@ export default function Jobs() {
         ) : total === 0 ? (
           <div className="hx-none">
             <h2>No roles match your search.</h2>
-            <p>{location && !role && !query && !types ? 'There are no open listings here right now.' : 'Try a different keyword or remove a filter.'}</p>
+            <p>{location && !role && !query && !types && !minSalary ? 'There are no open listings here right now.' : 'Try a different keyword or remove a filter.'}</p>
             <div>
               <button className="hx-action" onClick={() => refineSearch({ role:'',location:'',types:[] }, '')}>Clear all filters</button>
               {place !== 'Remote' && <button onClick={() => refineSearch({role:'',location:'remote',types:[]},'')}>Browse remote jobs</button>}
@@ -240,9 +267,9 @@ export default function Jobs() {
           </div>
         ) : (
           <>
-            <div>
+            <div className="summit-grid">
               {paginated.map(job => (
-                <JobCard key={job.id} job={job} compare={!!skills} matching={!currentMatches}
+                <JobCard key={job.id} job={job} onSave={candidate ? savedChanged : null} compare={!!skills} matching={!currentMatches}
                   match={currentMatches?.scores?.get(job.id)} />
               ))}
             </div>

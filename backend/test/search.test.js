@@ -2,6 +2,33 @@ const { seedCompany } = require('./onboarding-fixtures');
 const assert = require('node:assert/strict');
 const { integration, signup, request, pool } = require('./helpers');
 
+integration('city badges and searches count exactly the same public jobs across aliases and review states', async () => {
+  const path = '/api/jobs/locations';
+  const empty = { Bengaluru: 0, Pune: 0, Mumbai: 0, Hyderabad: 0, Delhi: 0, Chennai: 0, Kolkata: 0, Remote: 0 };
+  assert.deepEqual((await request(path)).body, { success: true, counts: empty });
+  assert.equal((await request(path + '?company=private')).status, 400);
+  const owner = await signup('recruiter');
+  const reviewer = await signup();
+  await seedCompany(owner, reviewer, 'City Samples');
+  await pool.query(
+    `INSERT INTO jobs (recruiter_id,title,company,type,location,description,requirements)
+     VALUES ($1,'Regional','City Samples','contract','Bangalore, Karnataka','Fictional','Fictional'),
+            ($1,'Distributed','City Samples','remote','Pune','Fictional','Fictional'),
+            ($1,'Mixed','City Samples','remote','Work from home','Fictional','Fictional'),
+            ($1,'Hidden','City Samples','contract','Mumbai','Fictional','Fictional')`, [owner.profile.id]);
+  await pool.query(
+    "UPDATE jobs SET review_status='approved',reviewed_by=$1,reviewed_at=now() WHERE recruiter_id=$2 AND title!='Hidden'",
+    [reviewer.profile.id, owner.profile.id]);
+  const result = await request(path);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { success: true, counts: { ...empty, Bengaluru: 1, Pune: 1, Remote: 2 } });
+  for (const [place, count] of Object.entries(result.body.counts)) {
+    assert.equal((await request('/api/jobs?location=' + place)).body.total, count);
+  }
+  await pool.query('UPDATE jobs SET is_active=false WHERE recruiter_id=$1', [owner.profile.id]);
+  assert.deepEqual((await request(path)).body.counts, empty);
+});
+
 integration('public search returns compact, stable pages and applies filters before pagination', async () => {
   const owner = await signup('recruiter');
   const reviewer = await signup('recruiter');
@@ -83,4 +110,58 @@ integration('location filters match the city names used by the job links, includ
   const region = await request('/api/jobs?' + new URLSearchParams({ location: ' Bangalore, Karnataka ' }));
   assert.equal(region.status, 200);
   assert.deepEqual(region.body.jobs.map(job => job.location), ['Bengaluru, Karnataka']);
+});
+
+integration('salary filters and ordering apply before pagination, without hiding unpriced jobs by default', async () => {
+  const owner = await signup('recruiter');
+  const reviewer = await signup();
+  await seedCompany(owner, reviewer, 'Payworks');
+  const { rows } = await pool.query(
+    `INSERT INTO jobs (recruiter_id, title, company, type, location, description, requirements,
+                       salary_min, salary_max, created_at)
+     SELECT $1, title, 'Payworks', 'full-time', city, 'Fictional', 'Fictional', low, high,
+            now() - age * interval '1 day'
+     FROM (VALUES
+       ('Unlisted', 'Bombay', NULL, NULL, 0),
+       ('Lower only', 'Bombay', 50000, NULL, 1),
+       ('Band', 'Mumbai', 40000, 60000, 2),
+       ('Upper only', 'Mumbai', NULL, 60000, 2),
+       ('Older', 'Mumbai', 60000, 60000, 3),
+       ('Other city', 'Pune', 100000, 2147483647, 4),
+       ('Pending', 'Mumbai', 200000, 300000, 5)
+     ) AS sample(title, city, low, high, age) RETURNING title,id`, [owner.profile.id]);
+  await pool.query(
+    "UPDATE jobs SET review_status='approved', reviewed_by=$1, reviewed_at=now() WHERE recruiter_id=$2 AND title!='Pending'",
+    [reviewer.profile.id, owner.profile.id]);
+  const search = async query => {
+    const result = await request('/api/jobs?search=Payworks&types=full-time&' + query);
+    assert.equal(result.status, 200);
+    return result.body;
+  };
+  const newest = await search('location=Mumbai');
+  assert.deepEqual(await search('location=Mumbai&sort=newest'), newest);
+  assert.equal(newest.jobs[0].title, 'Unlisted');
+  const ranked = await search('location=Mumbai&sort=salary');
+  assert.equal(ranked.total, 5);
+  const ties = rows.filter(row => ['Band', 'Upper only'].includes(row.title)).map(row => row.id).sort();
+  assert.deepEqual(ranked.jobs.slice(0, 2).map(job => job.id), ties);
+  assert.deepEqual(ranked.jobs.slice(2).map(job => job.title), ['Older', 'Lower only', 'Unlisted']);
+  const filters = 'location=Mumbai&minSalary=50000&sort=salary&limit=1';
+  for (let page = 1; page <= 5; page++) {
+    const part = await search(filters + '&page=' + page);
+    assert.equal(part.total, 4);
+    assert.deepEqual(part.jobs, page <= 4 ? [ranked.jobs[page - 1]] : []);
+  }
+  assert.equal((await search('location=Mumbai&minSalary=50001')).total, 3);
+  assert.equal((await search('location=Mumbai&minSalary=60001')).total, 0);
+  assert.deepEqual((await search('minSalary=2147483647')).jobs.map(job => job.title), ['Other city']);
+});
+
+integration('pay thresholds and sort order reject malformed, repeated and out-of-range choices', async () => {
+  for (const query of [
+    'minSalary=', 'minSalary=0', 'minSalary=-1', 'minSalary=1.2', 'minSalary=1e5',
+    'minSalary=2147483648', 'minSalary=1&minSalary=2', 'sort=', 'sort=high', 'sort=newest&sort=salary',
+  ]) {
+    assert.equal((await request('/api/jobs?' + query)).status, 400, query);
+  }
 });

@@ -146,12 +146,13 @@ exports.mine = async (req, res) => {
   const { rows } = await pool.query(
     `SELECT a.id, a.job_id, a.status, a.applied_at,
        json_build_object('title', j.title, 'company', j.company, 'type', j.type,
-                         'location', j.location, 'available', visible.id IS NOT NULL) AS jobs
+                         'location', j.location, 'available', visible.id IS NOT NULL,
+                         'salary_min', visible.salary_min, 'salary_max', visible.salary_max) AS jobs
      FROM applications a
      JOIN jobs j ON j.id = a.job_id
      LEFT JOIN public_jobs visible ON visible.id = j.id
      WHERE a.seeker_id = $1
-     ORDER BY a.applied_at DESC`,
+     ORDER BY a.applied_at DESC, a.id`,
     [req.user.id]
   );
   res.json({ success: true, applications: rows });

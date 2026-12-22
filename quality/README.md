@@ -1,5 +1,7 @@
 # HireOnyx frontend review
 
+Start with the [Summit backend and release checks](SUMMIT.md). See the [component review](component-review.md) for the source of each control, design checks and additional dark-mode test run.
+
 ## What to look for
 
 We used the following guides to review the source and Chromium screenshots. Repeat these checks after layout changes. The React Doctor command below runs the automated design review separately.
@@ -7,9 +9,9 @@ We used the following guides to review the source and Chromium screenshots. Repe
 | Reference | Check in HireOnyx |
 | --- | --- |
 | [Unslop by Damir Sokolovsky](https://github.com/heydamir/unslop) | Keep the actual job, location and pay prominent. Align search controls to the same baseline, give each city an identifiable photo and caption, and keep the list compact when there are no openings. Do not substitute fictional listings or counts. |
-| [Impeccable](https://github.com/pbakaus/impeccable/blob/863e10a921be9122f24ed11539c09cc093e3e1b6/.agents/skills/impeccable/reference/audit.md) | Keep the portrait clear of the headline and both search labels visible. The homepage should show two full city photos at 360 px, three at 768 px and four at 1,440 px. Check secondary text in dark mode. |
+| [Impeccable](https://github.com/pbakaus/impeccable/blob/863e10a921be9122f24ed11539c09cc093e3e1b6/.agents/skills/impeccable/reference/audit.md) | Keep the bright peak clear of the headline and both search labels visible. The homepage should show two full city photos at 360 px, three at 768 px and four at 1,440 px. Check secondary text in dark mode. |
 | [Taste Skill](https://github.com/Leonxlnx/taste-skill/blob/bada7b70eb0c0f0d59ebfeac5c3022d54646b0eb/skills/taste-skill/SKILL.md) | Each review queue count links to the corresponding pending records. Missing counts show a dash, distinct from zero. First-time recruiters see how to verify a company before posting. |
-| [Anthropic Frontend Design](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design/SKILL.md) | The India headline and commuter image introduce the search. On a job page, keep monthly pay and the application button above the description on phones and beside it on desktop. Only a filtered empty search should offer to clear filters. |
+| [Anthropic Frontend Design](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design/SKILL.md) | Summit frames the search with a mountain panorama. On a job page, keep monthly pay and the application button above the description on phones and beside it on desktop. Only a filtered empty search should offer to clear filters. |
 | [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md) | Open a Bengaluru job and return to results. Keep the city in the URL. Escape should close the mobile menu or filters and restore focus to the opener. Removing a search term or location should return focus to search. |
 
 ## Run the browser checks
@@ -29,6 +31,17 @@ Before the last command, set `CHROME_PATH` for a nonstandard browser path and `Q
 [Playwright and axe](browser.test.mjs) exercise the compiled app at 360 × 800 and 1,440 × 960 in light mode and 768 × 1,024 in dark mode, with reduced motion enabled. The suite checks discovery, account forms and three role dashboards for horizontal overflow, browser errors and selected WCAG violations. It intercepts requests with fictional data. [Queue tests](../frontend/test/queue-keyboard.ui.test.jsx) also check keyboard focus after pagination and after a status change removes a candidate from a filtered list.
 
 The dashboard checks exercise first visits and populated accounts at each width. They verify that a short search placeholder fits alongside the recruiter status picker. The charts and pending totals use local fixtures only.
+
+### Repeat the layout and keyboard checks
+
+Run each command separately against the same public test build. Use a separate snapshot folder per run if capturing screenshots.
+
+```sh
+QA_DARK=1 npm test --prefix quality
+QA_EDGE=1 npm test --prefix quality
+```
+
+The first command adds dark phone and desktop views. The second covers 320, 390, 992 and 1180 px with long job titles, company names and locations. Check the location pin, pay, action buttons and title descenders for clipping. On phones, open Manage with the keyboard, close it with Escape and check that focus returns to the opener. Open the optional Resume comparison and verify that the PDF guidance stays available.
 
 ## Review the source
 

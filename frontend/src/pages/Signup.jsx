@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, Navigate } from 'react-router-dom';
+import { BriefcaseBusiness, UserRound } from 'lucide-react';
 import { AuthLayout, PasswordField, PasswordHint } from '../components/auth/AuthFrame';
 import { destination, verificationState } from '../lib/destination';
 import { request } from '../lib/api';
@@ -181,6 +182,7 @@ function Registration({ from }) {
             <div>
               {Object.entries(roles).map(([value, label]) => (
                 <button key={value} type="button" aria-pressed={role === value} onClick={() => { setRole(value); setError(''); }}>
+                  {value === 'recruiter' ? <BriefcaseBusiness aria-hidden="true" size={17} /> : <UserRound aria-hidden="true" size={17} />}
                   {label}
                 </button>
               ))}
