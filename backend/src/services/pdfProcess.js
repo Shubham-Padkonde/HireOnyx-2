@@ -1,5 +1,6 @@
 const { fork } = require('node:child_process');
 const { dirname, join } = require('node:path');
+const { workerOptions, watchMemory } = require('./pdfWorkerLimits');
 const renderer = dirname(require.resolve('pdfjs-dist/package.json'));
 const canvas = dirname(require.resolve('@napi-rs/canvas'));
 // Resolve only the canvas bindings installed for this host. The loader also
@@ -57,14 +58,16 @@ async function processPdf(buffer, signal, mode) {
   running++;
   try {
     return await new Promise((resolve, reject) => {
+      const seconds = render ? 12 : 6;
       const child = fork(worker, [render ? renderer : parser, ...bootstrap], {
         env: { DISABLE_SYSTEM_FONTS_LOAD: '1' },
-        execArgv: ['--max-old-space-size=128', '--disallow-code-generation-from-strings',
+        ...workerOptions(['--max-old-space-size=128', '--disallow-code-generation-from-strings',
+          '--no-global-search-paths',
           ...(process.allowedNodeEnvironmentFlags.has('--disable-sigusr1') ? ['--disable-sigusr1'] : []),
-          '--permission', '--allow-addons', ...[...bootstrap, ...runtime].map(path => '--allow-fs-read=' + path)],
+          '--permission', '--allow-addons', ...[...bootstrap, ...runtime].map(path => '--allow-fs-read=' + path)], seconds),
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
         serialization: 'advanced',
-        timeout: render ? 12000 : 6000,
+        timeout: seconds * 1000,
         killSignal: 'SIGKILL',
         signal,
       });
@@ -83,6 +86,7 @@ async function processPdf(buffer, signal, mode) {
         failed = true;
         child.kill('SIGKILL');
       };
+      watchMemory(child, stop);
       try {
         child.send(buffer, error => { if (error) stop(); });
       } catch {

@@ -8,10 +8,10 @@ const TAG_BYTES = 16;
 const HEADER = 1 + NONCE_BYTES + TAG_BYTES;
 const MAX_RENDER_BYTES = 8 * 1024 * 1024;
 
-function loadResumeKey() {
-  const value = process.env.RESUME_ENCRYPTION_KEY || '';
+function loadResumeKey(env = process.env) {
+  const value = env.RESUME_ENCRYPTION_KEY || '';
   if (!/^[0-9a-f]{64}$/i.test(value) || /^([\da-f]{2})\1+$/i.test(value) ||
-      value.toLowerCase() === process.env.JWT_SECRET?.toLowerCase()) {
+      value.toLowerCase() === env.JWT_SECRET?.toLowerCase()) {
     throw new Error('Set RESUME_ENCRYPTION_KEY to a separate, random 32-byte hex secret.');
   }
   return createSecretKey(Buffer.from(value, 'hex'));

@@ -2,9 +2,9 @@ import { useId, useState } from 'react';
 import './HiringGuide.css';
 
 const chapters = [
-  ['How jobs get listed', 'A recruiter confirms their work email. An admin then checks their authority to hire for the company and reviews each job separately before publishing it.'],
+  ['How jobs get listed', 'Recruiters confirm their work email. We check their authority to hire for the company and review each job before publishing it.'],
   ['Compare your skills', 'Only you see the keyword comparison. It counts listed skills found in your Resume. The hiring team makes the decision.'],
-  ['Track your application', 'Open My applications to see the latest status and your submitted Resume. A recruiter can select or decline an application without marking it as under review first.'],
+  ['Track your application', 'Open My applications to see the latest status and the Resume you sent. Recruiters can select or decline an application without first marking it as under review.'],
 ];
 const exampleSkills = ['React', 'CSS'];
 
@@ -99,7 +99,6 @@ export default function HiringGuide() {
   return (
     <section id="how-it-works" aria-labelledby={id} className="hg-section">
       <div className="hx-wrap hg-layout">
-        <Handbook chapter={chapter} onNext={() => setOpen((chapter + 1) % chapters.length)} />
         <div className="hg-details">
           <h2 id={id}>How hiring works</h2>
           {chapters.map(([title, copy], i) => (
@@ -120,6 +119,7 @@ export default function HiringGuide() {
             </div>
           ))}
         </div>
+        <Handbook chapter={chapter} onNext={() => setOpen((chapter + 1) % chapters.length)} />
       </div>
     </section>
   );

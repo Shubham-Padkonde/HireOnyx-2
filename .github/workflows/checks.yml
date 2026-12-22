@@ -44,6 +44,13 @@ jobs:
         env:
           FRONTEND_URL: https://careers.company.org
           VITE_SUPPORT_EMAIL: support@company.org
+      - name: Check mobile, tablet and desktop layouts on isolated fixtures
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm ci --prefix quality --ignore-scripts
+          npm audit --prefix quality --audit-level=high
+          npm test --prefix quality
       - name: Verify the isolated staging build without deployment
         run: npm run build:staging --prefix frontend
         env:

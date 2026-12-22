@@ -48,7 +48,7 @@ export default function CompanyRequest({ membership, onSaved, onCancel }) {
 
   return (
     <form onSubmit={submit} className="hr-company-form">
-      <h3 className="text-[16px] font-semibold">{membership ? 'Update verification request' : 'Request company access'}</h3>
+      <h3 className="hr-request-title">{membership ? 'Update verification request' : 'Request company access'}</h3>
       <div className="hr-fields">
         <label>
           Company name

@@ -26,6 +26,21 @@ export default function Reports() {
   const { jobs, apps } = data;
   const activeJobs = jobs.filter(job => listingStatus(job) === 'Open').length;
   const totalApps = apps.length;
+  if (!totalApps) {
+    const guidance = activeJobs
+      ? 'Check back after a candidate applies. You’ll see daily counts and the status of each application.'
+      : 'Applications appear here after an approved job opens and a candidate applies.';
+    return (
+      <RecruiterLayout>
+        <Heading title="Reports" description={`${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'} submitted · ${activeJobs} open`} />
+        <div className="hr-panel">
+          <EmptyList icon="bar_chart" title="No applications yet" detail={guidance}>
+            <Link to="/recruiter/jobs" className="hr-btn hr-small">Check job listings <Glyph>arrow_forward</Glyph></Link>
+          </EmptyList>
+        </div>
+      </RecruiterLayout>
+    );
+  }
   const statusCounts = { applied: 0, reviewing: 0, selected: 0, rejected: 0 };
   const jobAppCounts = {};
   for (const app of apps) {
@@ -58,23 +73,19 @@ export default function Reports() {
         <section>
           <h2>Applications by status</h2>
           <p>Current share of all applications</p>
-          {totalApps === 0 ? (
-            <EmptyList icon="group" title="No applications yet" />
-          ) : (
-            <div className="hr-bars">
-              {Object.entries(statusCounts).map(([label, count]) => {
-                const pct = 100 * count / totalApps;
-                return (
-                  <div key={label}>
-                    <span>{label[0].toUpperCase() + label.slice(1)}</span>
-                    <div className="hr-track"><div style={{ width: pct + '%' }} /></div>
-                    <strong>{count}</strong>
-                    <small>{Math.round(pct)}%</small>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <div className="hr-bars">
+            {Object.entries(statusCounts).map(([label, count]) => {
+              const pct = 100 * count / totalApps;
+              return (
+                <div key={label}>
+                  <span>{label[0].toUpperCase() + label.slice(1)}</span>
+                  <div className="hr-track"><div style={{ width: pct + '%' }} /></div>
+                  <strong>{count}</strong>
+                  <small>{Math.round(pct)}%</small>
+                </div>
+              );
+            })}
+          </div>
         </section>
         <section>
           <h2>Last 7 days</h2>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import toast from 'react-hot-toast';
@@ -13,7 +13,7 @@ import useResource from './useResource';
 
 const STATUS_LABELS = { applied: 'Applied', reviewing: 'Reviewing', selected: 'Selected', rejected: 'Rejected' };
 
-function ApplicationDetails({ id, onUpdate, reloadList }) {
+function ApplicationDetails({ id, onUpdate, reloadList, restoreFocus }) {
   const { data, loading, error, reload } = useResource(api.applications.getOne, id);
   const [saving, setSaving] = useState(false);
   const [newStatus, setNewStatus] = useState(null);
@@ -39,7 +39,7 @@ function ApplicationDetails({ id, onUpdate, reloadList }) {
   return (
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 bg-black/40 z-[60]" />
-      <Dialog.Content className="hr-inspector">
+      <Dialog.Content className="hr-inspector" onCloseAutoFocus={restoreFocus}>
         <div className="p-5 border-b border-border-default flex items-start justify-between gap-3">
           <div>
             <Dialog.Title className="text-headline-sm font-semibold text-text-primary">{app?.profiles?.full_name || 'Application'}</Dialog.Title>
@@ -105,6 +105,15 @@ function CandidateList({ initialApplications, job, reload }) {
   }
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
+  const searchBox = useRef(null);
+  const opener = useRef(null);
+  function restoreFocus(event) {
+    const target = opener.current?.isConnected ? opener.current : searchBox.current;
+    if (target) {
+      event.preventDefault();
+      target.focus();
+    }
+  }
   const query = search.trim().toLowerCase();
   const filtered = apps.filter(app =>
     (filter === 'all' || app.status === filter) &&
@@ -122,7 +131,7 @@ function CandidateList({ initialApplications, job, reload }) {
     <section className="hr-candidates">
       <Heading title={job ? job.title : 'Candidates'}
         description={`${job ? job.company + ' · ' : ''}${apps.length} ${apps.length === 1 ? 'application' : 'applications'} · ${counts.reviewing} in review · ${counts.selected} selected`} />
-      <Filters options={options} active={filter} onChange={setFilter} search={search} onSearch={setSearch}
+      <Filters options={options} active={filter} onChange={setFilter} search={search} onSearch={setSearch} searchRef={searchBox}
         label="Search candidates" reload={reload} />
       <Dialog.Root open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}>
         <div className="hr-panel hr-list">
@@ -131,7 +140,7 @@ function CandidateList({ initialApplications, job, reload }) {
               title={apps.length ? 'No candidates match these filters.' : 'No applications to show.'}
               detail={!apps.length && 'Applications for approved jobs appear here while your company access is active.'}>
               {apps.length ? (
-                <button className="hr-btn hr-small" onClick={() => { setSearch(''); setFilter('all'); }}>Clear filters</button>
+                <button className="hr-btn hr-small" onClick={() => { setSearch(''); setFilter('all'); searchBox.current?.focus(); }}>Clear filters</button>
               ) : <Link className="hr-btn hr-small" to="/recruiter/jobs">Check job listings</Link>}
             </EmptyList>
           ) : (
@@ -155,14 +164,14 @@ function CandidateList({ initialApplications, job, reload }) {
                 <p>Applied {formatDate(app.applied_at)}</p>
               </div>
               <div className="hr-stage"><StatusBadge status={app.status} /></div>
-              <button onClick={() => setSelected(app.id)} aria-label={`View application from ${app.profiles.full_name}`}
+              <button onClick={event => { opener.current = event.currentTarget; setSelected(app.id); }} aria-label={`View application from ${app.profiles.full_name}`}
                 className="hr-btn hr-small hr-view">
                 View <Glyph>arrow_forward</Glyph>
               </button>
             </article>
           ))}
         </div>
-        {selected && <ApplicationDetails key={selected} id={selected} onUpdate={onUpdate} reloadList={reload} />}
+        {selected && <ApplicationDetails key={selected} id={selected} onUpdate={onUpdate} reloadList={reload} restoreFocus={restoreFocus} />}
       </Dialog.Root>
     </section>
   );

@@ -28,7 +28,6 @@ function Pipeline({ apps }) {
       <div className="hr-split">
         <div className="hr-ring" aria-hidden="true">
           <svg viewBox="0 0 120 120" fill="none" strokeWidth="14">
-            {!total && <circle cx="60" cy="60" r="52" stroke="var(--c-s2)" />}
             {stages.map(({ key, count, color }, i) => {
               if (!count) return null;
               const share = 100 * count / total;
@@ -38,7 +37,7 @@ function Pipeline({ apps }) {
                 strokeDasharray={extent + ' ' + (100 - extent)} strokeDashoffset={-start} />;
             })}
           </svg>
-          <div><strong>{total}</strong><small>All time</small></div>
+          <div><strong>{total}</strong><small>Total</small></div>
         </div>
         <div className="hr-stage-links">
           {stages.map(({ key, label, count, color }) => (
@@ -99,6 +98,9 @@ function Activity({ apps }) {
 function Insights() {
   const { data, loading, error, reload } = useResource(api.applications.summary);
   if (loading || error) return <LoadState error={error} reload={reload} label="application activity" />;
+  if (!data.applications.length) {
+    return <p className="hr-activity-empty">No applications yet. Activity appears here when a candidate applies to an approved job.</p>;
+  }
   return <div className="hr-insights">
     <Activity apps={data.applications} />
     <Pipeline apps={data.applications} />

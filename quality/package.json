@@ -1,0 +1,12 @@
+{
+  "name": "hireonyx-quality",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test browser.test.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "4.11.1",
+    "playwright-core": "1.66.1"
+  }
+}

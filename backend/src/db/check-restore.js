@@ -3,6 +3,18 @@
 const { decryptResume, loadResumeKey } = require('../services/resumeStorage');
 const { createResumeBucket } = require('../services/resumeBucket');
 
+function recoveredKey(env) {
+  // Match the single-service deployment's key handling without changing the
+  // process environment or silently preferring one key over another.
+  const settings = {
+    RESUME_KEY_BASE64: env.RESUME_KEY_BASE64,
+    RESUME_ENCRYPTION_KEY: env.RESUME_ENCRYPTION_KEY,
+    JWT_SECRET: env.JWT_SECRET,
+  };
+  require('../../serve-public').configureResumeKey(settings);
+  return loadResumeKey(settings);
+}
+
 async function verifyRestoredFiles(db, bucket, key, expected) {
   if (!Number.isSafeInteger(expected) || expected < 1 || expected > 20) {
     throw new Error('Provide the expected count of 1 to 20 live demo PDFs.');
@@ -45,7 +57,7 @@ if (require.main === module) {
     }
     const pool = require('./pool');
     try {
-      const report = await verifyRestoredFiles(pool, createResumeBucket(), loadResumeKey(), Number(env.EXPECTED_RESTORE_PDFS));
+      const report = await verifyRestoredFiles(pool, createResumeBucket(), recoveredKey(env), Number(env.EXPECTED_RESTORE_PDFS));
       console.log(JSON.stringify(report));
       if (report.failed) process.exitCode = 1;
     } finally {
@@ -57,4 +69,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { verifyRestoredFiles };
+module.exports = { verifyRestoredFiles, recoveredKey };

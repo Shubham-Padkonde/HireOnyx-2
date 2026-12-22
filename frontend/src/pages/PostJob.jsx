@@ -299,11 +299,11 @@ function RoleForm({ companies, initialCompany, job }) {
           <Field id="skills" label="Skills" hint="Press Enter or comma to add a skill. Up to 50 skills, 80 characters each.">
             <div className="hr-skill-entry">
               {skills.map(s => (
-                <span key={s} className="inline-flex items-center [overflow-wrap:anywhere] min-w-0 gap-1.5 px-2.5 py-1 bg-accent-light text-primary border border-primary/20 rounded-full font-mono text-[12px]">
+                <span key={s} className="inline-flex items-center [overflow-wrap:anywhere] min-w-0 gap-1.5 px-2.5 py-1 bg-accent-light text-primary border border-primary/20 rounded-md font-medium text-[.75rem]">
                   {s}
                   <button type="button" aria-label={`Remove ${s}`} onClick={() => setSkills(prev => prev.filter(x => x !== s))}
                     className="hr-remove">
-                    <span className="material-symbols-outlined text-[14px]">close</span>
+                    <span className="material-symbols-outlined text-[.875rem]" aria-hidden="true">close</span>
                   </button>
                 </span>
               ))}
@@ -335,7 +335,7 @@ function RoleForm({ companies, initialCompany, job }) {
             </Link>
             <button type="submit" disabled={loading}
               className="hr-btn hr-primary">
-              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">send</span>
+              <span className="material-symbols-outlined text-[1rem]" aria-hidden="true">send</span>
               {loading ? 'Submitting…' : job ? 'Resubmit for review' : 'Submit for review'}
             </button>
           </div>

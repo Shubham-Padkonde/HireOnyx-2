@@ -1,9 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import MatchingProvider from '../src/components/ai/MatchingProvider';
 import { api } from '../src/lib/api';
 import { cities, jobsUrl } from '../src/lib/places';
+import Home from '../src/pages/Home';
 import Jobs from '../src/pages/Jobs';
 import JobDetail from '../src/pages/JobDetail';
 import Locations from '../src/pages/Locations';
@@ -22,6 +23,7 @@ function visit(path) {
     <MemoryRouter initialEntries={[path]}>
       <MatchingProvider>
         <Routes>
+          <Route path="/" element={<Home />} />
           <Route path="/locations" element={<Locations />} />
           <Route path="/jobs" element={<Jobs />} />
           <Route path="/jobs/:id" element={<JobDetail />} />
@@ -33,6 +35,40 @@ function visit(path) {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+});
+
+it('takes both search fields from the home page to the correct results, including aliases', async () => {
+  api.jobs.list.mockResolvedValueOnce({ jobs: [] }).mockResolvedValueOnce({ total: 1, jobs: [job] });
+  visit('/');
+  await screen.findByText(/No open listings yet/);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Job title, skill or company' }), { target: { value: ' C++ & SQL ' } });
+  fireEvent.change(screen.getByLabelText('Location'), { target: { value: '  Bangalore ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Find jobs' }));
+  await screen.findByText(job.title);
+  expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ search: 'C++ & SQL', location: 'Bengaluru', page: 1 });
+});
+
+it('keeps jobs and every city reachable on the home page without moving the location rail', async () => {
+  api.jobs.list.mockResolvedValueOnce({ jobs: [job] });
+  visit('/');
+  expect((await screen.findByRole('link', { name: /Design Engineer/ })).getAttribute('href')).toBe('/jobs/opening');
+  const places = within(screen.getByRole('region', { name: 'By location' }));
+  for (const city of cities) {
+    const link = places.getByRole('link', { name: city });
+    expect(link.getAttribute('href')).toBe(jobsUrl('', city));
+    expect(link.querySelector('img')).toBeTruthy();
+  }
+  expect(places.getByRole('link', { name: 'All locations' }).getAttribute('href')).toBe('/locations');
+});
+
+it('advances the displayed hiring guide chapter when the handbook is activated', async () => {
+  api.jobs.list.mockResolvedValueOnce({ jobs: [] });
+  visit('/');
+  await screen.findByText(/No open listings yet/);
+  const next = screen.getByRole('button', { name: 'Show next chapter, Track your application' });
+  fireEvent.click(next);
+  expect(screen.getByRole('button', { name: 'Track your application' }).getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Compare your skills' }).getAttribute('aria-expanded')).toBe('false');
 });
 
 it('offers a distinct destination and photo for each featured place', () => {
@@ -116,4 +152,13 @@ it('copies the public job URL without query parameters or fragments', async () =
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('returns focus to job search after clearing an empty result', async () => {
+  api.jobs.list.mockResolvedValue({ total: 0, jobs: [] });
+  visit('/jobs?location=Jaipur&type=internship');
+  fireEvent.click(await screen.findByRole('button', { name: 'Clear all filters' }));
+  await screen.findByText('No open roles yet');
+  expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+  expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ location: '', types: '', page: 1 });
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { api } from '../lib/api';
@@ -14,12 +14,20 @@ import { knownPlace } from '../lib/places';
 import CityPicture from '../components/jobs/CityPicture';
 
 const allowedTypes = ['full-time', 'part-time', 'remote', 'contract', 'internship'];
-/* ── Skeleton rows for loading state ── */
+
+function AppliedFilter({ label, group, onRemove }) {
+  return (
+    <button type="button" aria-label={`Remove ${group} filter: ${label}`} onClick={onRemove}>
+      {label} <span className="material-symbols-outlined" aria-hidden="true">close</span>
+    </button>
+  );
+}
+
 function SkeletonJobRow() {
   return (
     <div className="flex items-center px-4 gap-3 min-h-[64px] py-3 border-b border-border-default last:border-0 animate-pulse lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_1fr_1fr_1.3fr] lg:px-6 lg:gap-4 lg:min-h-[64px]">
       <div className="flex items-center gap-3 flex-1 min-w-0">
-        <div className="w-8 h-8 rounded-lg bg-surface-container-high flex-shrink-0" />
+        <div className="size-8 rounded-lg bg-surface-container-high flex-shrink-0" />
         <div className="space-y-1.5 flex-1">
           <div className="h-3.5 bg-surface-container-high rounded w-36" />
           <div className="h-2.5 bg-surface-container-high rounded w-24" />
@@ -44,6 +52,7 @@ export default function Jobs() {
   const [response, setResponse] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [params, setParams] = useSearchParams();
+  const searchBox = useRef(null);
   const search = (params.get('q') || '').slice(0,160);
   const filters = {
     role: ['engineer','design','product','data'].includes(params.get('role')) ? params.get('role') : '',
@@ -124,7 +133,12 @@ export default function Jobs() {
   }
   function resetFilters() { setParams({}, {replace:true}); }
   const place = knownPlace(location) || location;
-  const filterControls = <JobFilters filters={filters} onChange={changeFilters} reset={resetFilters} />;
+  const hasCriteria = Boolean(filterCount || query);
+  function refineSearch(next, term = search) {
+    update(next, term);
+    searchBox.current?.focus();
+  }
+  const filterControls = <JobFilters active={hasCriteria} filters={filters} onChange={changeFilters} reset={resetFilters} />;
 
   return (
     <div className="hx-jobs hx-wrap">
@@ -132,17 +146,20 @@ export default function Jobs() {
         <div>
           <h1>{!location ? 'Find jobs' : place === 'Remote' ? 'Remote jobs' : 'Jobs in ' + place}</h1>
           <div className="hx-searchLine">
-            <label className="hx-jobSearch">
+            <div className="hx-jobSearch">
               <span className="material-symbols-outlined" aria-hidden="true">search</span>
-              <input type="search" maxLength={160} value={search} onChange={event => update(filters, event.target.value)}
-                aria-label="Search roles, skills, companies or locations" placeholder="Job title, skill or company" />
-            </label>
+              <input ref={searchBox} type="search" maxLength={160} value={search} onChange={event => update(filters, event.target.value)}
+                aria-label="Search roles, skills, companies or locations" placeholder="Title, skill or company" />
+              {search && <button type="button" aria-label="Clear search" onClick={() => refineSearch(filters, '')}>
+                <span aria-hidden="true" className="material-symbols-outlined">close</span>
+              </button>}
+            </div>
             <Link to="/locations"><span className="material-symbols-outlined" aria-hidden="true">location_on</span> Locations</Link>
           </div>
         </div>
         {location && <div className="hx-resultPhoto"><CityPicture city={place} /></div>}
       </div>
-      <aside className="hx-desktopFilters">{filterControls}</aside>
+      <aside className="hx-desktopFilters" aria-label="Job filters">{filterControls}</aside>
       <section className="hx-results">
         <div className="hx-resultsCount">
           <p role="status">{error ? 'Jobs unavailable' : loading ? 'Loading…' : `${total} role${total !== 1 ? 's' : ''} found`}</p>
@@ -162,9 +179,13 @@ export default function Jobs() {
           </Dialog.Root>
         </div>
         {filterCount > 0 && <div className="hx-applied">
-          {location && <button onClick={() => update({...filters,location:''})}>{place} <span className="material-symbols-outlined" aria-hidden="true">close</span></button>}
-          {filters.role && <button onClick={() => update({...filters,role:''})}>{({engineer:'Engineering',design:'Design',product:'Product',data:'Data & ML'})[role]} <span className="material-symbols-outlined" aria-hidden="true">close</span></button>}
-          {filters.types.map(t => <button key={t} onClick={() => update({...filters,types:filters.types.filter(u => u !== t)})}>{t} <span className="material-symbols-outlined" aria-hidden="true">close</span></button>)}
+          {location && <AppliedFilter label={place} group="location" onRemove={() => refineSearch({...filters,location:''})} />}
+          {role && <AppliedFilter label={{engineer:'Engineering',design:'Design',product:'Product',data:'Data & ML'}[role]}
+            group="role" onRemove={() => refineSearch({...filters,role:''})} />}
+          {filters.types.map(type => (
+            <AppliedFilter key={type} label={type} group="job type"
+              onRemove={() => refineSearch({...filters,types:filters.types.filter(value => value !== type)})} />
+          ))}
         </div>}
 
         {seeker && !verified && (
@@ -193,15 +214,27 @@ export default function Jobs() {
           <p role="alert" className="text-body-base text-error">{error}{' '}
             <button onClick={() => setAttempt(n => n + 1)} className="underline text-primary">Try again</button>
           </p>
-        ) : !total && !(query || role || location || types) ? (
-          <p className="hx-none">No open roles yet. Check back later.</p>
+        ) : !total && !hasCriteria ? (
+          <div className="hx-none hx-firstListing">
+            <span className="material-symbols-outlined" aria-hidden="true">work_outline</span>
+            <h2>No open roles yet</h2>
+            <p>New listings appear here once we’ve reviewed the company and the job.</p>
+            <div>
+              {!userProfile && <Link className="hx-action" to={
+                import.meta.env.VITE_STAGING_ACCESS === 'true' ? '/login' : '/signup'}
+                state={{ from: '/post-job' }}>Post a job
+                <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+              </Link>}
+              <Link className="hx-how" to="/#how-it-works">How hiring works</Link>
+            </div>
+          </div>
         ) : total === 0 ? (
           <div className="hx-none">
             <h2>No roles match your search.</h2>
             <p>{location && !role && !query && !types ? 'There are no open listings here right now.' : 'Try a different keyword or remove a filter.'}</p>
             <div>
-              <button className="hx-action" onClick={resetFilters}>Clear all filters</button>
-              {place !== 'Remote' && <button onClick={() => update({role:'',location:'remote',types:[]},'')}>Browse remote jobs</button>}
+              <button className="hx-action" onClick={() => refineSearch({ role:'',location:'',types:[] }, '')}>Clear all filters</button>
+              {place !== 'Remote' && <button onClick={() => refineSearch({role:'',location:'remote',types:[]},'')}>Browse remote jobs</button>}
               <Link to="/locations">Other locations</Link>
             </div>
           </div>
@@ -218,10 +251,10 @@ export default function Jobs() {
             {totalPages > 1 && (
               <nav aria-label="Job pages" className="flex items-center justify-center gap-3 text-body-sm text-text-secondary">
                 <button disabled={page === 1} onClick={() => setPage(page - 1)}
-                  className="p-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Previous</button>
+                  className="px-4 py-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Previous</button>
                 <span aria-live="polite">Page {page} of {totalPages}</span>
                 <button disabled={page === totalPages} onClick={() => setPage(page + 1)}
-                  className="p-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Next</button>
+                  className="px-4 py-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Next</button>
               </nav>
             )}
           </>

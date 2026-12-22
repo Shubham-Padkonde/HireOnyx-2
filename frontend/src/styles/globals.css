@@ -68,8 +68,7 @@ body { font-optical-sizing:auto; letter-spacing:-.014em; }
 .hx-brand>span { padding-bottom: .055em; }
 .hx-return .material-symbols-outlined {font-size:16px}
 .hx-header a.hx-return {gap:4px}
-.hx-header .hx-action {min-height:38px;padding-inline:15px}
-.hx-header .hx-tools {gap:18px}
+.hx-header .hx-action {min-height:42px;padding-inline:15px}
 .hx-avatar {background:#ffe1c6;color:#783319}
 .hx-crumb {display:flex;align-items:center;gap:10px;font-weight:580}
 .hx-crumb span {color:var(--c-text-muted);font-weight:450}
@@ -107,4 +106,12 @@ body { font-optical-sizing:auto; letter-spacing:-.014em; }
     gap:6px 12px;
   }
   .hx-tools:has(> a[href="/signup"]) .hx-action {grid-column:1 / -1; min-height:44px}
+}
+
+/* Keep the wordmark, navigation and primary action on a common baseline. */
+.hx-headerRow { column-gap: 14px; }
+.hx-header .hx-tools { gap: clamp(12px, 1.3vw, 22px); }
+.hx-header .hx-tools > a, .hx-header .hx-tools > button { white-space: nowrap; }
+@media(max-width: 520px) {
+  .hx-headerRow { column-gap: 5px; }
 }

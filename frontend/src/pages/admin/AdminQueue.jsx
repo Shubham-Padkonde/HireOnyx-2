@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { formatDate, formatDateTime } from '../../lib/utils';
@@ -26,6 +27,12 @@ const labels = {
   jobs: 'Title, company or recruiter',
   reports: 'Role, company or ID',
   history: 'Action, name or ID',
+};
+const emptyDetail = {
+  recruiters: 'New recruiter accounts appear here. Open a company request to check hiring authority.',
+  jobs: 'Submitted jobs appear here for review. Candidates can only see approved, active listings.',
+  reports: 'Reports appear here when someone flags a listing for review.',
+  history: 'Review decisions, account changes and admin sign-ins appear here.',
 };
 const button = 'ops-btn';
 const reviewButton = 'ops-btn ops-primary';
@@ -185,7 +192,9 @@ function ReportCard({ report, open }) {
 
 function HistoryEntry({ event }) {
   const security = event.actor_id && !event.user_id;
-  const subject = [event.job_title, event.company, event.recruiter_name || event.user_id].filter(Boolean);
+  const subject = Object.entries({
+    title: event.job_title, company: event.company, recruiter: event.recruiter_name || event.user_id,
+  }).filter(([, value]) => value);
   return (
     <article className="ops-event">
       <Icon name={security ? 'shield' : event.user_id ? 'person' : event.report_id ? 'flag' : event.job_id ? 'work' : 'domain'} />
@@ -194,7 +203,7 @@ function HistoryEntry({ event }) {
           <h2>{eventNames[event.action] || event.action}</h2>
           <time dateTime={event.created_at}>{formatDateTime(event.created_at, { seconds: true })}</time>
         </div>
-        {subject.length > 0 && <p>{subject.map((value, i) => <span key={i}>{i > 0 && ' · '}<bdi>{value}</bdi></span>)}</p>}
+        {subject.length > 0 && <p>{subject.map(([field, value], i) => <span key={field}>{i > 0 && ' · '}<bdi>{value}</bdi></span>)}</p>}
         <p>{security ? 'Reviewer' : 'Reviewed by'} <bdi>{event.reviewer_name || event.actor_id || event.reviewer_id || 'Unknown'}</bdi></p>
         <details>
           <summary>Event details</summary>
@@ -217,13 +226,22 @@ function HistoryEntry({ event }) {
 export default function AdminQueue({ page, items, open, search, setSearch, index, setIndex }) {
   const { profile } = useAuth();
   const [params, setParams] = useSearchParams();
+  const searchBox = useRef(null);
+  const results = useRef(null);
   const filter = filters[page].includes(params.get('status')) ? params.get('status') : '';
   const query = search.trim().toLowerCase();
   const matches = items.filter(item => matchesFilter(page, item, filter) && matchesSearch(page, item, query));
   const filtered = page === 'recruiters' ? matches.flatMap(item => filterCompanies(item, filter, query)) : matches;
   const last = Math.max(0, Math.ceil(filtered.length / size) - 1);
   const current = Math.min(index, last);
-  const visible = filtered.slice(current * size, (current + 1) * size);
+  const start = current * size;
+  const visible = filtered.slice(start, start + size);
+  const range = visible.length === 1 ? String(start + 1) : `${start + 1}–${start + visible.length}`;
+
+  function changePage(next) {
+    setIndex(next);
+    results.current?.focus();
+  }
 
   function setFilter(value) {
     setParams(value ? { status: value } : {}, { replace: true });
@@ -235,7 +253,14 @@ export default function AdminQueue({ page, items, open, search, setSearch, index
       <div className="ops-filters">
         <label>
           <Icon name="search" />
-          <input type="search" autoComplete="off" placeholder={labels[page]} aria-label={'Search ' + page}
+          <input ref={searchBox} type="search" autoComplete="off" placeholder={labels[page]} aria-label={'Search ' + page}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && !event.nativeEvent.isComposing && search) {
+                event.preventDefault();
+                setSearch('');
+                setIndex(0);
+              }
+            }}
             value={search} onChange={event => { setSearch(event.target.value); setIndex(0); }} />
         </label>
         <label>
@@ -250,8 +275,11 @@ export default function AdminQueue({ page, items, open, search, setSearch, index
         </label>
       </div>
       <div className="ops-count">
-        <p aria-live="polite">{filtered.length} {filtered.length === 1 ? 'record' : 'records'}</p>
-        {(filter || search) && <button type="button" onClick={() => { setSearch(''); setFilter(''); }}>
+        <p ref={results} tabIndex={-1} aria-live="polite">
+          {last > 0 && range + ' of '}
+          {filtered.length} {filtered.length === 1 ? 'record' : 'records'}
+        </p>
+        {(filter || search) && <button type="button" onClick={() => { setSearch(''); setFilter(''); searchBox.current?.focus(); }}>
           <Icon name="close" />Clear filters
         </button>}
       </div>
@@ -259,7 +287,7 @@ export default function AdminQueue({ page, items, open, search, setSearch, index
         {!visible.length && <div className="ops-empty">
           <Icon name={items.length ? 'search_off' : 'inbox'} />
           <h2>{items.length ? 'No records match these filters.' : 'No records yet.'}</h2>
-          <p>{items.length ? 'Try a different search or clear the filters.' : 'Refresh to check for new activity.'}</p>
+          <p>{items.length ? 'Try a different search or clear the filters.' : emptyDetail[page]}</p>
         </div>}
         {visible.map(item => {
           if (page === 'recruiters') return <RecruiterCard key={item.id} recruiter={item} open={open} own={item.id === profile.id} />;
@@ -270,9 +298,9 @@ export default function AdminQueue({ page, items, open, search, setSearch, index
       </div>
       {last > 0 && (
         <nav aria-label="Result pages" className="ops-pager">
-          <button type="button" disabled={current === 0} onClick={() => setIndex(current - 1)} className={button}>Previous</button>
+          <button type="button" disabled={current === 0} onClick={() => changePage(current - 1)} className={button}>Previous</button>
           <span aria-live="polite">Page {current + 1} of {last + 1}</span>
-          <button type="button" disabled={current === last} onClick={() => setIndex(current + 1)} className={button}>Next</button>
+          <button type="button" disabled={current === last} onClick={() => changePage(current + 1)} className={button}>Next</button>
         </nav>
       )}
     </>

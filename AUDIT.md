@@ -1,5 +1,29 @@
 # HireOnyx security and reliability review
 
+## Public beta safeguards reviewed on 22 December 2026
+
+**Scope.** This review covered the working tree for draft PR #3. The tests used synthetic accounts, local PostgreSQL, in-memory object storage and simulated providers. The review did not access hosted records, secrets or operator logs.
+
+| Area | Observed in the code and local tests |
+| --- | --- |
+| Sign-in and reviewer access | The [API](backend/server.js) checks the session and a separate reviewer grant and unlock before serving review requests. [Pairing tests](backend/test/initial-reviewer.test.js) bind setup to the designated verified account and current login. [Access tests](backend/test/access-policy.test.js) cover deadline checks after lock waits and restricted database grants. |
+| Applications and skills | Both [application uploads](backend/src/routes/applications.routes.js) and [skills uploads](backend/src/routes/matching.routes.js) check the candidate's role, verified email and quota before buffering a PDF. [Download access](backend/src/controllers/applications.controller.js) is rechecked after object retrieval. The [scorer](backend/src/services/modelScorer.js) accepts only recognized skills, reserves a daily call before sending and falls back to local matching on failed validation. Provider accounts and billing settings remain unverified. |
+| PDF processing | Each [child process](backend/src/services/pdfProcess.js) receives an explicit environment and read permissions. On this Linux host, [tests inside both workers](backend/test/pdf-permissions.test.js) verified hard and soft limits of at most 6 CPU seconds for text extraction, 12 for rendering, 64 file descriptors and zero file and core dump sizes. The same tests checked that Node revoked bootstrap reads and add-on loading before the response. |
+| Memory monitoring | One failed read or incomplete process status could stop monitoring. The [watcher](backend/src/services/pdfWorkerLimits.js) now samples again after 50 ms and uses resident memory when the peak is unavailable. [Simulated samples](backend/test/pdf-limits.test.js) verify that 320 MiB is accepted, the next KiB triggers termination, and shutdown cancels the timer. |
+| Build inputs | [CI](.github/workflows/checks.yml) and [availability checks](.github/workflows/availability.yml) pin action revisions, request read-only repository contents and disable saved checkout credentials. All 482 resolved package entries in the reviewed npm locks used the HTTPS npm registry and supplied SHA-512 integrity values. Integrity metadata alone cannot establish package safety. |
+
+**Focused test run.** All 67 tests passed with zero skips on Linux, Node 24.24.0 and disposable PostgreSQL 17.12. These tests are part of the backend suite. To repeat the run, set `TEST_DATABASE_URL` to a database ending in `_test` on an isolated, disposable local cluster. The grant rehearsal requires that cluster's test superuser. Run from the repository root in Bash.
+
+```bash
+cd backend
+node --test --test-concurrency=1 \
+  test/{access-policy,admin,auth,initial-reviewer,production-release}.test.js \
+  test/{matching,matching-http,pdf-limits,pdf-permissions,pdf-process}.test.js \
+  test/{flatten,matching-pdf,submissions,resume-lifecycle}.test.js
+```
+
+**Host checks still needed.** Confirm that the deployment has executable `/usr/bin/prlimit` and readable process limits. Where those are unavailable the application retains its Node permissions, heap, pixel and wall-clock limits. Sampling requires readable process status and cannot prevent sudden memory exhaustion. Verify an enforced memory ceiling and outbound network isolation for the worker independently of the API. Arrange a separate assessment of the deployed service before relying on these controls for real applicant files.
+
 ## Startup and access follow-up on 22 December 2026
 
 - A 120-second client deadline did not handle an immediate gateway failure. [Client tests](frontend/src/lib/renderWake.ui.test.jsx) exercise the HTML loading page, connection failures, a delayed readiness response, cancellation, sign-out and uncertain uploads. [Server tests](backend/test/startup.test.js) check early port binding, transient database errors and denial of traffic until the restricted role passes preflight.

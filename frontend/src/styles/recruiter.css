@@ -49,6 +49,7 @@
 .hr-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; container: workspace / inline-size }
 .hr-heading, .hr-between, .hr-actions, .hr-list-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; justify-content: space-between }
 .hr-heading { gap: 10px 16px }
+.hr-company-form .hr-request-title { font-size: 1rem }
 .hr-heading > div:first-child { flex: 1 1 300px }
 .hr-heading p { color: var(--hr-muted); margin-top: 3px; max-width: 66ch }
 .hr-actions { justify-content: flex-end; gap: 10px }
@@ -112,7 +113,7 @@
   border-radius: 8px;
 }
 .hr-filters button[aria-pressed="true"] { color: var(--c-text); background: var(--hr-surface); border-color: var(--hr-line); box-shadow: 0 1px 2px #17181108 }
-.hr-filters button:hover { color: var(--c-text) }
+.hr-filters button:hover { color: var(--c-text); background: var(--c-s1) }
 .hr-filters button span { color: var(--hr-muted); font-size: 12px }
 .hr-search { display: flex; align-items: center; position: relative; flex: 1; max-width: 310px; margin-left: auto }
 .hr-search .material-symbols-outlined { position: absolute; left: 11px; font-size: 18px; color: var(--hr-muted); pointer-events: none }
@@ -217,7 +218,7 @@
 .hr-initials { flex: none; width: 38px; height: 38px; display: grid; place-items: center; background: var(--c-s2); color: var(--c-text); border-radius: 50%; font-size: 12px; font-weight: 570 }
 .hr-person .hr-view { justify-self: end }
 .hr-person .hr-view .material-symbols-outlined { font-size: 16px }
-.hr-person article:hover, .hr-volume[href]:hover { background: var(--c-s1) }
+article.hr-person:is(:hover,:focus-within), .hr-volume[href]:hover { background: var(--c-s1) }
 .hr-stage > span { border-radius: 6px; font-family: inherit; font-size: 12px; line-height: 16px; letter-spacing: -.01em; text-transform: none }
 .hr-inspector {
   position: fixed;
@@ -230,6 +231,8 @@
   background: var(--hr-surface);
   box-shadow: -8px 0 50px #10100e12;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 12rem;
 }
 .hr-inspector > :first-child { flex-shrink: 0; padding: var(--hr-pad) }
 .hr-inspector h2 { line-height: 1.3; font-size: 21px; font-weight: 620; letter-spacing: -.037em; margin-bottom: 6px }
@@ -305,7 +308,6 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
 .hr-charts section { padding: var(--hr-pad); display: grid; align-content: start; grid-template-columns: minmax(0, 1fr) }
 .hr-charts section + section { border-left: 1px solid var(--hr-line) }
 .hr-charts section > p { color: var(--hr-muted); font-size: 13px; margin-top: 5px }
-.hr-charts .hr-empty { padding: 16px 0 0 }
 .hr-bars { display: grid; gap: 16px; margin-top: 20px }
 .hr-bars > div { display: grid; align-items: center; gap: 12px; grid-template-columns: 80px minmax(0, 1fr) 32px 40px; font-size: 13px }
 .hr-bars strong, .hr-bars small { text-align: right; font-size: 13px }
@@ -428,6 +430,9 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   .hr-nav a { min-height: 60px; font-size: clamp(10px, 2.65vw, 12px); padding: 6px 0; flex-direction: column; justify-content: center; gap: 4px; border-radius: 0 }
   .hr-nav a[aria-current] { background: transparent }
   .hr-nav a .material-symbols-outlined { font-size: 22px }
+  .hr-nav a[aria-current] { box-shadow: inset 0 3px var(--signal) }
+  .hr-nav a:focus-visible { outline-offset: -3px }
+  .hiring :is(a,button,input,textarea,select,summary) { scroll-margin-bottom: calc(76px + env(safe-area-inset-bottom)) }
   .hr-short { display: inline }
   .hr-nav-label, .hr-long { display: none }
   .hr-content { gap: 12px }
@@ -444,13 +449,22 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
 }
 
 /* Workspace chrome shares both edges with the masthead. */
-.hr-resources,.hr-pattern {display:none}
+.hr-resources, .hr-pattern { display: none }
 @media (min-width:901px) {
   .hr-nav {background:var(--rail-bg);border:none;color:#fff}
   .hr-nav-inner {align-content:start;height:calc(100dvh - var(--bar-height));grid-template-rows:repeat(7,auto) minmax(0,1fr);overflow-y:auto}
   .hr-nav a:focus-visible {outline-color:#fff}
   .hr-nav-label {font-size:11px;text-transform:uppercase;color:#acacb3;letter-spacing:.085em;font-weight:580;padding:0 12px 6px}
-  .hr-nav a {color:#cdced2;font-size:14px;min-height:40px}
+  .hr-nav a { position: relative; color: #cdced2; font-size: .875rem; min-height: 40px }
+  .hr-nav a[aria-current]::before {
+    content: "";
+    position: absolute;
+    left: -10px;
+    height: 22px;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background: var(--signal);
+  }
   .hr-nav a[aria-current],.hr-nav a:hover {background:#343437;color:white}
   .hr-nav a[aria-current] .material-symbols-outlined {color:#ff784b}
   .hr-resources {display:grid;gap:3px;margin-top:12px;padding-top:14px;border-top:1px solid #ffffff1c}
@@ -461,6 +475,12 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
 .hr-heading .hr-primary {background:#ff5926;color:#20120b;border-color:#ef5022;font-weight:635}
 .hr-heading .hr-primary:not(:disabled):hover {background:#ff744c}
 .hr-content {align-content:start}
+.hr-activity-empty {
+  border-block: 1px solid var(--hr-line);
+  padding-block: 10px;
+  font-size: .875rem;
+  color: var(--hr-muted);
+}
 .hr-insights {display:grid;grid-template-columns:1.32fr 1fr;gap:14px}
 .hr-insights section {padding:10px var(--hr-pad) 12px;min-width:0}
 .hr-insights h2, .hr-quick h2 {font-size:17px}
@@ -497,20 +517,17 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
 .hr-quick .hr-link {margin-left:8px}
 .hr-quick .hr-search {max-width:100%}
 .hr-preview-link,.hr-apps a {display:flex;align-items:center;gap:11px;text-align:left}
-.hr-preview-link {min-height:42px}
+.hr-preview-link {min-height:42px; width:100%}
 .hr-preview-link[aria-expanded="true"]>.material-symbols-outlined {transform:rotate(180deg)}
 .hr-preview-link>.material-symbols-outlined {font-size:16px;color:var(--hr-muted)}
 .hr-preview-link:hover strong,.hr-apps a:hover {text-decoration:underline;text-underline-offset:3px}
-.hr-job-icon {width:34px;height:34px;flex:none;display:grid;place-items:center;background:#f1efff;border-radius:9px;color:#5847b0}
-.hr-job:nth-child(3n) .hr-job-icon {background:#fff0e5;color:#b74613}
-.hr-job:nth-child(3n + 1) .hr-job-icon {background:#dcf7ed;color:#10664b}
 .hr-preview-link .hr-identity {min-width:0;gap:1px}
 .hr-preview-link strong {font-size:14px;letter-spacing:-.018em;font-weight:610}
 .hr-preview-link .hr-identity>span {font-size:12px;color:var(--hr-muted)}
 .hr-apps a {gap:6px;min-height:38px;width:fit-content;font-variant-numeric:tabular-nums;font-size:13px;font-weight:570}
-.hr-apps a span:nth-child(2) {display:none}
+.hr-apps a span:first-child {display:none}
 .hr-apps a span:last-child {color:var(--hr-muted);font-size:13px}
-.hr-apps>span,.hr-apps a span:first-child {color:var(--hr-muted)}
+.hr-apps>span {color:var(--hr-muted)}
 .hr-job .hr-pause {font-size:13px;gap:5px;min-height:38px;padding:6px}
 .hr-job .hr-pause .material-symbols-outlined {font-size:16px}
 .hr-job .hr-status {padding:3px 8px;border-radius:14px}
@@ -532,7 +549,7 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   .hr-job .hr-actions {grid-column:3;grid-row:2;margin-top:0;justify-content:flex-end}
   .hr-apps {grid-column:1;grid-row:2}
   .hr-apps a {min-height:40px}
-  .hr-apps a span:nth-child(2) {display:inline}
+  .hr-apps a span:first-child {display:inline}
   .hr-apps>span {display:none}
   .hr-job-line .hr-submitted {grid-column:2;grid-row:2;margin:0}
   .hr-submitted span {display:none}
@@ -560,12 +577,12 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   .hr-split {grid-template-columns:38% auto;gap:6%}
   .hr-ring {max-width:113px}
   .hr-select {min-height:44px}
-  .hr-job-icon {display:none}
   .hr-preview-link {gap:4px}
   .hr-apps a span:last-child {display:none}
 }
 @container workspace (max-width:360px) {
-  .hr-apps a span:nth-child(2) {display:none}
+  .hr-apps a span:first-child {display:none}
+  .hr-apps a span:last-child {display:inline}
   .hr-job-line {column-gap:6px}
   .hr-activity h2 span {padding:2px 4px; margin:0}
   .hr-insights select {font-size:11px;padding-inline:2px}

@@ -1,6 +1,6 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { cities, jobsUrl } from '../lib/places';
-import CityPicture from '../components/jobs/CityPicture';
+import PlaceLink from '../components/jobs/PlaceLink';
 import Footer from '../components/layout/Footer';
 
 export default function Locations() {
@@ -10,23 +10,19 @@ export default function Locations() {
       <div className="hx-wrap hx-locations">
         <div className="hx-locateHead">
           <h1>Explore by location</h1>
-          <form onSubmit={event => {
+          <form role="search" aria-label="Search locations" onSubmit={event => {
             event.preventDefault();
             const city = event.currentTarget.elements.city.value.trim();
             if (city) navigate(jobsUrl('',city));
           }}>
             <span className="material-symbols-outlined" aria-hidden="true">location_on</span>
-            <input required name="city" pattern=".*\S.*" aria-label="City or region" placeholder="Enter any city or region" maxLength={100} />
-            <button className="hx-action">Find jobs</button>
+            <input required type="search" name="city" list="places" pattern=".*\S.*" aria-label="City or region" placeholder="Any city or region" maxLength={100} />
+            <datalist id="places">{cities.map(city => <option key={city} value={city} />)}</datalist>
+            <button type="submit" className="hx-action">Find jobs</button>
           </form>
         </div>
         <div className="hx-grid">
-          {cities.map(city => (
-            <Link className="hx-city" key={city} to={jobsUrl('',city)}>
-              <CityPicture city={city} />
-              <span>{city}<span className="material-symbols-outlined" aria-hidden="true">north_east</span></span>
-            </Link>
-          ))}
+          {cities.map(city => <PlaceLink city={city} key={city} />)}
         </div>
       </div>
       <Footer />

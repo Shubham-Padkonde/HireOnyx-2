@@ -33,13 +33,13 @@ function trustedEndpoint(provider, endpoint, region) {
 // Read only the bucket's own variables, never ambient AWS credentials.
 // Existing Railway deployments can omit RESUME_PROVIDER. Neon only supports
 // path-style S3 requests and uses a branch-scoped read/write credential.
-function createResumeBucket() {
+function createResumeBucket(env = process.env) {
   const {
     RESUME_PROVIDER: provider = 'railway',
     RESUME_BUCKET: Bucket, RESUME_REGION: region, RESUME_ENDPOINT: endpoint,
     RESUME_ACCESS_KEY_ID: accessKeyId, RESUME_SECRET_ACCESS_KEY: secretAccessKey,
     RESUME_FORCE_PATH_STYLE: pathStyle = provider === 'neon' ? 'true' : 'false',
-  } = process.env;
+  } = env;
   if (!['railway', 'neon'].includes(provider)) throw new Error('Set RESUME_PROVIDER to railway or neon.');
   if (!Bucket || !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(Bucket) ||
       !region || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(region) ||

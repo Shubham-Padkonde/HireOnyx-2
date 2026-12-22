@@ -4,14 +4,15 @@
 // Never connects to an existing database, object store or email provider.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { randomBytes, randomUUID } = require('node:crypto');
 const { once } = require('node:events');
 const http = require('node:http');
 const { buffer } = require('node:stream/consumers');
 const { disposableDatabase, host } = require('./disposable-pg');
-const { readFileSync, writeFileSync } = require('node:fs');
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { verifyRestoredFiles } = require('../src/db/check-restore');
+const { recoveredKey, verifyRestoredFiles } = require('../src/db/check-restore');
 const { resume } = require('./pdf-fixtures');
 const { loadResumeKey, encryptResume } = require('../src/services/resumeStorage');
 
@@ -83,7 +84,19 @@ async function verify(root, fixture) {
     assert.deepEqual(await verifyFiles(), { expected: 1, verified: 0, failed: 1 });
     const bytes = readFileSync(join(root, stored.id));
     assert.equal(bytes.length, stored.byte_count);
+    // A matching database reference and length are insufficient for recovery.
+    const damaged = Buffer.from(bytes);
+    damaged[damaged.length - 1] ^= 1;
+    await bucket.put(stored.id, damaged);
+    assert.deepEqual(await verifyFiles(), { expected: 1, verified: 0, failed: 1 });
+    // Authentication failures are internal errors. Never send partial PDF bytes.
+    const rejected = await download(fixture.seeker_id);
+    assert.equal(rejected.status, 500);
+    assert.deepEqual(JSON.parse(rejected.bytes), { success: false, error: 'Unable to complete the request.' });
+    await bucket.remove(stored.id);
     await bucket.put(stored.id, bytes);
+    const wrongKey = recoveredKey({ RESUME_KEY_BASE64: randomBytes(32).toString('base64') });
+    assert.deepEqual(await verifyRestoredFiles(pool, bucket, wrongKey, 1), { expected: 1, verified: 0, failed: 1 });
     assert.deepEqual(await verifyFiles(), { expected: 1, verified: 1, failed: 0 });
     await bucket.put(fixture.pending, readFileSync(join(root, fixture.pending)));
     assert.equal(await cleanupNext(app), true);
@@ -114,7 +127,27 @@ test('restore a synthetic database and private PDF with a restricted API login',
   const restore = process.env.RESTORE_FORMAT || 'cold';
   assert(['cold', 'custom'].includes(restore));
   t.diagnostic(restore === 'custom' ? 'Custom SQL archive into a fresh cluster' : 'Full cold PostgreSQL cluster copy');
-  await disposableDatabase({ seed, verify, restore });
+  // Keep the synthetic recovery key outside both the database and object
+  // directories. Drop the original setting before the backup is taken.
+  const keyDir = mkdtempSync(join(tmpdir(), 'hireonyx-key-'));
+  t.after(() => rmSync(keyDir, { recursive: true, force: true }));
+  const keyFile = join(keyDir, 'recovery');
+  await disposableDatabase({
+    restore,
+    seed: async (db, root, users) => {
+      const fixture = await seed(db, root, users);
+      const encoded = Buffer.from(process.env.RESUME_ENCRYPTION_KEY, 'hex').toString('base64');
+      writeFileSync(keyFile, encoded, { mode: 0o600, flag: 'wx' });
+      delete process.env.RESUME_ENCRYPTION_KEY;
+      return fixture;
+    },
+    verify: async (root, fixture) => {
+      assert.throws(require('../server').createApp, /RESUME_ENCRYPTION_KEY/);
+      process.env.RESUME_KEY_BASE64 = readFileSync(keyFile, 'utf8');
+      require('../serve-public').configureResumeKey(process.env);
+      await verify(root, fixture);
+    },
+  });
 });
 
 test('private owner provisioning requires one verified production reviewer and invalidates old sessions once', async () => {

@@ -13,7 +13,7 @@ import Enrollment from './admin/Enrollment';
 import '../styles/admin.css';
 
 const sections = {
-  overview: ['Overview', 'space_dashboard', 'Check pending requests and investigate safety concerns.'],
+  overview: ['Overview', 'space_dashboard', 'Review company access, job listings and safety reports.'],
   recruiters: ['Recruiters', 'group', 'Confirm hiring authority separately for each company.'],
   jobs: ['Jobs', 'work_outline', 'Check the employer, responsibilities and hiring terms before publication.'],
   reports: ['Reports', 'outlined_flag', 'Treat claims and links as untrusted. Keep reporter information private.'],
@@ -101,12 +101,12 @@ function Unlock({ email }) {
 
 function Overview({ data }) {
   const queues = [
-    ['recruiters', 'Company requests', data.pending_recruiters, 'Review requests', 'var(--signal)'],
-    ['jobs', 'Pending jobs', data.pending_jobs, 'Review jobs', 'var(--ops-blue)'],
-    ['reports', 'Pending reports', data.pending_reports, 'Investigate reports', 'var(--ops-green)'],
+    ['recruiters', 'Company requests', data.pending_recruiters, 'Review requests'],
+    ['jobs', 'Pending jobs', data.pending_jobs, 'Review jobs'],
+    ['reports', 'Pending reports', data.pending_reports, 'Investigate reports'],
   ];
-  const total = queues.reduce((sum, row) => sum + (row[2] ?? 0), 0);
-  const share = count => total ? (count ?? 0) / total * 100 : 0;
+  const total = queues.every(([, , count]) => Number.isInteger(count))
+    ? queues.reduce((sum, [, , count]) => sum + count, 0) : null;
   const totals = [
     ['Recruiter accounts', data.recruiter_accounts, 'recruiters', 'group'],
     ['Disabled accounts', data.disabled_accounts, 'recruiters?status=disabled', 'person_off'],
@@ -122,31 +122,19 @@ function Overview({ data }) {
   return (
     <div className="ops-summary">
       <section>
-        <h2 className="ops-subhead">Review queue</h2>
-        <div className="ops-panel ops-overview">
-          <div className="ops-ring">
-            <svg viewBox="0 0 120 120" aria-hidden="true" fill="none" strokeWidth="9">
-              <circle cx="60" cy="60" r="53" stroke="var(--c-s2)" />
-              {queues.map(([key,,count,,color], i) => {
-                const offset = queues.slice(0, i).reduce((sum, row) => sum + share(row[2]), 0);
-                const width = share(count);
-                return width > 0 && <circle key={key} cx="60" cy="60" r="53" transform="rotate(-90 60 60)"
-                  stroke={color} pathLength="100" strokeDasharray={width + ' 100'} strokeDashoffset={-offset} />;
-              })}
-            </svg>
-            <strong>{total}</strong>
-            <span>Awaiting review</span>
-          </div>
-          <div className="ops-links">
-            {queues.map(([key, name, count, label, color]) => (
-              <Link key={key} to={'/admin/' + key + '?status=pending'} aria-label={[name, count, label].join(' ')}>
-                <i style={{ background: color }} aria-hidden="true" />
-                <h3>{name}</h3>
-                <strong>{count ?? '—'}</strong>
-                <span>{label} <Icon name="arrow_forward" /></span>
-              </Link>
-            ))}
-          </div>
+        <div className="ops-queue-title">
+          <h2 className="ops-subhead">Review queue</h2>
+          {total !== null && <span>{total ? total + ' pending' : 'No pending reviews'}</span>}
+        </div>
+        <div className="ops-panel ops-links">
+          {queues.map(([key, name, count, label]) => (
+            <Link key={key} to={'/admin/' + key + '?status=pending'} data-pending={count > 0}
+              aria-label={[name, count ?? 'Count unavailable', count === 0 ? 'View queue' : label].join(' ')}>
+              <h3>{name}</h3>
+              <strong>{count ?? '—'}</strong>
+              <span>{count === 0 ? 'View queue' : label}<Icon name="arrow_forward" /></span>
+            </Link>
+          ))}
         </div>
       </section>
       <section>
@@ -276,12 +264,12 @@ export default function Admin() {
             <Icon name={theme.dark ? 'light_mode' : 'dark_mode'} />
           </button>}
           {adminActive && (
-            <button type="button" onClick={() => lockAdmin()} className="ops-btn" aria-label="Lock admin" title="Lock admin">
+            <button type="button" onClick={() => lockAdmin()} className="ops-btn" aria-label="Lock admin">
               <Icon name="lock" /><span>Lock admin</span>
             </button>
           )}
           <button type="button" onClick={() => { logout(); navigate('/', { replace: true }); }}
-            className="ops-quiet" aria-label="Sign out" title="Sign out">
+            className="ops-quiet" aria-label="Sign out">
             <Icon name="logout" /><span>Sign out</span>
           </button>
         </div>

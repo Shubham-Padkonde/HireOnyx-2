@@ -23,7 +23,7 @@ function RadioGroup({ label, options, value, onChange }) {
   );
 }
 
-export default function JobFilters({ filters, onChange, reset }) {
+export default function JobFilters({ filters, onChange, reset, active }) {
   const city = knownPlace(filters.location);
   const normalize = text => text === 'Bengaluru' ? 'bangalore' : text.toLowerCase();
   const locations = [['','All locations'], ...['Remote', ...cities.slice(0,-1)].map(text =>
@@ -39,7 +39,7 @@ export default function JobFilters({ filters, onChange, reset }) {
 
   return (
     <div className="hx-filters">
-      <div><h2>Filters</h2><button onClick={reset}>Reset all</button></div>
+      <div><h2>Filters</h2><button disabled={!active} onClick={reset}>Reset all</button></div>
       <RadioGroup label="Role" options={roles} value={filters.role}
         onChange={role => onChange({ ...filters, role })} />
       <fieldset>

@@ -30,6 +30,12 @@ When an alert fires, the message contains a generic prompt to inspect the operat
 
 The standalone CLI runs only on explicit invocation. The API also runs a traffic-triggered check as described below. For continuous coverage, configure a private scheduler and independent alerting on missed runs and nonzero exit status. Confirm the costs and data handling first. The same email service may be unavailable during the incident. A database outage prevents snapshot generation. Do not rely on this command alone for short incidents, external delivery failures, identity verification or incident forensics.
 
+## External availability check
+
+After merge to `master`, the [Public beta availability workflow](.github/workflows/availability.yml) runs every six hours in the original public repository. Under **Actions → Public beta availability**, choose **Run workflow** on `master` for a manual check or **Disable workflow** to opt out. A pull request runs only the offline tests. The probe makes anonymous GET requests to the Render beta’s health and login pages and allows two minutes for a cold start. It checks the timestamp and the expected application script reference. It never submits a form or fetches applicant data. A pass does not verify sign-in, database reads, email delivery or file recovery.
+
+Watch the repository and enable **System → Actions → Email** in [GitHub notification settings](https://github.com/settings/notifications). GitHub offers [failure-only notifications](https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-github-actions-notifications). Confirm the monitored operator receives them. [Scheduled runs](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) notify the last person who changed the cron expression. Runs can be delayed or dropped, and GitHub disables public schedules after 60 days of repository inactivity. Review the run history for missed checks. Short outages may go undetected.
+
 ## Triage signals
 
 These thresholds are starting points for a small demo. Tune them against normal activity before a wider rollout. The checks never suspend accounts, change approvals, retry messages or delete files.

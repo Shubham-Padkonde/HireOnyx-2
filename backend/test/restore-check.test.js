@@ -1,9 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomUUID, randomBytes, createSecretKey } = require('node:crypto');
-const { verifyRestoredFiles } = require('../src/db/check-restore');
+const { verifyRestoredFiles, recoveredKey } = require('../src/db/check-restore');
 const { encryptResume } = require('../src/services/resumeStorage');
 const { resume } = require('./pdf-fixtures');
+
+test('recovery accepts the original Render key format or hex, rejects ambiguity and preserves inputs', () => {
+  const raw = randomBytes(32);
+  const encoded = Object.freeze({ RESUME_KEY_BASE64: raw.toString('base64') });
+  const hex = { RESUME_ENCRYPTION_KEY: raw.toString('hex') };
+  assert.ok(recoveredKey(encoded).equals(recoveredKey(hex)));
+  for (const env of [
+    {}, { ...encoded, ...hex }, { ...encoded, JWT_SECRET: encoded.RESUME_KEY_BASE64 },
+    { RESUME_KEY_BASE64: Buffer.alloc(32).toString('base64') },
+    { RESUME_KEY_BASE64: encoded.RESUME_KEY_BASE64.slice(0, -1) },
+  ]) assert.throws(() => recoveredKey(env));
+});
 
 test('restore check rejects missing links and limits object reads before touching the bucket', async () => {
   const row = { id: randomUUID(), resume_object_id: randomUUID(), byte_count: 8_000_000 };

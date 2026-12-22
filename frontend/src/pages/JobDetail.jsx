@@ -72,7 +72,7 @@ function SkeletonDetail() {
     <div className="hx-wrap py-6 animate-pulse">
       <div className="h-4 bg-surface-container-high rounded w-40 mb-8" />
       <div className="flex items-center gap-4 mb-6">
-        <div className="w-11 h-11 rounded-lg bg-surface-container-high flex-shrink-0" />
+        <div className="size-11 rounded-lg bg-surface-container-high flex-shrink-0" />
         <div className="space-y-2 flex-1">
           <div className="h-3 bg-surface-container-high rounded w-28" />
           <div className="h-7 bg-surface-container-high rounded max-w-72" />
@@ -148,13 +148,13 @@ function Listing({ id, reload }) {
 
   if (!job) return (
     <div className="hx-wrap py-8">
-      <h2 className="font-bold text-[22px] text-text-primary mb-2">
+      <h1 className="font-bold text-[1.375rem] text-text-primary mb-2">
         {error?.status === 404 ? 'Job unavailable' : 'We couldn’t load this job'}
-      </h2>
+      </h1>
       <p className="text-text-secondary mb-8" role="alert">{error?.message || 'Please try again.'}</p>
       {error?.status !== 404 && <button type="button" className="hx-action mb-4" onClick={reload}>Try again</button>}
       <Link to="/jobs"
-        className="inline-flex items-center gap-2 h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all">
+        className="inline-flex items-center gap-2 h-10 px-5 bg-primary-container text-white font-semibold text-[.875rem] rounded-lg hover:opacity-90 active:scale-[0.98] transition-colors">
         Browse all roles
       </Link>
     </div>
@@ -162,7 +162,7 @@ function Listing({ id, reload }) {
 
   if (staleAction || (verifiedSeeker && !hasRevision)) return (
     <section className="hx-wrap py-8">
-      <h1 className="font-bold text-[22px] text-text-primary mb-2">
+      <h1 className="font-bold text-[1.375rem] text-text-primary mb-2">
         {staleAction ? 'This listing has changed' : 'We couldn’t confirm this listing'}
       </h1>
       <p role="alert" className="text-text-secondary mb-4">

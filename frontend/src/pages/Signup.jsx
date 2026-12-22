@@ -50,14 +50,16 @@ function Registration({ from }) {
       setRemaining(seconds);
       if (!seconds) clearInterval(timer);
     }, 1000);
-    const expiry = challenge.expiresAt && setTimeout(() => {
+    return () => clearInterval(timer);
+  }, [challenge, recovery]);
+
+  useEffect(() => {
+    if (!challenge?.expiresAt || recovery) return;
+    const expiry = setTimeout(() => {
       setExpired(true);
       setError('');
     }, Math.max(0, challenge.expiresAt - Date.now()));
-    return () => {
-      clearInterval(timer);
-      clearTimeout(expiry);
-    };
+    return () => clearTimeout(expiry);
   }, [challenge, recovery]);
 
   useEffect(() => {

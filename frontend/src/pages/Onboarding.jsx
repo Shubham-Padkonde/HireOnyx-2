@@ -15,7 +15,7 @@ const labels = { pending: 'Pending review', approved: 'Approved', rejected: 'Rej
 
 function Companies({ access, reload }) {
   const { memberships, email_verified: verified } = access;
-  const approved = approvedCompanies(access);
+  const approved = new Set(approvedCompanies(access));
   const [editing, setEditing] = useState(memberships.length ? null : 'new');
 
   function submitted() {
@@ -41,14 +41,14 @@ function Companies({ access, reload }) {
         </div>
       )}
       {memberships.map(link => {
-        const active = approved.includes(link);
+        const active = approved.has(link);
         const needsReview = link.review_status === 'approved' && !active;
         const retry = needsReview || ['rejected', 'revoked'].includes(link.review_status);
         return (
           <article key={link.membership_id} className="hr-panel hr-pad hr-company">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h3 className="text-[16px] font-semibold text-text-primary"><bdi>{link.company}</bdi></h3>
+                <h3 className="text-[1rem] font-semibold text-text-primary"><bdi>{link.company}</bdi></h3>
                 <p className="text-body-sm text-text-secondary">{link.position && `${link.position} · `}Submitted {formatDate(link.submitted_at)}</p>
               </div>
               <span className={`rounded-full px-3 py-1 text-body-sm font-medium ${active ? 'bg-score-high-bg text-score-high-text' : retry ? 'bg-surface-container-low text-error' : 'bg-score-mid-bg text-score-mid-text'}`}>

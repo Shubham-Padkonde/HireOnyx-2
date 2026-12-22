@@ -34,7 +34,15 @@ export function Metrics({ items }) {
   );
 }
 
-export function Filters({ options, active, onChange, search, onSearch, label, placeholder, reload, disabled }) {
+export function RefreshButton({ reload, disabled }) {
+  return (
+    <button type="button" className="hr-btn hr-small hr-icon" onClick={reload} disabled={disabled} aria-label="Refresh">
+      <Glyph>refresh</Glyph>
+    </button>
+  );
+}
+
+export function Filters({ options, active, onChange, search, onSearch, searchRef, label, placeholder, reload, disabled }) {
   return (
     <div className="hr-tools">
       {options && (
@@ -55,13 +63,16 @@ export function Filters({ options, active, onChange, search, onSearch, label, pl
       )}
       <label className="hr-search">
         <Glyph>search</Glyph>
-        <input type="search" aria-label={label} placeholder={placeholder || label} value={search}
+        <input ref={searchRef} type="search" aria-label={label} placeholder={placeholder || label} value={search}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing && search) {
+              event.preventDefault();
+              onSearch('');
+            }
+          }}
           onChange={e => onSearch(e.target.value)} />
       </label>
-      <button type="button" className="hr-btn hr-small hr-icon" onClick={reload} disabled={disabled}
-        aria-label="Refresh" title="Refresh">
-        <Glyph>refresh</Glyph>
-      </button>
+      <RefreshButton reload={reload} disabled={disabled} />
     </div>
   );
 }
