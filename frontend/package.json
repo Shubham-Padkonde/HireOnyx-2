@@ -2,7 +2,7 @@
   "name": "hireonyx-frontend",
   "private": true,
   "version": "1.0.0",
-  "description": "HireOnyx technical hiring demo",
+  "description": "HireOnyx job search, applications and hiring workspace",
   "type": "module",
   "scripts": {
     "dev": "vite",

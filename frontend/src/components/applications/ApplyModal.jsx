@@ -25,6 +25,7 @@ function TextField({ id, label, limit, value, onChange, ...props }) {
 }
 
 export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }) {
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
   const [coverLetter, setCoverLetter] = useState('');
   const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -108,11 +109,14 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
                 disabled={loading || checkBeforeRetry} value={coverLetter} onChange={setCoverLetter} limit={MAX_COVER}
                 placeholder="What would you like the hiring team to know?" />
               <p className="ap-note">
-                <strong>Use fictional details.</strong> The recruiter can see your name, email, cover letter and Resume.
+                <strong>{staging ? 'Use fictional details.' : 'Leave out bank details and ID numbers.'}</strong>{' '}
+                The recruiter can see your name, email, cover letter and Resume.
                 We store an encrypted, image-only PDF without clickable links, selectable text or file metadata.
               </p>
               <p className="ap-note">
-                We’ll email your verified address when you apply and when your status changes.
+                {staging
+                  ? 'Application receipts and status updates go to the staging owner’s inbox.'
+                  : 'We’ll email your verified address when you apply and when your status changes.'}
               </p>
             </div>
             <footer className="ap-actions">

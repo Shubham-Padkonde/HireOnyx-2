@@ -1,12 +1,14 @@
 # HireOnyx
 
-HireOnyx is a technical hiring demo built with React 19, Express 5 and PostgreSQL. Use a controlled test inbox and fictional profiles, jobs and Resumes. A recruiter confirms their email and requests permission for a specific company. An administrator checks hiring authority and reviews each job separately. Candidates confirm their own address before comparing skills, applying or reporting a listing. They can view and withdraw their own submissions even after a job closes.
+HireOnyx is a hiring platform built with React 19, Express 5 and PostgreSQL. A recruiter confirms their email and requests permission for a specific company. An administrator checks hiring authority and reviews each job separately. Candidates confirm their own address before comparing skills, applying or reporting a listing. They can view and withdraw their own submissions even after a job closes.
 
 [Security and reliability review](AUDIT.md) · [Before going live](LAUNCH.md) · [Review findings and rollout checklist](REVIEW.md) · [Database schema](backend/src/db/schema.sql) · [Restricted database role](backend/src/db/runtime-grants.sql)
 
 [Operations and retention](OPERATIONS.md) · [Recovery and load testing](RESTORE.md) · [Password screening](backend/PASSWORD_SCREENING.md)
 
 Company verification expires after 180 days. Renewing it requires new listing reviews. Candidates must read the current version before submitting a PDF or a report. If the listing changes, review the new terms before submitting again.
+
+The regular frontend build contains public registration and recruiter onboarding. The separate invited build uses an operator-controlled inbox, fictional records and a visible staging notice. Keep its database, accounts and private storage isolated. [Check the public deployment](LAUNCH.md#public-release-checks) before accepting real applications.
 
 ## Run locally
 

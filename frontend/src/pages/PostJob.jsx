@@ -182,7 +182,10 @@ function RoleForm({ companies, initialCompany, job }) {
 
   return (
     <>
-      <Heading title={job ? 'Edit and resubmit' : 'Post a new role'} description="Use fictional job details for this demo. Required fields are marked with an asterisk.">
+      <Heading title={job ? 'Edit and resubmit' : 'Post a new role'}
+        description={import.meta.env.VITE_STAGING_ACCESS === 'true'
+          ? 'Use fictional job details. Required fields are marked with an asterisk.'
+          : 'We review each listing before it goes live. Required fields are marked with an asterisk.'}>
         <Link to="/recruiter/onboarding" className="hr-link">Manage company access <Glyph>arrow_outward</Glyph></Link>
       </Heading>
       {job?.review_reason && <p className="hr-feedback"><strong>Reviewer feedback</strong><br /><bdi>{job.review_reason}</bdi></p>}

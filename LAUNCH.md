@@ -1,10 +1,28 @@
 # HireOnyx staging and launch checklist
 
-Use a private staging deployment with fictional data first. The review branch is a demo. Keep the public application closed to real Resumes until the following checks pass. A passing local suite does not verify your hosting, backups, DNS or inbox delivery.
+Use the invited staging deployment with fictional data first. Public pages and approved listings are visible to visitors. Keep real Resumes out of staging. A passing local suite does not verify hosting, backups, DNS or inbox delivery.
 
 For free staging, use a separate Vercel preview, one Render Free web service, a dedicated Neon Free project for PostgreSQL and private object storage, and Resend Free for one test inbox. Keep existing Railway services and billing unchanged. The Railway instructions below apply only to deployments that already have an eligible Free workspace.
 
 Leave paid add-ons, external AI, overages and always-on services disabled. These plans suit a low-traffic demo. A sender domain may cost money and no provider guarantees permanent free capacity.
+
+## Public release checks
+
+Merging code can trigger a host deployment. Check the production branch settings first and keep traffic closed until you have verified both services. Preserve the previous frontend, API revision and database backup for rollback.
+
+1. Provision an independent production database and private bucket. Use the current schema and restricted grants in section 3. Leave the staging database intact. Never promote a staging snapshot or copy invitations, demo listings, application files or authentication secrets into production. For an existing service, rehearse a separate migration of authorized records and their matching file keys.
+2. Select the production API and web origins. The checked-in frontend policy still names the earlier Railway origin. Confirm the actual public API is operational and under your control before using it. If it changes, replace the exact `connect-src` origin in `frontend/vercel.json` and set `VITE_BACKEND_URL` to the same value. Keep `FRONTEND_URL` on the server set to the public web origin for email links. Never point the public build at the invited API.
+3. Use independent signing and encryption keys, a verified sender and an independent reviewer with a verified mailbox and authenticator. Remove every `STAGING_*` setting and `VITE_STAGING_ACCESS` entirely. Use `NODE_ENV=production` on the API. The normal build rejects staging-only content. The invited build retains its own banner, setup flow and search engine exclusion.
+4. After provisioning the reviewer, run these commands from the repository root with the respective service environments. Keep service secrets off the frontend host.
+
+   ```sh
+   npm run check:production --prefix backend
+   npm run check:hosting --prefix backend
+   npm run build --prefix frontend
+   ```
+
+   The first check reads the restricted database and checks settings, known invitation and sample markers, and reviewer configuration. It sends no mail and removes no data. Inspect data provenance separately. The second checks private storage with a temporary encrypted object. The last creates the public frontend. Deploy that build with the reviewed API and verify the job feed, sign-in gates, admin unlock and independent email delivery before opening intake.
+5. Confirm a privacy contact, retention schedule, deletion and recovery procedures, operational alerts and incident ownership. Verify independent restore, PDF isolation and expected capacity. Leave external AI off until provider privacy and spending settings are approved. If a check fails, keep traffic closed and restore the previous compatible services. Never run a destructive database rollback automatically.
 
 ## 1. Protect existing accounts and data
 

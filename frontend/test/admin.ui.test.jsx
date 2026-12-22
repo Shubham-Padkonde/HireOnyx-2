@@ -116,6 +116,23 @@ test('reviewers confirm the checked work mailbox and independent hiring authorit
   }]]);
 });
 
+test('invited reviews distinguish a shared inbox exercise from a real employer check', async () => {
+  vi.stubEnv('VITE_STAGING_ACCESS', 'true');
+  try {
+    const user = userEvent.setup();
+    request.mockResolvedValue({ recruiters: [account] });
+    renderPage('/recruiters');
+    const dialog = await open(user, 'Review company');
+    expect(dialog.getByText(/uses a shared inbox/)).toBeTruthy();
+    expect(dialog.getByLabelText(/role and authority for the fictional company/).required).toBe(true);
+    expect(dialog.getByLabelText('Confirm work email').required).toBe(true);
+    expect(dialog.queryByLabelText(/independently confirmed/)).toBeNull();
+    expect(writes()).toHaveLength(0);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 test('own company and job controls are absent and other reviewer accounts are protected', async () => {
   request.mockResolvedValueOnce({ recruiters: [
     { ...account, id: reviewer.id, is_reviewer: true },

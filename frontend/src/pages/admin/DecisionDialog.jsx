@@ -45,20 +45,25 @@ function decisionChoices({ type, item, recruiter }) {
 }
 
 function ApprovalFields({ selection, workEmail, setWorkEmail }) {
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
   if (selection.type === 'job') {
     return (
       <>
         <p>{selection.item.is_active ? 'Approving this open job makes it public.' : 'This listing stays hidden until the recruiter resumes it.'}</p>
         <label className="ops-check">
           <input type="checkbox" className="mt-1" required />
-          I reviewed the full listing and confirmed the role belongs to this company.
+          {staging
+            ? 'I reviewed the full listing and confirmed this fictional role matches the approved staging company.'
+            : 'I reviewed the full listing and confirmed the role belongs to this company.'}
         </label>
       </>
     );
   }
   return (
     <>
-      <p>The account holder confirmed this mailbox. Verify the hiring authorization using a source independent of the submitted information.</p>
+      <p>{staging
+        ? 'This invited account uses a shared inbox. Check the recruiter and company against the planned exercise. This approval applies only to fictional data.'
+        : 'The account holder confirmed this mailbox. Verify the hiring authorization using a source independent of the submitted information.'}</p>
       <label className="block">
         Confirm work email
         <input type="email" required maxLength={254} value={workEmail} autoComplete="off"
@@ -66,7 +71,9 @@ function ApprovalFields({ selection, workEmail, setWorkEmail }) {
       </label>
       <label className="ops-check">
         <input type="checkbox" className="mt-1" required />
-        I independently confirmed this recruiter’s hiring authority for this company.
+        {staging
+          ? 'I checked this invited recruiter’s role and authority for the fictional company in this exercise.'
+          : 'I independently confirmed this recruiter’s hiring authority for this company.'}
       </label>
       <p className="text-text-secondary text-body-sm">Approval lasts up to 180 days. Each listing needs separate review, including jobs returned for approval after renewal.</p>
     </>

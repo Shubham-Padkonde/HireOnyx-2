@@ -1,35 +1,63 @@
 import '../styles/auth.css';
 import { Link } from 'react-router-dom';
 
+const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
+
 const sections = [
-  ['Accounts', 'Use a fictional name, a test inbox you control and a unique password. The server stores your profile and a password hash. We count sign-in attempts and limit them to ten per account in five minutes. Signing in successfully, changing your password or resetting it clears the count.'],
-  ['Email and account recovery', 'HireOnyx uses an email provider such as Resend to deliver verification and password reset codes. The provider processes the recipient address and message. HireOnyx stores a digest of each code and tracks requests and attempts. Password reset signs you out everywhere. Never share a code with a recruiter or administrator.'],
-  ['Recruiter verification', 'Administrators can review the recruiter’s name, email, position, company, website and supporting text. Use fictional evidence. Never include IDs, private documents or access codes. We record access to the admin panel, decisions and reasons. Company approval lasts up to 180 days. When it expires, recruiters lose access to applicants for that company and must reapply. Previously approved jobs need individual review again.'],
-  ['Job listings', 'Administrators check company access and each submitted job separately. Anyone can read the details of open, approved jobs. Keep contact and personal details out of listings.'],
-  ['Resume files', 'When you apply, HireOnyx converts your uploaded pages into an image-only PDF, encrypts the copy and discards the original. The copy preserves the visible page content. It has no clickable links, selectable text or original file metadata. Optional skill matching is separate. It processes a text-based PDF in memory, returns detected skills and discards the file.'],
-  ['Skills and matching', 'For keyword matches, your browser sends skill names and job IDs to HireOnyx. If you choose an AI comparison, HireOnyx may send recognized skill names from both lists to OpenRouter and its model provider. Their own data policies apply. The model request excludes your name, account ID, Resume text and job description. The server can reuse the numeric result for up to ten minutes. Recruiters do not receive these scores.'],
-  ['Applications', 'You and the authorized recruiter for that role can download your Resume. Older applications may display previously submitted text instead. The recruiter can see your name, email and optional cover letter, and can update the application status. In My Applications you can view and permanently withdraw a submission. Withdrawal immediately removes the application and cover letter and ends access to the Resume. We queue the encrypted file for deletion from private storage and retry if storage is unavailable. Backups and copies already seen or saved by a recruiter may remain.'],
-  ['Application emails', 'Confirm your email before applying or reporting a listing. We send a receipt and status updates to your verified address. These messages can include the date and decision status. They exclude Resumes and cover letters. The latest status is always available under My Applications. Withdrawing cannot recall email that has already been sent.'],
-  ['Safety reports', 'HireOnyx stores your account ID, the listing, category, optional description and review decision. The admin queue excludes your contact details, and recruiters do not receive the report. A removal reason may be shared with the recruiter. Leave identifying details out of the report.'],
-  ['Retention', 'Signing out does not erase submitted data. Staging uses manual deletion. You can withdraw an application at any time. If an operator enables scheduled cleanup, a selected or rejected application may be deleted after a configured period from the final decision. Cleanup skips applications still under review. It removes the application, cover letter and stored notifications and queues the private PDF for deletion. Backups, downloaded copies and delivered emails may remain. This demo has no automatic deletion schedule for accounts, company evidence, reports or review records.'],
-  ['Browser sessions', 'Your session lasts up to one hour. Refreshing or leaving HireOnyx in this tab clears your sign-in and unsaved drafts. Signing out asks the server to revoke all your sessions. Only your light or dark theme preference is saved in browser storage.'],
+  ['Accounts',
+    'HireOnyx stores your name, email address, account role and a password hash. We use these details to sign you in and check which records you can access. We count sign-in attempts and limit them to ten per account in five minutes. A successful sign-in, password change or reset clears the count.'],
+  ['Email and account recovery',
+    'Our email provider, such as Resend, processes the recipient address and message to deliver verification codes, password resets and application updates. We store a digest of each code and track requests and attempts. Resetting your password signs you out everywhere. Never share a code with a recruiter or administrator.',
+    staging && 'Messages for the invited recruiter and candidate accounts go to the staging owner’s inbox.'],
+  ['Recruiter verification',
+    'Administrators review the recruiter’s name, work email, position, company, website and evidence of hiring authority. We record admin access, decisions and reasons. Company approval lasts up to 180 days. When it expires, the recruiter loses access to applicants for that company and must reapply. Each job needs a new review.',
+    staging ? 'Use fictional evidence only. Never include IDs, private documents or access codes.' : 'Leave IDs, private documents and access codes out of your evidence.'],
+  ['Job listings',
+    'Administrators review each job separately. Anyone can see an open, approved listing. Keep personal details and contact information out of public listings.'],
+  ['Resume files',
+    'When you apply, HireOnyx turns your Resume into an image-only PDF. We encrypt that copy, store it privately and discard the original file. The copy shows everything visible on each page. It has no clickable links, selectable text or original file metadata.',
+    'For optional skill matching, HireOnyx reads a text-based PDF in memory, returns the detected skills and discards the file. This step does not submit an application.'],
+  ['Skills and matching',
+    'For a keyword comparison, your browser sends skill names and job IDs to HireOnyx. Recruiters do not receive your scores.',
+    staging
+      ? 'External AI comparisons are disabled on staging.'
+      : 'If AI comparison is available and you choose it, HireOnyx may send recognized skill names from both lists to OpenRouter and its model provider. Their data policies apply. The request excludes your name, account ID, Resume text and job description. HireOnyx can reuse the score for up to ten minutes.'],
+  ['Applications',
+    'You and the recruiter who posted the job can download your Resume. The recruiter needs current company and job approval to access your application. They can see your name, email address and optional cover letter and update your status. Older submissions may show previously submitted text.',
+    'To remove a submission, open My Applications, choose View submission and select Withdraw application. Confirming permanently removes the application, cover letter and stored notification records. It ends access to the Resume and queues the private PDF for deletion. We retry if storage is unavailable. Backups, recruiter downloads and emails already sent may remain.'],
+  ['Application emails',
+    staging
+      ? 'Application receipts and status updates go to the staging owner’s inbox. They can include the submission date and decision status. They exclude Resumes and cover letters. Check My Applications for the latest status.'
+      : 'Confirm your email before applying or reporting a listing. We send a receipt and status updates to your verified address. These messages can include the submission date and decision status. They exclude Resumes and cover letters. Check My Applications for the latest status.'],
+  ['Safety reports',
+    'We store your account ID, the listing, report category, optional description and review decision. The admin queue omits your contact details. Recruiters may see the reason for removing a listing. They do not receive the report itself. Leave identifying details out of your description.'],
+  ['Retention',
+    staging
+      ? 'Staging uses manual deletion. You can withdraw your application even after a job closes.'
+      : 'You can withdraw your application even after a job closes. Automatic removal is off by default. If enabled, it applies to selected or rejected applications after a set period from the final decision. It skips pending and reopened applications and uses the same deletion process as withdrawal.',
+    'Signing out leaves your records in place. HireOnyx has no automatic deletion schedule for accounts, company evidence, reports or review records.'],
+  ['Browser sessions',
+    'A session lasts up to one hour. Reloading or leaving the site clears your sign-in and unsaved drafts in that tab. Signing out asks the server to revoke all your sessions. HireOnyx saves your light or dark theme preference in browser storage.'],
 ];
 
 export default function Privacy() {
   return (
     <article className="auth-privacy">
       <header>
-        <h1 className="auth-title">How the demo uses data</h1>
-        <p className="auth-description">Use fictional details only. Keep real Resumes and personal information out of this demo.</p>
+        <h1 className="auth-title">{staging ? 'How the demo uses data' : 'How HireOnyx uses your data'}</h1>
+        <p className="auth-description">{staging
+          ? 'Use fictional details only. Keep real Resumes and personal information out of this demo.'
+          : 'See who can read your application, how we handle your Resume and what happens when you withdraw.'}</p>
       </header>
       <nav aria-label="Privacy topics">
         {sections.map(([title], i) => <a key={title} href={`#topic-${i + 1}`}>{title}</a>)}
       </nav>
       <div className="auth-topics">
-        {sections.map(([title, text], i) => (
+        {sections.map(([title, text, detail], i) => (
           <section key={title} id={`topic-${i + 1}`} tabIndex={-1}>
             <h2 className="auth-subtitle">{title}</h2>
             <p>{text}</p>
+            {detail && <p>{detail}</p>}
           </section>
         ))}
         <Link to="/" className="auth-link">Back to HireOnyx</Link>

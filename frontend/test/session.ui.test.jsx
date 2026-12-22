@@ -5,6 +5,8 @@ import { Toaster } from 'react-hot-toast';
 import { MemoryRouter } from 'react-router-dom';
 import AuthProvider from '../src/context/AuthProvider';
 import { useAuth } from '../src/context/AuthContext';
+import { ThemeContext } from '../src/context/ThemeContext';
+import Navbar from '../src/components/layout/Navbar';
 import { api, clearToken, getToken, getAdminToken, request, setToken, setAdminToken } from '../src/lib/api';
 import Home from '../src/pages/Home';
 
@@ -60,7 +62,8 @@ test('responses from an earlier session can neither deliver data nor expire the 
   } finally { window.removeEventListener('hireonyx:expired', expired); }
 });
 
-test('the home page labels its interactive example and distinguishes a failed list from an empty list', async () => {
+test('the invited home page labels its interactive example and distinguishes a failed list from an empty list', async () => {
+  vi.stubEnv('VITE_STAGING_ACCESS', 'true');
   const user = userEvent.setup();
   fetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(json({ success: true, jobs: [] }));
   render(<MemoryRouter><AuthProvider><Home /></AuthProvider></MemoryRouter>);
@@ -75,6 +78,36 @@ test('the home page labels its interactive example and distinguishes a failed li
   await user.click(screen.getByRole('button', { name: 'React' }));
   expect(screen.getByText('0%')).toBeTruthy();
   expect(screen.queryByText(/verified employers|active scanning|24 hours/i)).toBeNull();
+});
+
+test.each([
+  ['true', '/login'],
+  ['false', '/signup'],
+])('the header and skills guide match the invited access setting (%s)', async (staging, recruiterLink) => {
+  vi.stubEnv('VITE_STAGING_ACCESS', staging);
+  fetch.mockResolvedValueOnce(json({ success: true, jobs: [] }));
+  render(
+    <MemoryRouter>
+      <AuthProvider>
+        <ThemeContext.Provider value={{ dark: false, toggle: vi.fn() }}><Navbar /></ThemeContext.Provider>
+        <Home />
+      </AuthProvider>
+    </MemoryRouter>
+  );
+  await screen.findByText(/No open listings/);
+  expect(screen.getByRole('link', { name: 'Post a job' }).getAttribute('href')).toBe(recruiterLink);
+  expect(screen.getByRole('link', { name: 'How data is used' }).getAttribute('href')).toBe('/privacy');
+  if (staging === 'true') {
+    expect(screen.getByRole('link', { name: 'Staging' })).toBeTruthy();
+    expect(screen.getByText(/Invited testers only/)).toBeTruthy();
+  } else {
+    expect(document.body.textContent).not.toMatch(/\bdemo\b|staging|fictional|test inbox|invited testers|sample frontend job/i);
+    expect(screen.getByText('Try a skill match')).toBeTruthy();
+    expect(screen.getByText(/Select the skills on your Resume/)).toBeTruthy();
+  }
+  expect(screen.getByText('50%')).toBeTruthy();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'CSS' }));
+  expect(screen.getByText('100%')).toBeTruthy();
 });
 
 test('an admin token stays off ordinary requests and stale admin responses are discarded on lock', async () => {

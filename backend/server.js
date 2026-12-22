@@ -30,7 +30,7 @@ function createApp() {
   const alias = process.env.STAGING_FRONTEND_URL;
   const mail = production || alias !== undefined ? transport(process.env) : null;
   if (production && !mail) {
-    throw new Error('Configure the transactional email sender.');
+    throw new Error('Configure the transactional email sender. Custom owner-only delivery requires invited staging.');
   }
   require('./src/services/stagingAdmin').stagingAdmin(); // Validate before serving traffic.
   const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);

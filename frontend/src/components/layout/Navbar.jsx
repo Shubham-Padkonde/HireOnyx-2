@@ -12,6 +12,7 @@ export default function Navbar() {
   const [menu, setMenu] = useState(null);
   const opener = useRef(null);
   const expanded = menu === location.key;
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
   const recruiter = profile?.role === 'recruiter';
   const seeker = profile?.role === 'seeker';
   const verify = profile?.email_verified === false && !profile.is_reviewer;
@@ -52,7 +53,7 @@ export default function Navbar() {
           <button className="hx-signout" onClick={() => { logout(); navigate('/', { replace: true }); }}>Sign out</button>
         </> : <>
           <button onClick={() => navigate('/login')}>Sign In</button>
-          <Link className="hx-action" to="/signup" state={{ from: '/post-job' }}>Post a job
+          <Link className="hx-action" to={staging ? '/login' : '/signup'} state={{ from: '/post-job' }}>Post a job
             <span className="material-symbols-outlined" aria-hidden="true">north_east</span>
           </Link>
         </>}
@@ -66,7 +67,9 @@ export default function Navbar() {
       <a href="#main" className="hx-skip">Skip to content</a>
       <div className="hx-wrap hx-headerRow">
         <Link className="hx-logo" to="/"><Brand /></Link>
-        <span className="hx-context">{inside ? 'Recruiter' : <Link to="/privacy" title="Use a test inbox and fictional data only">Demo</Link>}</span>
+        {inside ? <span className="hx-context">Recruiter</span> : staging && (
+          <span className="hx-context"><Link to="/privacy" title="Use fictional details only">Staging</Link></span>
+        )}
         <button type="button" className="hx-iconButton hx-theme" onClick={toggle}
           aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
           <span className="material-symbols-outlined" aria-hidden="true">{dark ? 'light_mode' : 'dark_mode'}</span>

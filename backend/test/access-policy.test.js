@@ -101,6 +101,34 @@ integration('the documented API role passes preflight and protected history stay
     await client.query(grants);
     await client.query('SET LOCAL ROLE ' + role);
     await checkRuntime(client);
+    // The normal API login must reject a staging database when the invitation
+    // settings are removed. Rehearse this as the restricted role in one
+    // transaction, without altering the database used for the grant tests.
+    await client.query('SAVEPOINT invitations');
+    const ids = { recruiter: randomUUID(), candidate: randomUUID() };
+    const invited = {
+      STAGING_TEST_USERS: JSON.stringify(ids), STAGING_EMAIL_TO: 'operator@example.test',
+      EMAIL_PROVIDER: 'resend', RESEND_FROM: 'onboarding@resend.dev', RESEND_API_KEY: 're_fake',
+    };
+    await assert.rejects(checkRuntime(client, invited), /database isolation/);
+    await client.query('RESET ROLE');
+    for (const [name, id] of Object.entries(ids)) {
+      const email = name + '-' + id.slice(0, 8) + '@hireonyx.test';
+      await client.query("INSERT INTO users (id,email,password_hash) VALUES ($1,$2,'!invite-no-login')", [id, email]);
+      await client.query("INSERT INTO profiles (id,full_name,email,role) VALUES ($1,'Invite',$2,$3)",
+        [id, email, name === 'candidate' ? 'seeker' : 'recruiter']);
+    }
+    await client.query('SET LOCAL ROLE ' + role);
+    await checkRuntime(client, invited);
+    await assert.rejects(checkRuntime(client, {}), /database isolation/);
+    await assert.rejects(checkRuntime(client, { STAGING_EMAIL_TO: invited.STAGING_EMAIL_TO }), /database isolation/);
+    const changed = { ...ids, recruiter: ids.recruiter.slice(0, 8) + randomUUID().slice(8) };
+    await assert.rejects(checkRuntime(client, { ...invited, STAGING_TEST_USERS: JSON.stringify(changed) }), /database isolation/);
+    await client.query('RESET ROLE');
+    await client.query("UPDATE profiles SET role='recruiter' WHERE id=$1", [ids.candidate]);
+    await client.query('SET LOCAL ROLE ' + role);
+    await assert.rejects(checkRuntime(client, invited), /database isolation/);
+    await client.query('ROLLBACK TO SAVEPOINT invitations');
     await client.query('RESET ROLE');
     for (const permission of ['UPDATE (user_id) ON reviewers', 'UPDATE (role) ON profiles',
       'UPDATE (email) ON profiles', 'UPDATE (id) ON profiles', 'UPDATE (id) ON users',

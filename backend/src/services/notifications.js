@@ -3,6 +3,11 @@ const { sendEmail, DeliveryDeferred } = require('./mailer');
 
 const retryMinutes = [1, 5, 15, 60];
 const statusLabel = { applied: 'Applied', reviewing: 'Reviewing', selected: 'Selected', rejected: 'Rejected' };
+// Use the same local calendar as My Applications, even for delayed delivery.
+const submissionTime = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 
 // A lease survives a process crash. Never hold a database connection while
 // waiting for the provider. Every attempt for an event uses the same mail key.
@@ -62,13 +67,13 @@ async function deliverNext(app) {
 
   const received = notice.kind === 'submitted';
   const subject = received ? 'HireOnyx application received' : 'HireOnyx application update';
-  const submitted = recipient.applied_at?.toUTCString();
+  const submitted = recipient.applied_at && submissionTime.format(recipient.applied_at);
   // Only the public origin belongs in mail, even if the deployment URL
   // contains a preview path, credentials or a query parameter.
   const { origin } = new URL(process.env.FRONTEND_URL || 'http://localhost:5173');
   const text = [
     received ? 'We received your application.' : 'Your application status changed to ' + statusLabel[recipient.status] + '.',
-    submitted ? 'Submitted on ' + submitted + '.' : '',
+    submitted ? 'Submitted on ' + submitted + ' IST.' : '',
     '',
     'Sign in to My Applications to review your Resume and check your application status.',
     origin + '/dashboard',

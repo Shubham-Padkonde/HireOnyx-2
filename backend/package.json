@@ -1,11 +1,12 @@
 {
   "name": "hireonyx-backend",
   "version": "1.0.0",
-  "description": "HireOnyx hiring demo API",
+  "description": "HireOnyx hiring API",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "check:hosting": "node src/db/check-hosting.js",
+    "check:production": "node src/db/check-production.js",
     "check:restore": "node src/db/check-restore.js",
     "check:operations": "node src/db/check-operations.js",
     "migrate:resumes": "node src/db/migrate-resumes.js",

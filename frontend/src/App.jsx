@@ -78,7 +78,7 @@ function SessionContent() {
     else if (hash !== '#main') document.documentElement.scrollTop = 0;
   }, [pathname, hash]);
   const admin = /^\/admin(?:\/|$)/i.test(pathname);
-  usePageTitle(admin ? 'Admin' : titles[pathname] || (pathname.startsWith('/jobs/') ? 'Job details' : 'Hiring demo'));
+  usePageTitle(admin ? 'Admin' : titles[pathname] || (pathname.startsWith('/jobs/') ? 'Job details' : 'Page not found'));
   const { user } = useAuth();
   return (
     <ErrorBoundary key={user?.id || 'guest'}>

@@ -27,6 +27,17 @@ export function validateApi(policy, api, hosted) {
   }
 }
 
+// Inspect the emitted files, including the lazy admin chunk, after Vite
+// removes the staging-only branches. Never log a matching bundle fragment.
+export function checkPublicBundle(bundle) {
+  const stagingOnly = /\b(?:demo|staging|fictional|testers?)\b|test inbox|invited account|hireonyx\.test|\/api\/admin\/enrollment|set up password|send setup code/i;
+  for (const file of Object.values(bundle)) {
+    if (file.type !== 'chunk' && !/\.html$/i.test(file.fileName)) continue;
+    const text = file.type === 'chunk' ? file.code : Buffer.from(file.source).toString();
+    if (stagingOnly.test(text)) throw new Error('Staging-only content detected in the public build: ' + file.fileName);
+  }
+}
+
 // Only the dedicated upload script creates a different policy. Never edit
 // vercel.json or trust a staging flag supplied to a normal hosted build.
 export function stagingPolicy(api) {

@@ -9,16 +9,19 @@ const chapters = [
 const exampleSkills = ['React', 'CSS'];
 
 function MatchExample() {
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
   const [skills, setSkills] = useState(['React']);
   const percent = Math.round(100 * skills.length / exampleSkills.length);
 
   return (
     <div className="hg-example">
       <div className="hg-between">
-        <span>Interactive example</span>
+        <span>{staging ? 'Interactive example' : 'Try a skill match'}</span>
         <strong aria-live="polite"><span className="sr-only">Keyword match </span>{percent}%</strong>
       </div>
-      <p>This sample frontend job requires React and CSS. Pick the skills on a fictional Resume.</p>
+      <p>{staging
+        ? 'This sample frontend job requires React and CSS. Pick the skills on a fictional Resume.'
+        : 'A role requires React and CSS. Select the skills on your Resume to see the match.'}</p>
       <div className="hg-options">
         {exampleSkills.map(skill => (
           <button key={skill} type="button" aria-pressed={skills.includes(skill)}

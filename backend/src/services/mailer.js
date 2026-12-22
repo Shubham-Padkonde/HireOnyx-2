@@ -55,7 +55,7 @@ function transport(env) {
   const name = env.EMAIL_PROVIDER || (env.RESEND_API_KEY || env.RESEND_FROM ? 'resend' : 'smtp');
   const stagingTo = env.STAGING_EMAIL_TO;
   // A configured but empty recipient must never enable unrestricted delivery.
-  if (stagingTo !== undefined && (name !== 'resend' || !isMailbox(stagingTo))) return null;
+  if (stagingTo !== undefined && (name !== 'resend' || !isMailbox(stagingTo) || /@hireonyx\.test$/i.test(stagingTo))) return null;
   // The operator must verify the domain in Resend before opting in. Pin the
   // sender separately from the owner inbox and fail closed on partial setup.
   const domain = env.STAGING_SENDER_DOMAIN;
@@ -64,9 +64,13 @@ function transport(env) {
   if (env.STAGING_TEST_USERS !== undefined) {
     const sender = domain === undefined ? 'onboarding@resend.dev' : 'no-reply@' + domain;
     if (!stagingTo || name !== 'resend' || env.RESEND_FROM !== sender ||
-        stagingTo !== stagingTo.toLowerCase() || stagingTo.endsWith('@hireonyx.test')) return null;
+        stagingTo !== stagingTo.toLowerCase()) return null;
     testUsers = testIdentities(env.STAGING_TEST_USERS);
     if (!testUsers) return null;
+  } else if (stagingTo !== undefined && !/@resend\.dev$/i.test(env.RESEND_FROM)) {
+    // A custom sender and owner inbox together require the complete set of
+    // invited accounts. A leftover owner inbox must never restrict public mail.
+    return null;
   }
   if (name === 'resend') {
     if (!isMailbox(env.RESEND_FROM) || !/^re_[A-Za-z0-9_-]+$/.test(env.RESEND_API_KEY || '')) return null;
@@ -150,6 +154,7 @@ async function sendEmail(app, { to, accountId, subject, text, idempotencyKey }) 
         subject = '[Staging ' + identity.role + '] ' + subject;
       } else if (to !== config.stagingTo) throw new Error();
     }
+    if (/@hireonyx\.test$/i.test(to)) throw new Error();
     if (!testing && config.name === 'resend') {
       await sendResend(config, { to, subject, text, idempotencyKey });
       return;

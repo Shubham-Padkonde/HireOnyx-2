@@ -1,0 +1,61 @@
+// Read-only release check. Run after provisioning the live reviewer and before
+// opening registration. Never send mail, query the bucket or start a worker.
+const { transport } = require('../services/mailer');
+
+function checkPublicSettings(env) {
+  if (env.NODE_ENV !== 'production' || Object.keys(env).some(key =>
+    key.startsWith('STAGING_') || key === 'VITE_STAGING_ACCESS')) {
+    throw new Error('Remove all staging settings from the production service.');
+  }
+  const sender = transport(env)?.from;
+  if (!sender || /(?:@|\.)(?:resend\.dev|test|invalid|localhost|example|example\.(?:org|net|com))$/i.test(sender)) {
+    throw new Error('Configure a production email sender.');
+  }
+}
+
+async function checkPublicData(db) {
+  const { authenticator } = require('../middleware/admin.middleware');
+  const { isUuid } = require('../controllers/review.validation');
+  const reviewers = Object.keys(JSON.parse(process.env.ADMIN_TOTP_SECRETS || '{}'))
+    .filter(id => isUuid(id) && id === id.toLowerCase() && authenticator(id));
+  // Only booleans leave PostgreSQL. Marker checks belong in this operator
+  // command, never in startup checks that a job title could then interrupt.
+  const { rows: [result] } = await db.query(`
+    SELECT
+      NOT EXISTS (SELECT FROM users WHERE lower(btrim(email)) LIKE '%.test'
+                    OR password_hash='!invite-no-login')
+      AND NOT EXISTS (SELECT FROM company_memberships WHERE company ILIKE '%(demo)%')
+      AND NOT EXISTS (SELECT FROM jobs WHERE title ILIKE '%(demo)%' OR company ILIKE '%(demo)%') AS clean,
+      EXISTS (
+        SELECT FROM reviewers r JOIN users u ON r.user_id=u.id JOIN profiles p ON p.id=u.id
+         WHERE u.id=ANY($1::uuid[]) AND u.email=u.verified_email AND p.email=u.email
+           AND u.disabled_at IS NULL
+           AND u.password_hash ~ '^[$]2[aby][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}$'
+      ) AS reviewer`, [reviewers]);
+  if (result?.clean !== true) throw new Error('The target still contains staging or sample records.');
+  if (result.reviewer !== true) throw new Error('Verify an active reviewer with an independent authenticator.');
+}
+
+if (require.main === module) {
+  (async () => {
+    require('dotenv').config({ quiet: true });
+    console.log('Checking production settings and sender.');
+    checkPublicSettings(process.env);
+    require('../../server').createApp();
+    const pool = require('./pool');
+    try {
+      console.log('Checking restricted access and database isolation.');
+      await require('./check-hosting').checkRuntime(pool);
+      console.log('Checking for staging records and a verified reviewer.');
+      await checkPublicData(pool);
+      console.log('Production preflight passed. Verify storage, delivery and reviewer sign-in separately.');
+    } finally {
+      await pool.end();
+    }
+  })().catch(() => {
+    console.error('Production preflight failed. Review the last check and LAUNCH.md before opening traffic.');
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { checkPublicSettings, checkPublicData };

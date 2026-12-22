@@ -101,7 +101,14 @@ export default function EmailVerification({ verified, reload, heading }) {
             {busy === 'send' ? 'Sending…' : sent ? 'Resend code' : 'Send verification code'}
             {remaining > 0 && ` (${remaining}s)`}
           </button>
-          {sent && <p role="status" className="auth-muted">Check your inbox for an eight-digit code. It expires in ten minutes. Never share it.</p>}
+          {sent && (
+            <p role="status" className="auth-muted">
+              {import.meta.env.VITE_STAGING_ACCESS === 'true'
+                ? 'Check the staging owner’s inbox for the eight-digit code.'
+                : 'Check your inbox for an eight-digit code.'}{' '}
+              It expires in ten minutes. Never share it.
+            </p>
+          )}
           <form method="post" onSubmit={confirm} className="auth-form">
             <div className="auth-field">
               <label htmlFor="verification-code">Verification code</label>

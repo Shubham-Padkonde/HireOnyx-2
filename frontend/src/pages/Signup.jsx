@@ -32,7 +32,10 @@ export default function Signup() {
   }
 
   return (
-    <AuthFrame title="Create your account" description="Use a fictional name, a test inbox you control and a unique password.">
+    <AuthFrame title="Create your account" description={<>
+      Use an email you can verify and a password unique to HireOnyx.{' '}
+      <Link to="/privacy" className="auth-link">How we use your data</Link>
+    </>}>
       <form method="post" onSubmit={handleSubmit} className="auth-form">
         <fieldset className="auth-roles" aria-describedby="role-guide">
           <legend>Account type</legend>

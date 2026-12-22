@@ -1,0 +1,88 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const bcrypt = require('bcryptjs');
+const { Secret } = require('otpauth');
+const { integration, pool, request } = require('./helpers');
+const { checkPublicSettings, checkPublicData } = require('../src/db/check-production');
+const { transport, sendEmail } = require('../src/services/mailer');
+
+const publicMail = {
+  NODE_ENV: 'production', EMAIL_PROVIDER: 'resend',
+  RESEND_API_KEY: 're_synthetic', RESEND_FROM: 'jobs@company.org',
+};
+
+test('public release refuses staging flags, incomplete mail and reserved senders', () => {
+  checkPublicSettings(publicMail);
+  for (const invalid of [
+    { NODE_ENV: 'test' }, { STAGING_ADMIN_ID: '' }, { VITE_STAGING_ACCESS: 'true' },
+    { STAGING_EMAIL_TO: 'operator@example.test' }, { STAGING_TEST_USERS: '{}' },
+    { RESEND_API_KEY: '' }, { RESEND_FROM: 'onboarding@resend.dev' },
+    { RESEND_FROM: 'jobs@company.test' }, { RESEND_FROM: 'jobs@mail.example.com' },
+  ]) assert.throws(() => checkPublicSettings({ ...publicMail, ...invalid }), /production/);
+});
+
+test('a leftover one-inbox setting cannot restrict a public sender or send an invitation alias', async t => {
+  const original = process.env;
+  process.env = { ...publicMail, STAGING_EMAIL_TO: 'operator@example.test' };
+  t.after(() => { process.env = original; });
+  const provider = t.mock.method(global, 'fetch', async () => Response.json({ id: randomUUID() }));
+  const send = to => sendEmail({}, { to, subject: 'Receipt', text: 'Receipt', idempotencyKey: randomUUID() });
+  assert.equal(transport(process.env), null);
+  await assert.rejects(send(process.env.STAGING_EMAIL_TO), /delivery unavailable/);
+  delete process.env.STAGING_EMAIL_TO;
+  await assert.rejects(send('candidate-12345678@hireonyx.test'), /delivery unavailable/);
+  assert.equal(provider.mock.callCount(), 0);
+  await send('person@example.org');
+  assert.deepEqual(JSON.parse(provider.mock.calls[0].arguments[1].body).to, ['person@example.org']);
+});
+
+integration('public signup cannot create an invitation marker', async () => {
+  const response = await request('/api/auth/signup', { method: 'POST', body: {
+    email: ' Candidate-12345678@HireOnyx.Test ', fullName: 'Visitor', role: 'seeker', password: randomUUID(),
+  } });
+  assert.equal(response.status, 400);
+  assert.equal((await pool.query("SELECT FROM users WHERE lower(btrim(email)) LIKE '%@hireonyx.test'")).rowCount, 0);
+});
+
+integration('production check requires a verified reviewer and detects demo records without deleting anything', async t => {
+  const id = randomUUID();
+  const client = await pool.connect();
+  t.after(() => { delete process.env.ADMIN_TOTP_SECRETS; });
+  try {
+    await client.query('BEGIN');
+    const hash = await bcrypt.hash(randomUUID(), 12);
+    await client.query("INSERT INTO users (id,email,password_hash) VALUES ($1,'reviewer@example.org',$2)", [id, hash]);
+    await client.query("INSERT INTO profiles (id,full_name,email,role) VALUES ($1,'Reviewer','reviewer@example.org','seeker')", [id]);
+    await client.query('INSERT INTO reviewers (user_id) VALUES ($1)', [id]);
+    const seed = new Secret({ size: 20 }).base32;
+    process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [id]: seed });
+    await assert.rejects(checkPublicData(client), /reviewer/);
+    await client.query("UPDATE users SET verified_email=email,password_hash='placeholder' WHERE id=$1", [id]);
+    await assert.rejects(checkPublicData(client), /reviewer/);
+    await client.query('UPDATE users SET password_hash=$2 WHERE id=$1', [id, hash]);
+    delete process.env.ADMIN_TOTP_SECRETS;
+    await assert.rejects(checkPublicData(client), /reviewer/);
+    process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [id]: seed });
+    await checkPublicData(client);
+    process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [id]: seed, [randomUUID()]: seed });
+    await assert.rejects(checkPublicData(client), /reviewer/);
+    process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [id]: seed });
+    const recruiter = randomUUID();
+    await client.query(`INSERT INTO users (id,email,verified_email,password_hash)
+      VALUES ($1,'jobs@example.org','jobs@example.org','placeholder')`, [recruiter]);
+    await client.query(`INSERT INTO profiles (id,full_name,email,role)
+      VALUES ($1,'Recruiter','jobs@example.org','recruiter')`, [recruiter]);
+    await client.query(`INSERT INTO company_memberships
+      (recruiter_id,company,review_status,verified_email,verified_by,verified_at,reviewed_at)
+      VALUES ($1,'Democratic Design','approved','jobs@example.org',$2,now(),now())`, [recruiter, id]);
+    await checkPublicData(client);
+    await client.query(`INSERT INTO jobs (recruiter_id,company,title,location,type,description,requirements)
+      VALUES ($1,'Democratic Design','Designer (Demo)','Pune','internship','Layout','Typography')`, [recruiter]);
+    await assert.rejects(checkPublicData(client), /sample records/);
+    assert.equal((await client.query('SELECT FROM jobs WHERE recruiter_id=$1', [recruiter])).rowCount, 1);
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});

@@ -1,9 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hostingPolicy, stagingPolicy, validateApi } from '../scripts/deployment-policy.mjs';
+import { checkPublicBundle, hostingPolicy, stagingPolicy, validateApi } from '../scripts/deployment-policy.mjs';
 
 const live = hostingPolicy();
 const api = 'https://fictional-review.onrender.com';
+
+test('public builds detect stale staging labels and enrollment in HTML and lazy chunks', () => {
+  const index = { type: 'asset', fileName: 'index.html', source: '<title>HireOnyx</title>' };
+  const app = { type: 'chunk', fileName: 'main.js', code: '"Get a job in testing"' };
+  assert.doesNotThrow(() => checkPublicBundle({ index, app }));
+  assert.throws(() => checkPublicBundle({ index: { ...index, source: '<title>Hiring demo</title>' } }), /index\.html/);
+  for (const code of ['HireOnyx staging', 'Use fictional details', '/api/admin/enrollment',
+    'Set up password', 'https://hireonyx-staging-api.onrender.com', 'Invited testers only']) {
+    const admin = { ...app, fileName: 'admin.js', code };
+    assert.throws(() => checkPublicBundle({ app, index, admin }), /admin\.js/);
+  }
+});
 
 test('only a local preview can use HTTP loopback', () => {
   for (const origin of ['http://localhost:5000', 'http://127.0.0.1:5000/', 'http://[::1]:5000']) {

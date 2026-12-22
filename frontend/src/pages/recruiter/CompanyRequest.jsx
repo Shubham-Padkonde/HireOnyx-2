@@ -72,8 +72,10 @@ export default function CompanyRequest({ membership, onSaved, onCancel }) {
           defaultValue={membership?.evidence} className={inputClass} />
       </label>
       <p id="evidence-help" className="text-body-sm text-text-secondary">
-        Explain how an administrator can verify your role, for example through a staff directory.
-        Use fictional evidence for this demo. Omit personal IDs, confidential documents and passwords.
+        {import.meta.env.VITE_STAGING_ACCESS === 'true'
+          ? 'Use fictional evidence to describe how an administrator could verify your role.'
+          : 'Explain how an administrator can confirm your hiring authority through a public source such as a staff directory.'}{' '}
+        Omit personal IDs, confidential documents and passwords.
       </p>
       {error && <p role="alert" className="text-body-base text-error">{error}</p>}
       <div className="flex flex-wrap gap-3">

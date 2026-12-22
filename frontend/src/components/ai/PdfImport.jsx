@@ -31,7 +31,10 @@ export default function PdfImport({ onParsed, label, hint }) {
   return (
     <div className="ap-pdf">
       <PdfPicker busy={busy} label={label} onFiles={readPdf}
-        help="Use a fictional, text-based PDF (max 5 MB, 10 pages, 30,000 characters). We detect skills, then discard the PDF." />
+        help={<>
+          {import.meta.env.VITE_STAGING_ACCESS === 'true' && 'Use fictional details only. '}
+          Choose a text-based PDF (max 5 MB, 10 pages, 30,000 characters). We detect skills, then discard the PDF.
+        </>} />
       {error && <p role="alert">{error} {hint}</p>}
     </div>
   );

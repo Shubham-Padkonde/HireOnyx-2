@@ -3,12 +3,20 @@ const { randomUUID } = require('node:crypto');
 const { setTimeout: sleep } = require('node:timers/promises');
 const { encryptResume } = require('../services/resumeStorage');
 const { withResumeObject, readObject } = require('../services/resumeObjects');
+const { transport } = require('../services/mailer');
 const pool = require('./pool');
 
 // Refuse to serve traffic with an owner, the default Neon admin role, stale
 // application grants or an unmigrated database. Never log the connection URL.
-async function checkRuntime(db = pool) {
-  const { rows: [role] } = await db.query({ query_timeout: 10_000, text: `
+async function checkRuntime(db = pool, env = process.env) {
+  // Validate an invited deployment against the configured accounts, not the
+  // database name. Stripping STAGING_* alone must never open that database to
+  // public traffic or start workers on the wrong set of applications.
+  const invites = env.STAGING_TEST_USERS === undefined ? [] : transport(env)?.testUsers;
+  if (!invites) throw new Error('Check the invited staging mail configuration.');
+  const values = [invites.map(user => user.id), invites.map(user => user.email),
+    invites.map(user => user.role === 'candidate' ? 'seeker' : 'recruiter')];
+  const { rows: [role] } = await db.query({ query_timeout: 10_000, values, text: `
     SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication)
       AND NOT EXISTS (SELECT FROM pg_roles r WHERE r.rolname='neon_superuser'
                         AND pg_has_role(current_user, r.oid, 'MEMBER'))
@@ -40,10 +48,22 @@ async function checkRuntime(db = pool) {
       AND has_column_privilege(current_user, 'applications', 'resume_object_id', 'INSERT')
       AND has_column_privilege(current_user, 'resume_objects', 'phase', 'UPDATE')
       AND has_table_privilege(current_user, 'resume_objects', 'DELETE')
-      AND has_column_privilege(current_user, 'application_notices', 'due_at', 'UPDATE') AS ready
+      AND has_column_privilege(current_user, 'application_notices', 'due_at', 'UPDATE')
+      AND CASE WHEN cardinality($1::uuid[]) = 0 THEN
+        NOT EXISTS (SELECT FROM users WHERE lower(btrim(email)) LIKE '%@hireonyx.test')
+      ELSE
+        NOT EXISTS (
+          SELECT FROM unnest($1::uuid[], $2::text[], $3::text[]) AS expected(id,email,role)
+          WHERE NOT EXISTS (
+            SELECT FROM users u JOIN profiles p USING (id)
+            WHERE u.id=expected.id AND u.email=expected.email
+              AND p.email=expected.email AND p.role=expected.role
+          )
+        )
+      END AS ready
     FROM pg_roles WHERE rolname=current_user
   ` });
-  if (role?.ready !== true) throw new Error('Check the restricted API login and reapply runtime grants.');
+  if (role?.ready !== true) throw new Error('Check the restricted API login, runtime grants and database isolation.');
 }
 
 // The preflight SELECT is safe to repeat. Never replay application requests

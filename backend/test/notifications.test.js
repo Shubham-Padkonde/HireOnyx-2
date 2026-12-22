@@ -92,6 +92,16 @@ integration('one receipt and one notice per status change go only to the candida
   assert.notEqual(inbox[0].headers['Resend-Idempotency-Key'], inbox[1].headers['Resend-Idempotency-Key']);
 });
 
+integration('receipt and update use the original submission date across midnight in India', async t => {
+  const { id, inbox, change } = await scenario(t);
+  await pool.query('UPDATE applications SET applied_at=$2 WHERE id=$1', [id, '2026-12-31T18:35:00Z']);
+  assert.equal(await processOne(), true);
+  await change('reviewing');
+  assert.equal(await processOne(), true);
+  assert.equal(inbox.length, 2);
+  for (const mail of inbox) assert.match(mail.text, /Submitted on 1 Jan 2027, 00:05 IST\./);
+});
+
 integration('failed mail retries with one event key, stops after five attempts and never reverses committed data', async t => {
   const { inbox, notice, due, id, change } = await scenario(t);
   const success = app().locals.verificationMailer.sendMail;

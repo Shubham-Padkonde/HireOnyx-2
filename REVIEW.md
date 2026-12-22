@@ -1,6 +1,6 @@
 # HireOnyx review and rollout
 
-The starting point was commit `d599228`. The follow-up upgrade replaces the manual verification workflow in `b00e8f2`. The changes are intended for a fictional-data demo. Applying the schema changes and replacing both services are separate release operations.
+The starting point was commit `d599228`. The follow-up upgrade replaces the manual verification workflow in `b00e8f2`. Reviewers use the isolated invited build with fictional records. The public build and its data have [separate release checks](LAUNCH.md#public-release-checks). Applying the schema changes and replacing both services are separate release operations.
 
 See [the pre-launch checklist](LAUNCH.md) for secrets, file handling and deployment prerequisites.
 
