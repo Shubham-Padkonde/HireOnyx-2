@@ -116,3 +116,41 @@ test('restore a synthetic database and private PDF with a restricted API login',
   t.diagnostic(restore === 'custom' ? 'Custom SQL archive into a fresh cluster' : 'Full cold PostgreSQL cluster copy');
   await disposableDatabase({ seed, verify, restore });
 });
+
+test('private owner provisioning requires one verified production reviewer and invalidates old sessions once', async () => {
+  await disposableDatabase({
+    async seed(db, root, { reviewer }, grant) {
+      const email = "o'connor@example.org";
+      const hash = await require('bcryptjs').hash(randomUUID(), 12);
+      const verify = async expected => {
+        const { rows: [state] } = await db.query(
+          'SELECT session_version, EXISTS (SELECT FROM reviewers WHERE user_id=$1) AS granted FROM users WHERE id=$1',
+          [reviewer]);
+        assert.deepEqual(state, { session_version: Number(expected), granted: expected });
+      };
+      await db.query('UPDATE users SET email=$2,verified_email=$2,password_hash=$3 WHERE id=$1', [reviewer, email, hash]);
+      await db.query('UPDATE profiles SET email=$2 WHERE id=$1', [reviewer, email]);
+      assert.throws(() => grant(reviewer, email), /No eligible/); // other staging accounts
+      await db.query('DELETE FROM company_memberships');
+      await db.query('DELETE FROM users WHERE id <> $1', [reviewer]);
+      assert.throws(() => grant(randomUUID(), email), /No eligible/);
+      assert.throws(() => grant(reviewer, 'different@example.org'), /No eligible/);
+      for (const change of [
+        "UPDATE users SET disabled_at=now()", "UPDATE users SET verified_email=NULL",
+        "UPDATE users SET password_hash='placeholder'", "UPDATE profiles SET email='other@example.org'",
+        "UPDATE profiles SET role='recruiter'",
+      ]) {
+        await db.query(change);
+        assert.throws(() => grant(reviewer, email), /No eligible/);
+        await db.query('UPDATE users SET disabled_at=NULL,verified_email=email,password_hash=$1', [hash]);
+        await db.query("UPDATE profiles SET role='seeker',email=$1", [email]);
+      }
+      await verify(false);
+      grant(reviewer, email);
+      await verify(true);
+      assert.throws(() => grant(reviewer, email), /duplicate key/);
+      await verify(true);
+    },
+    async verify() {},
+  });
+});

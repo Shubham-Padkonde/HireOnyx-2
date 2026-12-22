@@ -2,15 +2,15 @@
 // metadata or PDF.js diagnostic messages to the API.
 const { join } = require('node:path');
 const { pathToFileURL } = require('node:url');
-const [, , assets, native] = process.argv;
-const { createCanvas } = require(join(native, 'canvas'));
+const [, , assets, ...bootstrap] = process.argv;
+const { createCanvas } = require('@napi-rs/canvas');
 const { boundedCanvasFactory, MAX_PIXELS } = require('./pdfCanvas');
 
 async function rasterize(buffer) {
   const { getDocument } = await import(pathToFileURL(join(assets, 'legacy/build/pdf.mjs')));
   // Node 24.20+ can revoke bootstrap permissions before processing user bytes.
   process.permission?.drop?.('addon');
-  process.permission?.drop?.('fs.read', native);
+  for (const path of bootstrap) process.permission?.drop?.('fs.read', path);
   const task = getDocument({
     data: new Uint8Array(buffer), isEvalSupported: false, enableXfa: false,
     useWasm: false, useWorkerFetch: false, useSystemFonts: false, disableFontFace: true,

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "pin:api": "node scripts/pin-api.mjs",
     "build:staging": "node scripts/build-staging.mjs",
     "lint": "eslint .",
     "preview": "vite preview",

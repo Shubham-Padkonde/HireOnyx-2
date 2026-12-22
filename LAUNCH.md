@@ -11,14 +11,21 @@ Leave paid add-ons, external AI, overages and always-on services disabled. These
 Merging code can trigger a host deployment. Check the production branch settings first and keep traffic closed until you have verified both services. Preserve the previous frontend, API revision and database backup for rollback.
 
 1. Provision an independent production database and private bucket. Use the current schema and restricted grants in section 3. Leave the staging database intact. Never promote a staging snapshot or copy invitations, demo listings, application files or authentication secrets into production. For an existing service, rehearse a separate migration of authorized records and their matching file keys.
-2. Select the production API and web origins. The checked-in frontend policy still names the earlier Railway origin. Confirm the actual public API is operational and under your control before using it. If it changes, replace the exact `connect-src` origin in `frontend/vercel.json` and set `VITE_BACKEND_URL` to the same value. Keep `FRONTEND_URL` on the server set to the public web origin for email links. Never point the public build at the invited API.
+2. Confirm who controls the public API and web origins. Verify the intended API release and database before routing users to it. The default [Vercel policy](frontend/vercel.json) allows only `'self'` for connections. The hosted build stops until a public API has been pinned. Set `VITE_BACKEND_URL` in your shell to the confirmed lowercase HTTPS origin, without credentials, trailing slash, path, query or fragment. From the repository root run the following commands.
+
+   ```sh
+   npm run pin:api --prefix frontend -- "$VITE_BACKEND_URL"
+   git diff -- frontend/vercel.json
+   ```
+
+   Review and commit the policy change with the release. The command updates only the local file. It rejects the retired Railway host and common staging labels, but cannot verify ownership or detect a test service behind an unmarked hostname. Set the identical `VITE_BACKEND_URL` in the production frontend project and set `FRONTEND_URL` on the production server to the public web origin. Never use the invited API for public traffic.
 3. Use independent signing and encryption keys, a verified sender and an independent reviewer with a verified mailbox and authenticator. Remove every `STAGING_*` setting and `VITE_STAGING_ACCESS` entirely. Use `NODE_ENV=production` on the API. The normal build rejects staging-only content. The invited build retains its own banner, setup flow and search engine exclusion.
 4. After provisioning the reviewer, run these commands from the repository root with the respective service environments. Keep service secrets off the frontend host.
 
    ```sh
    npm run check:production --prefix backend
    npm run check:hosting --prefix backend
-   npm run build --prefix frontend
+   VERCEL=1 VITE_BACKEND_URL="$VITE_BACKEND_URL" npm run build --prefix frontend
    ```
 
    The first check reads the restricted database and checks settings, known invitation and sample markers, and reviewer configuration. It sends no mail and removes no data. Inspect data provenance separately. The second checks private storage with a temporary encrypted object. The last creates the public frontend. Deploy that build with the reviewed API and verify the job feed, sign-in gates, admin unlock and independent email delivery before opening intake.
@@ -116,13 +123,12 @@ pg_dump --no-password --format=custom --no-acl --no-owner --file=hireonyx.dump -
 pg_restore --no-password --exit-on-error --single-transaction --no-acl --no-owner --dbname=service=hireonyx_target hireonyx.dump
 ```
 
-On first setup create the roles **through SQL** in an owner `psql` session. [Neon's default Console-created roles](https://neon.com/docs/manage/roles) can have administrator privileges. Use a new strong password when prompted. Confirm the restricted role lacks schema creation privileges, especially on a database upgraded from PostgreSQL 14.
+On first setup create the roles **through SQL** in an owner `psql` session. [Neon's default Console-created roles](https://neon.com/docs/manage/roles) can have administrator privileges. Keep both roles unable to sign in until a secure credential destination is ready. Do not recreate roles that are already provisioned. Confirm the restricted role lacks schema creation privileges, especially on a database upgraded from PostgreSQL 14.
 
 ```sql
 CREATE ROLE hireonyx_runtime NOLOGIN;
-CREATE ROLE hireonyx_api LOGIN;
+CREATE ROLE hireonyx_api NOLOGIN;
 GRANT hireonyx_runtime TO hireonyx_api;
-\password hireonyx_api
 ```
 
 **Before deploying this review**, apply both scripts to the intended database. This revision adds `users.login_attempts` and `users.login_window_started_at`. Production-mode startup checks effective column access and rejects excessive identity or audit privileges. This revision also binds applications and reports to listing revisions, adds decision timestamps for optional retention, and expires employer verification after 180 days. Apply both scripts before starting the new API. Old tabs must reload to send revision-aware submissions. The old grants alone are insufficient. Do not give the API an owner connection to resolve a failed check.
@@ -133,6 +139,13 @@ From the repository root, run both scripts as owner on fresh installs and upgrad
 psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
 psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
 unset PGSERVICEFILE PGPASSFILE
+```
+
+After both scripts succeed, confirm the intended database, role membership and privileges. When the private API host is ready, set a new random password with the owner’s `psql` prompt. Only after that succeeds, enable login for the API role. Keep the group permanently unable to sign in.
+
+```sql
+\password hireonyx_api
+ALTER ROLE hireonyx_api LOGIN;
 ```
 
 **Existing inline PDF files** require the original encryption key, `RESUME_PROVIDER`, the five resolved bucket settings and an owner connection. Skip this section on a fresh staging database. Run `npm ci --prefix backend --include=optional` before injecting secrets. The Node migration needs the direct target owner URL as `ADMIN_DATABASE_URL` in its private process environment only. Never set it on the API. Run the read-only count first, use `--apply` only after confirming backups and capacity, then verify zero pending files.
@@ -150,11 +163,18 @@ The migration authenticates each document, uploads the original encrypted bytes 
 
 - [ ] Verify the restricted login cannot create tables, add reviewers, change audit history or insert Resume text. Reapply grants after upgrades. New submissions require the new API and frontend together.
 - [ ] Review existing listings, historical access and company approvals before reopening intake. Prior text applications remain readable. No original PDF can be recovered for them.
-- [ ] Follow [admin setup](README.md#set-up-the-separate-admin-panel). Independently confirm each reviewer, enroll a unique authenticator, then provision the reviewer via the owner-only transaction in [runtime-grants.sql](backend/src/db/runtime-grants.sql). Sign in again at `/admin`. Test rejection of a reused code and removal of reviewer access. Have a second person available for conflicts and recovery.
+- [ ] Follow [admin setup](README.md#set-up-the-separate-admin-panel). Independently confirm each reviewer, enroll a unique authenticator, then grant access with the owner command below. Sign in again at `/admin`. Test rejection of a reused code and removal of reviewer access. Have a second person available for conflicts and recovery.
+
+Keep the release private during enrollment. Register a dedicated seeker account, verify its mailbox and configure its independent authenticator. From a private operator terminal with the target owner service and password files configured, run the following command. Enter only the verified account UUID and exact sign-in email at the prompts. Check for one insert and a successful commit. A mismatched, disabled, unverified or previously granted account leaves existing sessions and grants unchanged. For revocation, see [runtime-grants.sql](backend/src/db/runtime-grants.sql).
+
+```sh
+psql -X --no-password --dbname=service=hireonyx_target -f backend/src/db/grant-reviewer.sql
+```
 
 ## 4. Connect the frontend and email
 
-- [ ] Confirm the selected Vercel deployment uses the reviewed staging commit and leaves production unchanged. Use **frontend** as the Vercel root, `npm run build` and `dist`. Set `VITE_BACKEND_URL` to the HTTPS API origin. The standard hosted build requires that exact HTTPS origin in the [Vercel policy](frontend/vercel.json) under `connect-src`. Local builds also allow loopback HTTP. For the invited Render demo use the separate staging command below, which writes an isolated policy to `dist` and leaves the public policy unchanged. Rebuild if the API address changes. Confirm the browser makes no staging requests to the production API. An address in source control does not confirm that a service is live.
+- [ ] For the public Vercel project use **frontend** as the project root, `npm run build` and output directory `dist`. Follow the [release checks](#public-release-checks) above to pin the API. Rebuild after any origin change. Local previews also allow loopback HTTP.
+- [ ] For invited staging, verify the reviewed commit and use the separate staging command below. It writes its own exact Render origin and indexing restrictions to `dist` without editing the public policy. Check the browser's requests and confirm they go only to the invited API.
 - [ ] For **owner-only staging**, use `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO=owner@example.test`, replacing the example with your actual lowercase [Resend account address](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain). Confirm one code arrives there. New registrations are restricted to that address by default. The optional invitation mode below disables public signup completely. Use the [local journey test](README.md#reproduce-the-checks) for multi-account mail. Never reuse one person's verification code for another account.
 - [ ] For **multi-account delivery**, verify a domain you control in [Resend](https://resend.com/domains). Publish its exact DNS records and check verification. Create the [sending key](https://resend.com/api-keys) on the server. Test recruiter and candidate codes, password reset, password-change alert, application receipt and status updates in controlled inboxes. Check delivery, bounces, complaints, expiry and duplicate suppression. No separate SMS service is required. See [email checks](REVIEW.md#email-acceptance-checks).
 
@@ -219,6 +239,6 @@ Compare tracked bytes with the private bucket dashboard. Investigate discrepanci
 - [ ] Place the API behind HTTPS. Block caching of private responses. Enforce shared request limits across replicas, upload timeouts and body limits allowing a 5 MiB file plus bounded multipart overhead. The API permits one PDF upload or parsing operation and two downloads at once. Test a five-page scan under the actual memory limit. Keep authorization headers, codes, application bodies and PDF bytes out of proxy and application logs.
 - [ ] Run PDF processing with OS-level CPU, memory, file and network restrictions. The current forked processes have deadlines, limited filesystem access and a bounded JS heap. The native graphics library still needs resource isolation. Validate the hosting environment or move rendering to a dedicated isolated service. Review [OWASP's upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
 - [ ] Set alerts for unusual downloads, access denials, privileged actions, failed mail, resource usage and database growth. Review dependencies and arrange an independent security assessment before collecting applicant data.
-- [ ] Replace fictional-data and demo notices with accurate operator contact information, processing and retention terms, deletion and backup procedures, and an incident response process. There is no automated retention schedule. Decide how to provide an accessible alternative to image-only documents. Staff the recruiter, listing and safety queues.
+- [ ] Replace fictional-data and demo notices with accurate operator contact information, processing and retention terms, deletion and backup procedures, and an incident response process. Automatic deletion stays off until a policy is approved. Rehearse [report mode](OPERATIONS.md#production-mode-monitoring-and-retention) first. Decide how to provide an accessible alternative to image-only documents. Staff the recruiter, listing and safety queues.
 - [ ] In staging, verify the [complete workflow](README.md#demonstrate-the-workflow) on an actual phone and desktop. Include one searchable PDF, one scan, a non-PDF rejection, applicant download, recruiter download, denial for another recruiter, revocation, withdrawal and restore testing. Do not rely on the health endpoint alone.
 - [ ] Keep intake closed until the tested version, matching database grants, secrets and origins are in place. If the release fails, reconcile writes before restoring a compatible snapshot. Never blindly roll back to the text-only API against the PDF schema.

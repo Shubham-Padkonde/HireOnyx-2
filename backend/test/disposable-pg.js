@@ -75,7 +75,14 @@ async function disposableDatabase({ seed, verify, restore }) {
     init(source);
     const fixture = await cluster(source, async db => {
       await db.query(sql('schema.sql'));
-      const data = await seed(db, root, await seedAccounts(db));
+      // psql reads only the fixture owner connection, never the operator's
+      // service files, credentials or psql startup script.
+      const grantReviewer = (id, email) => execFileSync('psql',
+        ['-X', '-w', '-d', 'restore_test', '-f', join(__dirname, '../src/db/grant-reviewer.sql')], {
+          env: { PATH: previous.PATH, LC_ALL: 'C', ...tools }, cwd: root,
+          input: id + '\n' + email + '\n', stdio: ['pipe', 'pipe', 'pipe'],
+        });
+      const data = await seed(db, root, await seedAccounts(db), grantReviewer);
       if (!restore) return restricted(db, data);
       if (custom) run('pg_dump', ['--format=custom', '--no-acl', '--no-owner', '-f', archive, 'restore_test'], tools);
       return data;

@@ -3,10 +3,11 @@
 -- separate, non-owner login. Provision fresh roles using an administrator:
 --
 --   CREATE ROLE hireonyx_runtime NOLOGIN;
---   CREATE ROLE hireonyx_api LOGIN;
+--   CREATE ROLE hireonyx_api NOLOGIN;
 --   GRANT hireonyx_runtime TO hireonyx_api;
 --
--- Set the login password securely (psql: \password hireonyx_api). Check that
+-- Set the password privately with psql (\password hireonyx_api), then enable
+-- login with ALTER ROLE hireonyx_api LOGIN when ready for handoff. Check that
 -- neither role inherits additional privileges. Give them the same search_path
 -- as the migration owner. Only trusted owners may create in the app schema.
 -- In a *dedicated* database with older PostgreSQL defaults, the owner may
@@ -19,16 +20,9 @@
 -- A reviewer is a HireOnyx account. Before granting access, configure a unique
 -- TOTP seed for the checked UUID in the API's ADMIN_TOTP_SECRETS and enroll
 -- the reviewer securely. Never put seeds in SQL, logs or source. Confirm
--- the account and mailbox first. As owner, substitute the checked account UUID
--- and email in this transaction. Confirm that one account was matched.
---
---   BEGIN;
---   WITH account AS (
---     UPDATE users SET session_version = session_version + 1
---     WHERE id = '<checked UUID>' AND email = '<checked email>' RETURNING id
---   )
---   INSERT INTO reviewers (user_id) SELECT id FROM account;
---   COMMIT;
+-- the account and mailbox first. For a dedicated production reviewer use
+-- grant-reviewer.sql in a private owner session with psql -X -f. Never run
+-- that script as part of a migration or for invited staging accounts.
 --
 -- To remove review access and invalidate existing sessions:
 --

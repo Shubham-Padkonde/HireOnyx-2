@@ -12,7 +12,7 @@ export const buildConfig = (staging = null) => defineConfig({
       if (staging ? env.VITE_STAGING_ACCESS !== 'true' : env.VITE_STAGING_ACCESS !== undefined) {
         throw new Error('Use build:staging for the invited tester build.')
       }
-      validateApi(staging ?? hostingPolicy(), env.VITE_BACKEND_URL, Boolean(staging || process.env.VERCEL))
+      validateApi(staging ?? hostingPolicy(), env.VITE_BACKEND_URL, Boolean(staging || process.env.VERCEL), Boolean(staging))
     },
     generateBundle: {
       order: 'post',

@@ -9,7 +9,7 @@ node --test backend/test/restore.js
 RESTORE_FORMAT=custom node --test backend/test/restore.js
 ```
 
-The first command that runs the test uses a [full cluster copy](https://www.postgresql.org/docs/current/backup-file.html) after a clean shutdown. It needs `initdb`, `postgres` and `pg_ctl`. The second run uses a [custom SQL archive](https://www.postgresql.org/docs/current/backup-dump.html) and also requires matching `pg_dump` and `pg_restore` binaries. An installation with no `pg_config` can use its PostgreSQL binary directory directly.
+The first command that runs the test uses a [full cluster copy](https://www.postgresql.org/docs/current/backup-file.html) after a clean shutdown. Both drills need `initdb`, `postgres`, `pg_ctl` and `psql`. Each also exercises the reviewer provisioning command in a separate disposable cluster. The second run uses a [custom SQL archive](https://www.postgresql.org/docs/current/backup-dump.html) and also requires matching `pg_dump` and `pg_restore` binaries. An installation with no `pg_config` can use its PostgreSQL binary directory directly.
 
 ## What a passing test establishes
 

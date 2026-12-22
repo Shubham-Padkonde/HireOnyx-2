@@ -1,7 +1,19 @@
 const { fork } = require('node:child_process');
 const { dirname, join } = require('node:path');
 const renderer = dirname(require.resolve('pdfjs-dist/package.json'));
-const canvas = dirname(dirname(require.resolve('@napi-rs/canvas')));
+const canvas = dirname(require.resolve('@napi-rs/canvas'));
+// Resolve only the canvas bindings installed for this host. The loader also
+// reads each binding's package.json, but needs no other @napi-rs packages.
+const bindings = Object.keys(require('@napi-rs/canvas/package.json').optionalDependencies)
+  .filter(name => name.startsWith('@napi-rs/canvas-'))
+  .flatMap(name => {
+    try {
+      return [dirname(require.resolve(name, { paths: [canvas] }))];
+    } catch (error) {
+      if (error.code === 'MODULE_NOT_FOUND') return [];
+      throw error;
+    }
+  });
 const parser = require.resolve('pdf-parse');
 let running = 0;
 
@@ -34,20 +46,22 @@ async function processPdf(buffer, signal, mode) {
   if ((!render && mode !== 'skills') || signal?.aborted || !Buffer.isBuffer(buffer) ||
       !buffer.length || buffer.length > MAX_PDF_BYTES) throw new ResumeError('invalid');
   const worker = render ? require.resolve('./flattenWorker') : require.resolve('./pdfWorker');
-  const paths = render ? [renderer, canvas] : [parser, canvas];
-  const readable = render
-    ? [require.resolve('./pdfCanvas'), join(renderer, 'legacy/build/pdf.mjs'),
-      join(renderer, 'legacy/build/pdf.worker.mjs'), join(renderer, 'standard_fonts'), join(renderer, 'cmaps')]
-    : [parser, join(dirname(parser), 'pdf.worker.mjs')];
+  const bootstrap = [worker, canvas, ...bindings, ...(render
+    ? [require.resolve('./pdfCanvas'), join(renderer, 'legacy/build/pdf.mjs')]
+    : [parser])];
+  // PDF.js loads its worker module lazily. Only rendering needs font assets.
+  const runtime = render
+    ? [join(renderer, 'legacy/build/pdf.worker.mjs'), join(renderer, 'standard_fonts'), join(renderer, 'cmaps')]
+    : [join(dirname(parser), 'pdf.worker.mjs')];
   if (running >= 1) throw new ResumeError('busy');
   running++;
   try {
     return await new Promise((resolve, reject) => {
-      const child = fork(worker, paths, {
+      const child = fork(worker, [render ? renderer : parser, ...bootstrap], {
         env: { DISABLE_SYSTEM_FONTS_LOAD: '1' },
         execArgv: ['--max-old-space-size=128', '--disallow-code-generation-from-strings',
           ...(process.allowedNodeEnvironmentFlags.has('--disable-sigusr1') ? ['--disable-sigusr1'] : []),
-          '--permission', '--allow-addons', ...[worker, canvas, ...readable].map(path => '--allow-fs-read=' + path)],
+          '--permission', '--allow-addons', ...[...bootstrap, ...runtime].map(path => '--allow-fs-read=' + path)],
         stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
         serialization: 'advanced',
         timeout: render ? 12000 : 6000,

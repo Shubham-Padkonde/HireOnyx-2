@@ -87,11 +87,11 @@ A mail outage does not undo an application or hiring decision. Each event is att
 
 ## Set up the separate admin panel
 
-1. Register a dedicated operator account with a unique password. A seeker account works for this. Only the database owner provisions reviewers. Confirm the account owner, mailbox and UUID independently before granting access.
+1. Register a dedicated operator account with a unique password. Use the seeker role and complete mailbox verification. Only the database owner provisions reviewers. Confirm the account owner, mailbox and UUID independently before granting access.
 2. In a private environment, generate a distinct 20-byte random seed for each operator. For example, from `backend` use `node -e "console.log(new (require('otpauth').Secret)({size:20}).base32)"` in an unrecorded terminal. Enroll this value privately in the operator’s authenticator app using time-based codes, SHA-1, six digits and a 30-second period.
 3. Store `ADMIN_TOTP_SECRETS` in the backend secret manager as a JSON object mapping lowercase account UUIDs to their unique 32-character uppercase Base32 seeds. The shape is `{"<operator UUID>":"<private Base32 seed>"}`. Keep clocks synchronized. Restart every API instance with the same settings. An empty map disables unlock. Keep seeds out of Git, browser builds, tickets and logs.
-4. Run the owner-only provisioning transaction in [runtime-grants.sql](backend/src/db/runtime-grants.sql) with the verified UUID and email. Check that exactly one row is inserted. Sign in again, open [Admin locally](http://localhost:5173/admin), and enter a fresh authenticator code. A normal signup cannot select an admin role.
-5. Use **Lock admin** before stepping away. A new unlock replaces the previous one and access lasts at most ten minutes. Leaving the panel drops local access and requests a server lock. If a device is lost, remove the grant using the owner transaction and retire its seed immediately. Verify identity again before enrollment with a new seed.
+4. As database owner, use [grant-reviewer.sql](backend/src/db/grant-reviewer.sql) following the [launch checklist](LAUNCH.md#3-apply-database-changes-and-grant-access). This signs the reviewer out of all existing sessions. Sign in again, open [Admin locally](http://localhost:5173/admin), and enter a fresh authenticator code. A normal signup cannot select an admin role.
+5. Use **Lock admin** before stepping away. A new unlock replaces the previous one and access lasts at most ten minutes. Leaving the panel drops local access and requests a server lock. If a device is lost, remove the grant using the [owner transaction](backend/src/db/runtime-grants.sql) and retire its seed immediately. Verify identity again before enrollment with a new seed.
 
 ## Demonstrate the workflow
 
