@@ -25,6 +25,8 @@ delete process.env.STAGING_SENDER_DOMAIN;
 delete process.env.STAGING_TEST_USERS;
 delete process.env.STAGING_ADMIN_KEY;
 delete process.env.STAGING_ADMIN_ID;
+delete process.env.REGISTRATION_REVIEWER_EMAIL;
+delete process.env.SIGNUP_EMAIL_DAILY_LIMIT;
 for (const key of Object.keys(process.env)) if (key.startsWith('SMTP_')) delete process.env[key];
 const adminSessions = new Map();
 const OTPAuth = require('otpauth');
@@ -77,20 +79,54 @@ async function request(path, { token, method = 'GET', body, headers = {} } = {})
   return { status: response.status, headers: response.headers, body: data };
 }
 
-// Most fixtures represent an active candidate. Unverified and onboarding
-// tests explicitly start with a new mailbox or call the signup API directly.
+// Seed existing accounts independently from public registration. In particular,
+// legacy unverified profiles must still exercise the sign-in and recovery flows.
+// Never deliver fixture email to a test's notification or recovery mailbox.
 async function signup(role = 'seeker', { verified = role === 'seeker' } = {}) {
-  const account = {
-    fullName: 'Demo User', email: randomUUID() + '@example.test', role,
-    password: randomBytes(20).toString('hex'),
+  const { issueToken, tokenLifetimeSeconds } = require('../src/middleware/auth.middleware');
+  const { rounds } = require('../src/controllers/auth.controller');
+  const password = randomBytes(20).toString('hex');
+  const hash = await require('bcryptjs').hash(password, rounds);
+  const { rows: [profile] } = await pool.query(
+    `WITH account AS (
+       INSERT INTO users (email, password_hash, verified_email)
+       VALUES ($1, $2, CASE WHEN $3 THEN $1 END) RETURNING id, email
+     )
+     INSERT INTO profiles (id, full_name, email, role)
+     SELECT id, 'Demo User', email, $4 FROM account
+     RETURNING id, full_name, email, role, false AS is_reviewer, $3::boolean AS email_verified`,
+    [randomUUID() + '@example.test', hash, verified, role]
+  );
+  return { success: true, profile, password, token: issueToken(profile.id, 0), expiresIn: tokenLifetimeSeconds };
+}
+
+// Exercise the real request endpoint, substituting only the delivery provider.
+async function signupProof({ email, role }) {
+  const locals = server.listeners('request')[0].locals;
+  const previous = locals.verificationMailer;
+  const messages = [];
+  locals.verificationMailer = {
+    async sendMail(message) {
+      messages.push(message);
+      return { accepted: [message.to] };
+    },
   };
-  const { status, body } = await request('/api/auth/signup', { method: 'POST', body: account });
-  assert.equal(status, 200, body.error);
-  if (verified) {
-    await verifyMailbox(body);
-    body.profile.email_verified = true;
+  try {
+    const { status, body } = await request('/api/auth/signup/request', { method: 'POST', body: { email, role } });
+    assert.equal(status, 202, body.error);
+    assert.match(body.challengeId, /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/);
+    assert.deepEqual(body, { success: true, challengeId: body.challengeId, resend_after: 60, expires_in: 600 });
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].to, email.trim().toLowerCase());
+    const label = role === 'seeker' ? 'candidate' : 'recruiter';
+    assert.equal(messages[0].subject, 'Verify your HireOnyx ' + label + ' email');
+    const [code] = messages[0].text.match(/\b\d{8}\b/) || [];
+    assert.ok(code);
+    return { code, challengeId: body.challengeId };
+  } finally {
+    if (previous === undefined) delete locals.verificationMailer;
+    else locals.verificationMailer = previous;
   }
-  return { ...body, password: account.password };
 }
 
 async function verifyMailbox(user) {
@@ -119,5 +155,5 @@ async function elevate(user) {
 module.exports = {
   app: () => server.listeners('request')[0],
   apiUrl: () => 'http://127.0.0.1:' + server.address().port,
-  integration, request, signup, pool, schemaSql, elevate, verifyMailbox, provision,
+  integration, request, signup, signupProof, pool, schemaSql, elevate, verifyMailbox, provision,
 };

@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const { Secret } = require('otpauth');
-const { integration, pool, request } = require('./helpers');
+const { integration, pool, request, signupProof } = require('./helpers');
+const { signupSettings } = require('../src/services/signupCodes');
 const { checkPublicSettings, checkPublicData } = require('../src/db/check-production');
 const { transport, sendEmail } = require('../src/services/mailer');
 
@@ -22,6 +23,41 @@ test('public release refuses staging flags, incomplete mail and reserved senders
   ]) assert.throws(() => checkPublicSettings({ ...publicMail, ...invalid }), /production/);
 });
 
+test('public release requires removal of the initial reviewer restriction and bounded signup mail settings', () => {
+  const restricted = { ...publicMail, REGISTRATION_REVIEWER_EMAIL: 'review@company.org' };
+  assert.throws(() => checkPublicSettings(restricted), /reviewer/);
+  assert.throws(() => signupSettings({ ...restricted, STAGING_EMAIL_TO: 'other@company.org' }));
+  for (const mailbox of ['', 'Reviewer@company.org', 'one@company.org,two@company.org']) {
+    assert.throws(() => signupSettings({ REGISTRATION_REVIEWER_EMAIL: mailbox }));
+  }
+  for (const limit of ['', '0', '1.5', '-1', '100000']) {
+    assert.throws(() => signupSettings({ SIGNUP_EMAIL_DAILY_LIMIT: limit }));
+  }
+});
+
+integration('reviewer bootstrap verifies only the designated mailbox and grants no admin rights', async t => {
+  const who = { role: 'seeker', email: 'review@company.org' };
+  process.env.REGISTRATION_REVIEWER_EMAIL = who.email;
+  t.after(() => { delete process.env.REGISTRATION_REVIEWER_EMAIL; });
+  const start = body => request('/api/auth/signup/request', { method: 'POST', body });
+  const finish = data => request('/api/auth/signup', {
+    method: 'POST', body: { ...data, password: randomUUID(), fullName: 'Reviewer' },
+  });
+  const proof = await signupProof(who);
+  for (const other of [{ ...who, email: 'different@company.org' }, { ...who, role: 'recruiter' }]) {
+    const reply = await start(other);
+    assert.equal(reply.status, 403);
+    assert(!reply.body.error.includes(who.email));
+    assert.equal((await finish({ ...other, ...proof })).status, 403);
+  }
+  const result = await finish({ ...who, ...proof });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.profile.email_verified, true);
+  assert.equal(result.body.profile.is_reviewer, false);
+  assert.equal((await pool.query('SELECT FROM reviewers')).rowCount, 0);
+  assert.equal((await request('/api/review/overview', { token: result.body.token })).status, 403);
+});
+
 test('a leftover one-inbox setting cannot restrict a public sender or send an invitation alias', async t => {
   const original = process.env;
   process.env = { ...publicMail, STAGING_EMAIL_TO: 'operator@example.test' };
@@ -38,6 +74,9 @@ test('a leftover one-inbox setting cannot restrict a public sender or send an in
 });
 
 integration('public signup cannot create an invitation marker', async () => {
+  assert.equal((await request('/api/auth/signup/request', { method: 'POST', body: {
+    email: ' Candidate-12345678@HireOnyx.Test ', role: 'seeker',
+  } })).status, 400);
   const response = await request('/api/auth/signup', { method: 'POST', body: {
     email: ' Candidate-12345678@HireOnyx.Test ', fullName: 'Visitor', role: 'seeker', password: randomUUID(),
   } });
@@ -106,6 +145,7 @@ integration('production rejects reserved test domains for both roles before acco
   process.env.NODE_ENV = 'production';
   for (const role of ['seeker', 'recruiter']) {
     const email = '  ' + role + '@mail.Example.TeSt ';
+    assert.equal((await request('/api/auth/signup/request', { method: 'POST', body: { email, role } })).status, 400);
     const reply = await request('/api/auth/signup', { method: 'POST', body: {
       email, role, fullName: 'Visitor', password: randomUUID(),
     } });

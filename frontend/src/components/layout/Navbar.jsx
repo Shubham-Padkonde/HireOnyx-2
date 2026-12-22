@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import Brand from './Brand';
+import { verificationState } from '../../lib/destination';
 
 export default function Navbar() {
   const { profile, logout } = useAuth();
@@ -13,6 +14,7 @@ export default function Navbar() {
   const opener = useRef(null);
   const expanded = menu === location.key;
   const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
+  const jobState = verificationState(location.pathname) ?? verificationState(location.state?.from);
   const recruiter = profile?.role === 'recruiter';
   const seeker = profile?.role === 'seeker';
   const verify = profile?.email_verified === false && !profile.is_reviewer;
@@ -52,7 +54,8 @@ export default function Navbar() {
           </NavLink>
           <button className="hx-signout" onClick={() => { logout(); navigate('/', { replace: true }); }}>Sign out</button>
         </> : <>
-          <button onClick={() => navigate('/login')}>Sign In</button>
+          <button onClick={() => navigate('/login', { state: jobState })}>Sign In</button>
+          {!staging && <Link to="/signup" state={jobState}>Create account</Link>}
           <Link className="hx-action" to={staging ? '/login' : '/signup'} state={{ from: '/post-job' }}>Post a job
             <span className="material-symbols-outlined" aria-hidden="true">north_east</span>
           </Link>

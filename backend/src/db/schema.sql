@@ -28,6 +28,22 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS login_attempts smallint NOT NULL DEFA
   CHECK (login_attempts BETWEEN 0 AND 10);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS login_window_started_at timestamptz;
 
+-- No permanent account, email, name or password before proof of ownership.
+-- Retain a keyed mailbox reference for the rolling one-hour resend quota.
+CREATE TABLE IF NOT EXISTS signup_challenges (
+  mailbox_digest bytea PRIMARY KEY CHECK (octet_length(mailbox_digest) = 32),
+  challenge_id uuid NOT NULL,
+  code_digest bytea CHECK (octet_length(code_digest) = 32),
+  expires_at timestamptz NOT NULL,
+  attempts_left integer NOT NULL CHECK (attempts_left BETWEEN 0 AND 5),
+  sent_at timestamptz[] NOT NULL CHECK (cardinality(sent_at) BETWEEN 1 AND 5)
+);
+CREATE INDEX IF NOT EXISTS signup_challenges_cleanup ON signup_challenges ((sent_at[1]));
+CREATE TABLE IF NOT EXISTS signup_email_usage (
+  day date PRIMARY KEY,
+  sends integer NOT NULL CHECK (sends > 0)
+);
+
 -- One live work-email challenge per account. Keep only a keyed digest and
 -- up to five send times for a rolling one-hour limit across API replicas.
 CREATE TABLE IF NOT EXISTS email_challenges (

@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "pin:api": "node scripts/pin-api.mjs",
+    "build:public": "node scripts/build-public.mjs",
     "build:staging": "node scripts/build-staging.mjs",
     "lint": "eslint .",
     "preview": "vite preview",

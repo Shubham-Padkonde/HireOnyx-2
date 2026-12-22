@@ -94,14 +94,14 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   localStorage.setItem('hireonyx_resume_profile', '{"rawText":"obsolete profile"}');
   render(<App />);
   await link('Post a job');
-  fill('Full name', 'Demo Recruiter');
+  expect((await button('Recruiter')).getAttribute('aria-pressed')).toBe('true');
   fill('Email address', owner);
-  fill('Password', password);
-  await click('Create Account');
   await click('Send verification code');
   await screen.findByText(/Check your inbox/);
-  fill('Verification code', readFileSync(env.TEST_LETTER, 'utf8'));
-  await click('Confirm email');
+  fill('Verification code', await letter(''));
+  fill('Full name', 'Demo Recruiter');
+  fill('Password', password);
+  await click('Create Account');
   await screen.findByText('Email confirmed');
   fill('Company name', 'Fictional Software');
   fill('Your role at the company', 'Hiring lead');
@@ -147,15 +147,14 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   await link(/Demo frontend engineer/);
   await link('Sign in to Apply');
   await link('Create an account');
-  fill('Full name', 'Demo Applicant');
-  fill('Email address', 'applicant@example.test');
-  fill('Password', password);
   await click(/Job Seeker/);
-  await click('Create Account');
+  fill('Email address', 'applicant@example.test');
   await click('Send verification code');
   await screen.findByText(/Check your inbox/);
-  fill('Verification code', readFileSync(env.TEST_LETTER + '.candidate', 'utf8'));
-  await click('Confirm email');
+  fill('Verification code', await letter('.candidate'));
+  fill('Full name', 'Demo Applicant');
+  fill('Password', password);
+  await click('Create Account');
   await click('Apply Now');
   // Node fetch must use its own Blob, File and FormData constructors together.
   // Mixing jsdom and Node constructors breaks multipart lengths and filenames.

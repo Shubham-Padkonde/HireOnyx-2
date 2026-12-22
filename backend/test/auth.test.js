@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
 const { randomUUID } = require('node:crypto');
-const { integration, signup, pool, request } = require('./helpers');
+const { integration, signup, signupProof, pool, request } = require('./helpers');
 const { createApp } = require('../server');
 
 const post = (path, body, token) => request('/api/auth/' + path, { method: 'POST', body, token });
@@ -35,18 +35,32 @@ test('startup rejects missing or sample JWT secrets', () => {
 
 integration('signup enforces role, typed fields, password limits and normalized uniqueness', async () => {
   const account = { email: '  Demo@Example.test ', password: 'New fictional password', fullName: ' Demo User ', role: 'seeker' };
+  const proof = await signupProof(account);
   for (const bad of [
     { role: 'reviewer' }, { is_reviewer: true }, { fullName: ' ' }, { fullName: 'A\u202eB' },
     { email: ['demo@example.test'] }, { password: 'short' }, { password: 'é'.repeat(37) },
-  ]) assert.equal((await post('signup', { ...account, ...bad })).status, 400);
+  ]) assert.equal((await post('signup', { ...account, ...proof, ...bad })).status, 400);
 
-  const { body, status } = await post('signup', account);
+  const { body, status } = await post('signup', { ...account, ...proof });
   assert.equal(status, 200);
   assert.equal(body.profile.email, 'demo@example.test');
   assert.equal(body.profile.full_name, 'Demo User');
   assert.equal(body.profile.is_reviewer, false);
+  assert.equal(body.profile.email_verified, true);
+  assert.equal((await me(body.token)).body.profile.email_verified, true);
   assert.equal(body.profile.password_hash, undefined);
-  assert.equal((await post('signup', { ...account, email: 'demo@example.test' })).status, 409);
+  // Don't disclose an existing account until a new code proves mailbox control.
+  await pool.query("UPDATE signup_challenges SET sent_at=ARRAY[now()-interval '2 minutes'] WHERE challenge_id=$1",
+    [proof.challengeId]);
+  const duplicate = { ...account, email: 'demo@example.test', role: 'recruiter', password: randomUUID(), fullName: 'Other' };
+  const next = await signupProof(duplicate);
+  assert.notEqual(next.challengeId, proof.challengeId);
+  assert.equal((await post('signup', { ...duplicate, ...next, code: next.code === '00000000' ? '11111111' : '00000000' })).status, 400);
+  assert.equal((await post('signup', { ...duplicate, ...next })).status, 409);
+  assert.equal((await post('signup', { ...duplicate, ...next })).status, 400);
+  const original = await post('login', { email: account.email, password: account.password });
+  assert.equal(original.body.profile.role, 'seeker');
+  assert.equal(original.body.profile.full_name, 'Demo User');
   const { rows } = await pool.query('SELECT password_hash FROM users WHERE id=$1', [body.profile.id]);
   assert.equal(rows.length, 1);
   assert.notEqual(rows[0].password_hash, account.password);

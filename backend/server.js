@@ -18,7 +18,7 @@ function frontendOrigin(value, httpsOnly) {
   return url;
 }
 
-function createApp() {
+function createApp({ frontend } = {}) {
   const secret = process.env.JWT_SECRET || '';
   if (Buffer.byteLength(secret.trim()) < 32 || secret !== secret.trim() ||
       /^(.{1,16})\1+$/su.test(secret) || secret === 'replace_with_a_long_random_string') {
@@ -27,6 +27,7 @@ function createApp() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
   const production = process.env.NODE_ENV === 'production';
   if (production && process.env.ADMIN_DATABASE_URL) throw new Error('Remove owner credentials from the API.');
+  require('./src/services/signupCodes').signupSettings(process.env);
   const alias = process.env.STAGING_FRONTEND_URL;
   const mail = production || alias !== undefined ? transport(process.env) : null;
   if (production && !mail) {
@@ -78,6 +79,9 @@ function createApp() {
       status: 'starting', success: false, error: 'HireOnyx is starting. Please try again shortly.',
     });
   });
+  // Optional same-origin UI. Assets observe the same readiness gate but
+  // loading fonts, scripts and images should not use the API request quota.
+  if (frontend) app.use(frontend);
   app.use('/api/health', require('./src/routes/health.routes'));
   app.use(apiLimit);
   const maintain = production

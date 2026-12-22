@@ -3,7 +3,8 @@ const { randomBytes } = require('node:crypto');
 const pool = require('../db/pool');
 const { issueToken, tokenLifetimeSeconds } = require('../middleware/auth.middleware');
 
-const { isText, onlyFields } = require('./review.validation');
+const { isText, onlyFields, isUuid } = require('./review.validation');
+const { signupSettings, requestSignupCode, checkCode, createVerifiedAccount } = require('../services/signupCodes');
 const { isMailbox } = require('../services/mailer');
 const { accountLookup } = require('../services/stagingAccess');
 const { minimumLength, normalizeForScreening, loadPasswordScreening } = require('../services/passwordScreening');
@@ -45,44 +46,60 @@ function session(res, profile, version) {
   });
 }
 
-exports.signup = async (req, res) => {
+function signupInput(req, res, fields) {
   if (process.env.STAGING_TEST_USERS !== undefined) {
-    return fail(res, 403, 'Staging uses existing test accounts. Sign in or set a password with Forgot password.');
+    fail(res, 403, 'Staging uses existing test accounts. Sign in or set a password with Forgot password.');
+    return;
   }
-  const { password, role } = req.body || {};
   const email = cleanEmail(req.body?.email);
-  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
-  if (!['seeker', 'recruiter'].includes(role) || !isText(fullName, 100) || Object.keys(req.body).some(k => !['fullName', 'role', 'email', 'password'].includes(k))) {
-    return fail(res, 400, 'Enter your name and select a valid role.');
+  const role = req.body?.role;
+  if (!onlyFields(req.body, fields) || !['seeker', 'recruiter'].includes(role)) {
+    fail(res, 400, 'Enter your email and select a valid role.');
+    return;
   }
-  // The launch check and reviewer provisioning treat every .test domain
-  // as a fixture. The reserved invitation namespace is always operator-only.
   if (!isMailbox(email) || email.endsWith('@hireonyx.test') ||
-      (process.env.NODE_ENV === 'production' && email.endsWith('.test'))) {
-    return fail(res, 400, 'Enter a valid email address.');
+      (process.env.NODE_ENV === 'production' && /(?:@|\.)(?:test|invalid|localhost|example|example\.(?:org|net|com))$/.test(email))) {
+    fail(res, 400, 'Enter a valid email address.');
+    return;
   }
+  if (process.env.STAGING_EMAIL_TO !== undefined && email !== process.env.STAGING_EMAIL_TO) {
+    fail(res, 403, 'Registration is restricted to the staging tester.');
+    return;
+  }
+  const { reviewer } = signupSettings(process.env);
+  if (reviewer && (email !== reviewer || role !== 'seeker')) {
+    fail(res, 403, 'Registration is not open yet.');
+    return;
+  }
+  return { email, role };
+}
+
+exports.requestSignup = async (req, res) => {
+  const input = signupInput(req, res, ['email', 'role']);
+  if (!input) return;
+  const result = await requestSignupCode(req.app, input.email, input.role);
+  if (result.status) return fail(res, result.status, result.error);
+  return res.status(202).json({ success: true, ...result });
+};
+
+exports.signup = async (req, res) => {
+  const input = signupInput(req, res, ['email', 'role', 'fullName', 'password', 'code', 'challengeId']);
+  if (!input) return;
+  const { email, role } = input;
+  const { password, code, challengeId } = req.body;
+  const fullName = typeof req.body.fullName === 'string' ? req.body.fullName.trim() : '';
+  if (!isText(fullName, 100)) return fail(res, 400, 'Enter your full name.');
   const error = passwordError(password, email);
   if (error) return fail(res, 400, error);
-  // A public demo with a single test inbox must not collect third-party accounts.
-  if (process.env.STAGING_EMAIL_TO !== undefined && email !== process.env.STAGING_EMAIL_TO) {
-    return fail(res, 403, 'Registration is restricted to the staging tester.');
-  }
-  // Hash before acquiring a connection. A single statement makes both inserts atomic.
+  const invalid = () => fail(res, 400, 'Invalid or expired code. Use the latest signup code or request another.');
+  if (!isUuid(challengeId) || typeof code !== 'string' || !/^\d{8}$/.test(code)) return invalid();
+  const proof = await checkCode(email, role, challengeId, code);
+  if (!proof) return invalid();
   const hash = await bcrypt.hash(password, rounds);
-  try {
-    const result = await pool.query(
-      `WITH account AS (
-         INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email
-       )
-       INSERT INTO profiles (id, full_name, email, role)
-       SELECT id, $3, email, $4 FROM account
-       RETURNING id, full_name, email, role, false AS is_reviewer, false AS email_verified`, [email, hash, fullName, role]
-    );
-    return session(res, result.rows[0], 0);
-  } catch (err) {
-    if (err.code === '23505') return fail(res, 409, 'Could not register this account. Try signing in.');
-    throw err;
-  }
+  const result = await createVerifiedAccount(proof, email, hash, fullName, role);
+  if (!result) return invalid();
+  if (!result.profile) return fail(res, 409, 'This email already has an account. Sign in or reset your password.');
+  return session(res, result.profile, 0);
 };
 
 exports.login = async (req, res) => {

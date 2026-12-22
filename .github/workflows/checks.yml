@@ -39,6 +39,11 @@ jobs:
       - run: npm run build --prefix frontend
         env:
           VITE_BACKEND_URL: http://localhost:5000
+      - name: Verify the single-service public build
+        run: npm run build:public --prefix frontend
+        env:
+          FRONTEND_URL: https://careers.company.org
+          VITE_SUPPORT_EMAIL: support@company.org
       - name: Verify the isolated staging build without deployment
         run: npm run build:staging --prefix frontend
         env:
@@ -50,6 +55,6 @@ jobs:
           npm test --prefix backend
           npm run test:journey --prefix backend
       - name: Restore a synthetic PostgreSQL archive and encrypted PDF
-        run: PATH="$(pg_config --bindir):$PATH" RESTORE_FORMAT=custom node --test --test-concurrency=1 backend/test/restore.js backend/test/load.js
+        run: PATH="$(pg_config --bindir):$PATH" RESTORE_FORMAT=custom node --test --test-concurrency=1 backend/test/restore.js backend/test/load.js backend/test/registration.js
       - run: npm audit --audit-level=high --prefix backend
       - run: npm audit --audit-level=high --prefix frontend

@@ -99,9 +99,11 @@ test.each([
   expect(screen.getByRole('link', { name: 'How data is used' }).getAttribute('href')).toBe('/privacy');
   if (staging === 'true') {
     expect(screen.getByRole('link', { name: 'Staging' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Create account' })).toBeNull();
     expect(screen.getByText(/Invited testers only/)).toBeTruthy();
   } else {
     expect(document.body.textContent).not.toMatch(/\bdemo\b|staging|fictional|test inbox|invited testers|sample frontend job/i);
+    expect(screen.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe('/signup');
     expect(screen.getByText('Try a skill match')).toBeTruthy();
     expect(screen.getByText(/Select the skills on your Resume/)).toBeTruthy();
   }

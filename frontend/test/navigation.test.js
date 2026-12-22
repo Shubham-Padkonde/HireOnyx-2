@@ -14,6 +14,7 @@ test('sign-in returns only to allowed local routes', () => {
   }
   assert.equal(destination({ role: 'recruiter', email_verified: true }, '/post-job'), '/post-job');
   assert.equal(destination({ role: 'recruiter', email_verified: false }, '/post-job'), '/recruiter/onboarding');
+  assert.equal(destination({ role: 'recruiter', email_verified: false }, job), '/recruiter/onboarding');
   assert.equal(destination({ role: 'recruiter', is_reviewer: true }, '/admin/jobs'), '/admin/jobs');
   assert.equal(destination({ role: 'seeker' }, '/admin/jobs'), '/dashboard');
   assert.equal(destination({ role: 'seeker', is_reviewer: true }, '/review'), '/admin');

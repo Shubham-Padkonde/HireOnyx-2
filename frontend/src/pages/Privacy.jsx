@@ -1,9 +1,15 @@
 import '../styles/auth.css';
 import { Link } from 'react-router-dom';
+import { supportMailbox } from '../lib/supportMailbox';
 
 const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
 
+const contact = staging ? null : supportMailbox(import.meta.env.VITE_SUPPORT_EMAIL);
+
 const sections = [
+  ...(!staging ? [['Creating an account',
+    'We send a code to the email address you enter. We create your account only after you confirm the code and submit your name and password. The code lasts ten minutes.',
+    'While you sign up, we keep a coded reference to the address, a code digest, send times and an attempt counter. We remove that record during the next cleanup once an hour has passed since the last request. Daily email totals contain no addresses.']] : []),
   ['Accounts',
     'HireOnyx stores your name, email address, account role and a password hash. We use these details to sign you in and check which records you can access. We count sign-in attempts and limit them to ten per account in five minutes. A successful sign-in, password change or reset clears the count.'],
   ['Email and account recovery',
@@ -34,8 +40,13 @@ const sections = [
   ['Retention',
     staging
       ? 'Staging uses manual deletion. You can withdraw your application even after a job closes.'
-      : 'You can withdraw your application even after a job closes. Automatic removal is off by default. If enabled, it applies to selected or rejected applications after a set period from the final decision. It skips pending and reopened applications and uses the same deletion process as withdrawal.',
+      : 'You can withdraw your application even after a job closes. There is currently no scheduled deletion date for selected or rejected applications. Withdraw a submission to remove it from your account and end recruiter access.',
     'Signing out leaves your records in place. HireOnyx has no automatic deletion schedule for accounts, company evidence, reports or review records.'],
+  ...(contact ? [['Support and privacy requests',
+    <>For help with sign-in, access to your records, corrections or deletion requests, email{' '}
+      <a className="auth-link" style={{ overflowWrap: 'anywhere' }} href={'mailto:' + contact}>{contact}</a>.
+      {' '}Write from your account address if you can. We may need to verify your identity before making changes.</>,
+    'Describe the issue briefly. Do not include passwords, verification codes, identity documents or Resume files.']] : []),
   ['Browser sessions',
     'A session lasts up to one hour. Reloading or leaving the site clears your sign-in and unsaved drafts in that tab. Signing out asks the server to revoke all your sessions. HireOnyx saves your light or dark theme preference in browser storage.'],
 ];

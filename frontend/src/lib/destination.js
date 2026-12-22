@@ -11,9 +11,9 @@ export function destination(profile, from) {
   if (profile.is_reviewer && typeof from === 'string' && /^\/admin(?:\/(recruiters|jobs|reports|history))?$/.test(from)) return from;
   if (from === '/review' && profile.is_reviewer) return '/admin';
   if (profile.role === 'seeker' && !profile.is_reviewer && profile.email_verified === false) return '/verify-email';
+  if (profile.role === 'recruiter' && !profile.is_reviewer && profile.email_verified === false) return '/recruiter/onboarding';
   if (verificationState(from)) return from;
   if (profile.role === 'recruiter') {
-    if (!profile.is_reviewer && profile.email_verified === false) return '/recruiter/onboarding';
     if (typeof from === 'string' && /^\/(post-job|recruiter\/(onboarding|jobs|reports|candidates|jobs\/[a-f\d-]{36}\/applicants))$/i.test(from)) return from;
     return '/recruiter/dashboard';
   }

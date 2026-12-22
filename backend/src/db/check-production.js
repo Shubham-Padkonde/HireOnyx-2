@@ -10,6 +10,9 @@ function checkPublicSettings(env) {
     key.startsWith('STAGING_') || key === 'VITE_STAGING_ACCESS')) {
     throw new Error('Remove all staging settings from the production service.');
   }
+  if (env.REGISTRATION_REVIEWER_EMAIL !== undefined) {
+    throw new Error('Remove the initial reviewer restriction before checking public registration.');
+  }
   const sender = transport(env)?.from;
   if (!sender || reserved.test(sender)) throw new Error('Configure a production email sender.');
   if (env.OPERATIONS_ALERT_TO !== undefined && reserved.test(operatorMailbox(env))) {

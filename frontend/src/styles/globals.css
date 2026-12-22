@@ -100,3 +100,11 @@ body { font-optical-sizing:auto; letter-spacing:-.014em; }
 @media(max-width:767px) {
   .hx-startup { bottom:calc(5rem + env(safe-area-inset-bottom)); }
 }
+@media(max-width:420px) {
+  .hx-header:not(.hx-workbar) .hx-tools:has(> a[href="/signup"]) {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:6px 12px;
+  }
+  .hx-tools:has(> a[href="/signup"]) .hx-action {grid-column:1 / -1; min-height:44px}
+}

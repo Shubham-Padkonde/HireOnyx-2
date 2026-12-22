@@ -37,7 +37,11 @@ function Session({ initialProfile }) {
     return { profile: seeker };
   }
   return (
-    <AuthContext.Provider value={{ profile, refreshProfile, login: authenticate, signup: authenticate }}>
+    <AuthContext.Provider value={{ profile, refreshProfile, login: authenticate, signup: async details => {
+      const profile = { ...seeker, email_verified: details.code === '01234567' };
+      setProfile(profile);
+      return { profile };
+    } }}>
       <MatchingProvider>
         <Routes>
           <Route path="/jobs" element={<Jobs />} />
@@ -84,32 +88,46 @@ it('lets an unverified seeker browse but requires verification before applying o
 });
 
 it.each(['/login', '/signup'])('returns the candidate from %s to the correct job only after confirming the email', async path => {
-  request.mockResolvedValueOnce({ success: true, resend_after: 60 })
-    .mockResolvedValueOnce({ success: true, email_verified: true });
+  const signup = path === '/signup';
   const user = userEvent.setup();
   open({ pathname: path, state: { from: jobPath } }, null);
-  if (path === '/signup') {
-    await user.type(screen.getByLabelText('Full name'), 'Demo Candidate');
-    await user.click(await button(/Job Seeker/));
-  }
   await user.type(screen.getByLabelText('Email address'), seeker.email);
-  await user.type(screen.getByLabelText('Password'), 'fictional seeker passphrase');
-  await user.click(await button(path === '/signup' ? 'Create Account' : 'Sign in'));
-  await screen.findByText(/return to this job/);
   expect(request).not.toHaveBeenCalled();
-  await user.click(await button('Send verification code'));
-  expect(request).toHaveBeenCalledWith('/api/email/request', { method: 'POST' });
-  expect((await button(/Resend code/)).disabled).toBe(true);
-  expect((await button('Confirm email')).disabled).toBe(true);
-  await user.type(screen.getByLabelText('Verification code'), '01234567');
-  await user.click(await button('Confirm email'));
-  expect(request).toHaveBeenCalledWith('/api/email/confirm', { method: 'POST', body: { code: '01234567' } });
+  if (signup) {
+    const challengeId = '99999999-2222-3333-4444-555555555555';
+    request.mockResolvedValueOnce({ success: true, challengeId, resend_after: 60, expires_in: 600 });
+    await user.click(await button(/Job Seeker/));
+    await user.click(await button('Send verification code'));
+    expect(request).toHaveBeenCalledWith('/api/auth/signup/request', {
+      method: 'POST', auth: false, body: { email: seeker.email, role: 'seeker' },
+    });
+    expect((await button(/Resend code/)).disabled).toBe(true);
+    await user.type(screen.getByLabelText('Full name'), 'Demo Candidate');
+    await user.type(screen.getByLabelText('Verification code'), '01234567');
+    await user.type(screen.getByLabelText('Password'), 'fictional seeker passphrase');
+    await user.click(await button('Create Account'));
+    expect(request).toHaveBeenCalledOnce();
+  } else {
+    request.mockResolvedValueOnce({ success: true, resend_after: 60 })
+      .mockResolvedValueOnce({ success: true, email_verified: true });
+    await user.type(screen.getByLabelText('Password'), 'fictional seeker passphrase');
+    await user.click(await button('Sign in'));
+    await screen.findByText(/return to this job/);
+    expect(request).not.toHaveBeenCalled();
+    await user.click(await button('Send verification code'));
+    expect(request).toHaveBeenCalledWith('/api/email/request', { method: 'POST' });
+    expect((await button(/Resend code/)).disabled).toBe(true);
+    expect((await button('Confirm email')).disabled).toBe(true);
+    await user.type(screen.getByLabelText('Verification code'), '01234567');
+    await user.click(await button('Confirm email'));
+    expect(request).toHaveBeenCalledWith('/api/email/confirm', { method: 'POST', body: { code: '01234567' } });
+  }
   await button('Report job');
   await user.click(await button('Apply Now'));
   expect(screen.getByText(/email your verified address/)).toBeTruthy();
   expect(api.jobs.getOne).toHaveBeenCalledWith(job.id);
   expect(api.applications.check).toHaveBeenCalledWith(job.id);
-  expect(refresh).toHaveBeenCalledOnce();
+  expect(refresh).toHaveBeenCalledTimes(signup ? 0 : 1);
 });
 
 it('keeps the dashboard accessible and handles unavailable delivery, invalid codes and a failed profile refresh', async () => {

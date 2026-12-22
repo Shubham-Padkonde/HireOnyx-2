@@ -268,3 +268,21 @@
     transition: border-color .15s ease, opacity .15s ease;
   }
 }
+
+.auth-progress {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+  color: var(--c-text-muted);
+  font-size: .8125rem;
+  line-height: 1.5;
+  font-weight: 520;
+}
+.auth-progress span { border-bottom: 2px solid var(--c-border); padding-bottom: 7px; }
+.auth-progress [aria-current] { color: var(--c-text); font-weight: 650; border-color: var(--signal); }
+.auth-signup .auth-roles { min-width: 0; }
+.auth-signup .auth-line { align-items: center; }
+.auth-signup .auth-description .auth-line { margin-top: 4px; }
+.auth-signup .auth-alternative { gap: 0 12px; }
+.auth-signup strong { font-weight: 600; color: var(--c-text); }

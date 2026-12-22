@@ -4,7 +4,7 @@ import path from 'path'
 import process from 'node:process'
 import { checkPublicBundle, hostingPolicy, validateApi } from './scripts/deployment-policy.mjs'
 
-export const buildConfig = (staging = null) => defineConfig({
+export const buildConfig = (staging = null, publicPolicy = null) => defineConfig({
   plugins: [react(), {
     name: 'hireonyx-deployment-policy',
     apply: 'build',
@@ -12,7 +12,7 @@ export const buildConfig = (staging = null) => defineConfig({
       if (staging ? env.VITE_STAGING_ACCESS !== 'true' : env.VITE_STAGING_ACCESS !== undefined) {
         throw new Error('Use build:staging for the invited tester build.')
       }
-      validateApi(staging ?? hostingPolicy(), env.VITE_BACKEND_URL, Boolean(staging || process.env.VERCEL), Boolean(staging))
+      validateApi(staging ?? publicPolicy ?? hostingPolicy(), env.VITE_BACKEND_URL, Boolean(staging || publicPolicy || process.env.VERCEL), Boolean(staging))
     },
     generateBundle: {
       order: 'post',

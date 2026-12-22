@@ -45,3 +45,17 @@ test('invited staging warns about fictional data and describes owner-only mail a
   expect(article.textContent).toContain('Staging uses manual deletion');
   expect(article.textContent).not.toMatch(/updates to your verified address|OpenRouter/);
 });
+
+test('the public contact works without sign-in and email confirmation precedes account creation', async () => {
+  vi.stubEnv('VITE_SUPPORT_EMAIL', 'support@company.org');
+  const article = await openPrivacy(undefined);
+  expect(article.textContent).toContain('only after you confirm the code');
+  expect(article.textContent).toContain('deletion requests');
+  expect(screen.getByRole('link', { name: 'support@company.org' }).getAttribute('href')).toBe('mailto:support@company.org');
+});
+
+test.each(['true', undefined])('never turn multiple addresses or mail parameters into a privacy link (%s)', async staging => {
+  vi.stubEnv('VITE_SUPPORT_EMAIL', 'contact@company.org?bcc=other@company.org');
+  const article = await openPrivacy(staging);
+  expect(article.querySelector('a[href^="mailto:"]')).toBeNull();
+});

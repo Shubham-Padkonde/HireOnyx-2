@@ -122,10 +122,13 @@ integration('invited test profiles set independent first passwords, verify separ
   const code = () => messages.at(-1).text.match(/\b\d{8}\b/)[0];
   const logins = {};
   for (const email of [owner, address('candidate'), address('recruiter'), 'outside@example.test']) {
+    assert.equal((await post('auth/signup/request', { email, role: 'seeker' })).status, 403);
     assert.equal((await post('auth/signup', {
       email, role: 'seeker', fullName: 'Demo', password: randomBytes(18).toString('hex'),
     })).status, 403);
   }
+  assert.equal(messages.length, 0);
+  assert.equal((await pool.query('SELECT FROM signup_challenges')).rowCount, 0);
   for (const role of Object.keys(users)) {
     const email = address(role);
     const profileRole = role === 'candidate' ? 'seeker' : 'recruiter';

@@ -55,6 +55,13 @@ function maintenance(app, db, env, { now = Date.now, inspect = checkOperations, 
     if (busy || now() < next) return;
     next = now() + 15 * 60_000;
     busy = true;
+    if (env.NODE_ENV === 'production' && env.STAGING_TEST_USERS === undefined) {
+      try {
+        await require('./signupCodes').expireSignupCodes(db);
+      } catch {
+        log.error('Signup code cleanup failed.');
+      }
+    }
     try {
       const result = await retainApplications(db, policy);
       if (result?.removed) wakeNotifications(app);

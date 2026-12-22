@@ -96,7 +96,7 @@ export default function EmailVerification({ verified, reload, heading }) {
       )}
       {!verified && !needsRefresh && (
         <>
-          <p className="auth-muted">Enter the latest code in this tab. If you sign out or reload the page, request a new code.</p>
+          <p className="auth-muted">{sent ? 'Enter the latest code in this tab.' : 'Select Send verification code to receive an email.'} If you sign out or reload the page, request a new code.</p>
           <button type="button" disabled={!!busy || remaining > 0} onClick={send} className="auth-secondary">
             {busy === 'send' ? 'Sending…' : sent ? 'Resend code' : 'Send verification code'}
             {remaining > 0 && ` (${remaining}s)`}

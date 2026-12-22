@@ -63,7 +63,10 @@ END $$;
 
 -- SELECT ... FOR SHARE/UPDATE requires UPDATE on at least one column of
 -- each locked relation, even where the API only takes locks.
-GRANT SELECT, INSERT (email, password_hash),
+GRANT SELECT, INSERT, DELETE, UPDATE (challenge_id, code_digest, expires_at, attempts_left, sent_at)
+  ON signup_challenges TO hireonyx_runtime;
+GRANT SELECT, INSERT, UPDATE (sends) ON signup_email_usage TO hireonyx_runtime;
+GRANT SELECT, INSERT (email, password_hash, verified_email),
       UPDATE (session_version, password_hash, login_attempts, login_window_started_at)
   ON users TO hireonyx_runtime;
 GRANT SELECT, INSERT (id, full_name, email, role), UPDATE (created_at)

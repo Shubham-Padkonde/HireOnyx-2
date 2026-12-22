@@ -139,7 +139,7 @@ export default function AuthProvider({ children }) {
       user: profile, profile, loading: false, logout, refreshProfile, clearSession: reset,
       adminActive: Boolean(adminUntil), unlockAdmin, lockAdmin,
       login: (email, password) => authenticate(api.auth.login({ email, password })),
-      signup: (email, password, fullName, role) => authenticate(api.auth.signup({ email, password, fullName, role })),
+      signup: details => authenticate(api.auth.signup(details)),
     }}>
       {!suspended && children}
     </AuthContext.Provider>

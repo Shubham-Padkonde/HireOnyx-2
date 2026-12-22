@@ -75,7 +75,8 @@ RESEND_FROM=
 
 ### Verification and account recovery
 
-- Recruiters and candidates request an eight-digit verification code from their signed-in tab. Enter it in the same tab within ten minutes. A code allows five attempts. Wait at least 60 seconds between sends, with at most five requests per rolling hour per account and purpose. A new code replaces the previous one.
+- New users choose a role and request an eight-digit code from **Create account**. They enter the code in the same tab with a name and password. No account or session exists until verification succeeds. A request stores only keyed digests, an opaque request ID, times and an attempt count. New and existing addresses receive the same response. Only a confirmed address can receive an account conflict.
+- The code expires after ten minutes. A replacement invalidates the previous code. There are five attempts per code and five sends per rolling hour, at least a minute apart, across roles for one address. PostgreSQL also limits new-registration sends to 50 per UTC day by default. The separate password recovery and application queues share the provider quota. A quota is not a guarantee of delivery.
 - A candidate can browse before verification. Applying, reporting, PDF uploads and matching require a verified address. A candidate who started from a job returns there after verification. Users with older accounts must confirm their address if no matching verification exists. Existing applications remain accessible.
 - From **Sign in → Forgot password?**, request a separate reset code. The response does not disclose whether a mailbox has an eligible account. Enter the latest code and choose a different password. The same code lifetime and quotas apply. A reset ends all active sessions, requests a security email and requires a fresh login. It does not confirm the address, restore suspended access or replace an administrator’s authenticator.
 
@@ -95,7 +96,7 @@ A mail outage does not undo an application or hiring decision. Each event is att
 
 ## Demonstrate the workflow
 
-1. Register a recruiter with a test address you control. Open **Verify account** and request the eight-digit email code. Enter the latest code in the same signed-in tab within ten minutes. The API allows five attempts per code, one send per minute and five sends per rolling hour.
+1. Choose **Post a job**, use a recruiter mailbox you control and select **Send verification code**. Finish registration with the latest code, a name and a unique password. A new recruiter should land on company verification without receiving posting privileges.
 2. Request a company using its name, your position, an HTTPS website and fictional supporting text. Never upload identity documents. The recruiter can see the pending request. The API and database refuse job creation for an unapproved company.
 3. In **Admin → Recruiters**, independently check hiring authority with a known company contact. Treat the submitted URL and explanation as untrusted claims. The code confirms access to the inbox only. Approve, or reject with a reason and allow resubmission. Verification applies only to this account and company.
 4. As the recruiter, submit a job for that approved company. Check **My jobs** for the private preview. In **Admin → Jobs**, read the full listing and approve or reject it. The recruiter cannot approve their own work. Only approved, open listings with valid employer access appear to seekers. Resubmitted content starts a fresh review. A role with existing applications cannot be repurposed.

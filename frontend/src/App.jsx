@@ -74,8 +74,9 @@ const titles = {
 function SessionContent() {
   const { pathname, hash } = useLocation();
   useEffect(() => {
-    if (hash === '#how-it-works') document.getElementById('how-it-works')?.scrollIntoView?.();
-    else if (hash !== '#main') document.documentElement.scrollTop = 0;
+    if (hash === '#how-it-works' || (pathname === '/privacy' && /^#topic-\d+$/.test(hash))) {
+      document.getElementById(hash.slice(1))?.scrollIntoView?.();
+    } else if (hash !== '#main') document.documentElement.scrollTop = 0;
   }, [pathname, hash]);
   const admin = /^\/admin(?:\/|$)/i.test(pathname);
   usePageTitle(admin ? 'Admin' : titles[pathname] || (pathname.startsWith('/jobs/') ? 'Job details' : 'Page not found'));

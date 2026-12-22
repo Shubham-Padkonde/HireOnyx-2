@@ -32,6 +32,25 @@ Merging code can trigger a host deployment. Check the production branch settings
    The first check reads the restricted database and checks settings, known invitation and sample markers, and reviewer configuration. It sends no mail and removes no data. Inspect data provenance separately. The second checks private storage with a temporary encrypted object. The third collects [operations counts](OPERATIONS.md#take-a-snapshot) without sending email. Investigate nonzero exits and verify the alert channel independently. The last creates the public frontend. Deploy that build with the reviewed API and verify the job feed, sign-in gates, admin unlock and independent email delivery before opening intake.
 5. Confirm a privacy contact, retention schedule, deletion and recovery procedures, operational alerts and incident ownership. Verify independent restore, PDF isolation and expected capacity. Leave external AI off until provider privacy and spending settings are approved. If a check fails, keep traffic closed and restore the previous compatible services. Never run a destructive database rollback automatically.
 
+### Single-service public beta
+
+For a deployment that hosts both the production UI and API on a single HTTPS origin, use the repository root and Node 24. This is an alternative to the separate frontend host and API pin in steps 2 and 4 above. The public build pins the API to the exact service origin and the server requires a matching build. It rejects staging settings and never serves the repository. The default API-only entry point is unchanged.
+
+1. Apply the schema and runtime grants, including the two signup tables, before updating the API. Use an independent restricted login, private bucket, email sending key and signing and storage secrets. Never reuse invitation or reviewer credentials. Set the normal backend settings below and a monitored, publicly visible `VITE_SUPPORT_EMAIL`. Set `FRONTEND_URL` to the exact HTTPS origin without a trailing slash, or let Render supply `RENDER_EXTERNAL_URL`. Leave `VITE_BACKEND_URL` unset. Use either the normal 64-hex storage key or a separate provider-generated 32-byte standard base64 key in `RESUME_KEY_BASE64`. Keep a secure recovery copy of the key. Never set both.
+2. For the first reviewer only, temporarily set `REGISTRATION_REVIEWER_EMAIL` to their exact lowercase mailbox. This permits only seeker registration for that address. It does not automatically grant admin access. Open the site and verify the account. Enroll the authenticator and grant reviewer access as described below. Test admin sign-in and lock. Keep existing production mail traffic and DNS unchanged throughout setup.
+3. Run the following commands in a private deployment environment with production variables. For Render use manual deployments and `/api/health`. Use the first four commands as the build step and the last as the start command. The check runs before a deploy, outside the request path. It verifies grants and storage using one temporary encrypted probe. It requires a verified reviewer and checks for sample records after the initial mailbox restriction is removed.
+
+   ```sh
+   npm ci --prefix backend --include=optional
+   npm ci --prefix frontend --include=dev
+   npm run build:public --prefix frontend
+   node backend/serve-public.js --check
+   node backend/serve-public.js
+   ```
+
+4. Remove the initial mailbox restriction and rebuild only after the role, mail delivery and storage checks pass. Confirm a second controlled address can register and a recruiter still needs manual approval. To pause signup, reinstate the restriction and redeploy. Active accounts remain intact. Keep signup and its API on the same release. Older clients without the email challenge will be asked to request a new code.
+5. The free beta defaults to 50 new-registration email attempts per UTC day across API replicas. Change `SIGNUP_EMAIL_DAILY_LIMIT` only after checking other mail activity. Failed deliveries still consume reservations. Unused signup challenges expire after ten minutes. On public deployments, traffic triggers cleanup of mailbox digests after their one-hour rate window. Only daily aggregate counts remain. Keep external AI disabled. Configure privacy contact and active retention disclosures to match the service before changing policy.
+
 ## 1. Protect existing accounts and data
 
 - [ ] Retire previously shared demo credentials, including any reused elsewhere. Disable or remove those accounts where appropriate, inspect sign-in history and revoke old sessions by rotating the API signing secret. Treat any credentials published in Git history as exposed.

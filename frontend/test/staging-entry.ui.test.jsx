@@ -105,6 +105,8 @@ test('the regular build retains registration and ignores staging setup flags in 
   expect(screen.queryByText('Set up password')).toBeNull();
   follow('Create an account');
   expect(path()).toBe('/signup');
-  expect(screen.getByText('Create Account')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Send verification code' })).toBeTruthy();
+  expect(screen.queryByLabelText('Password')).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });

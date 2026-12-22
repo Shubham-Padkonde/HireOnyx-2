@@ -1,0 +1,121 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const { request } = require('node:http');
+const { text } = require('node:stream/consumers');
+const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { configureOrigin, configureResumeKey, publicFrontend } = require('../serve-public');
+
+const origin = 'https://public.example.org';
+const settings = () => ({ NODE_ENV: 'production', RENDER_EXTERNAL_URL: origin });
+const index = '<!doctype html><div id="root"></div>';
+function fixture(t) {
+  const dist = mkdtempSync(join(tmpdir(), 'hireonyx-web-'));
+  t.after(() => rmSync(dist, { recursive: true, force: true }));
+  mkdirSync(join(dist, 'assets'));
+  mkdirSync(join(dist, 'images'));
+  for (const [path, data] of Object.entries({
+    '.hireonyx-origin': origin, 'index.html': index, 'assets/index-Ab1_cd.js': 'const x=1',
+    'assets/index-Ab1_cd.js.map': '{}', 'images/team.webp': 'picture', 'font-licenses.txt': 'license',
+    'favicon.svg': '<svg/>', 'vercel.json': '{}', 'assets/data.json': '{}', '.env': 'private',
+  })) writeFileSync(join(dist, path), data);
+  return dist;
+}
+
+test('public startup pins the canonical frontend and mail origin and refuses invited or mismatched builds', t => {
+  const env = settings();
+  assert.equal(configureOrigin(env), origin);
+  assert.equal(env.FRONTEND_URL, origin);
+  const custom = { ...env, FRONTEND_URL: 'https://other.example.org' };
+  assert.equal(configureOrigin(custom), custom.FRONTEND_URL);
+  for (const bad of [
+    { NODE_ENV: 'test' }, { STAGING_ADMIN_ID: '' }, { VITE_STAGING_ACCESS: 'false' },
+    { FRONTEND_URL: 'http://public.example.org' }, { FRONTEND_URL: 'https://hireonyx-staging.onrender.com' },
+    { FRONTEND_URL: 'https://public.example.org/path' }, { VITE_BACKEND_URL: 'https://other.example.org' },
+    { RENDER_EXTERNAL_URL: undefined },
+  ]) assert.throws(() => configureOrigin({ ...settings(), ...bad }));
+  const dist = fixture(t);
+  assert.throws(() => publicFrontend(custom, dist), /exact origin/);
+  writeFileSync(join(dist, 'index.html'), '<aside>Invited testers only</aside>');
+  assert.throws(() => publicFrontend(env, dist), /Staging-only/);
+});
+
+test('generated key conversion preserves the normal hex contract and rejects ambiguity or shared keys', () => {
+  const bytes = randomBytes(32);
+  const encoded = bytes.toString('base64');
+  const hex = bytes.toString('hex');
+  const env = { RESUME_KEY_BASE64: encoded, JWT_SECRET: randomBytes(32).toString('base64') };
+  configureResumeKey(env);
+  assert.ok(env.RESUME_ENCRYPTION_KEY === hex);
+  assert.equal(env.RESUME_KEY_BASE64, undefined);
+  configureResumeKey(env);
+  assert.ok(env.RESUME_ENCRYPTION_KEY === hex);
+  const badPadding = encoded.slice(0, -2) + 'B=';
+  for (const invalid of ['', encoded + '\n', encoded.slice(0, -1), encoded + '=', badPadding,
+    randomBytes(31).toString('base64'), randomBytes(33).toString('base64')]) {
+    assert.throws(() => configureResumeKey({ RESUME_KEY_BASE64: invalid }), /base64/);
+  }
+  assert.throws(() => configureResumeKey({ RESUME_KEY_BASE64: encoded, RESUME_ENCRYPTION_KEY: '' }), /only one/);
+  for (const secret of [encoded, hex, hex.toUpperCase()]) {
+    assert.throws(() => configureResumeKey({ RESUME_KEY_BASE64: encoded, JWT_SECRET: secret }), /separate/);
+    assert.throws(() => configureResumeKey({ RESUME_ENCRYPTION_KEY: hex, JWT_SECRET: secret }), /separate/);
+  }
+});
+
+test('single deployment serves public HTML and limited built assets, leaving API and startup guards intact', async t => {
+  const previous = process.env;
+  t.after(() => { process.env = previous; });
+  process.env = { NODE_ENV: 'test', JWT_SECRET: randomBytes(32).toString('hex'),
+    RESUME_ENCRYPTION_KEY: randomBytes(32).toString('hex'), FRONTEND_URL: origin,
+    DATABASE_URL: 'postgres://api@127.0.0.1/unused_test' };
+  const { createApp } = require('../server');
+  const app = createApp({ frontend: publicFrontend(settings(), fixture(t)) });
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  async function get(path, headers = {}, method = 'GET') {
+    const req = request({ host: '127.0.0.1', port: server.address().port, path, method, agent: false,
+      headers: { host: 'public.example.org', accept: 'text/html', ...headers } });
+    req.end();
+    const [res] = await once(req, 'response');
+    return { status: res.statusCode, headers: res.headers, body: await text(res) };
+  }
+  app.locals.ready = false;
+  assert.equal((await get('/signup')).status, 503);
+  app.locals.ready = true;
+  for (const path of ['/', '/signup', '/admin/jobs', '/recruiter/onboarding', '/jobs/abc-123?q=hello']) {
+    const res = await get(path);
+    assert.equal(res.status, 200);
+    assert.equal(res.body, index);
+    assert.match(res.headers['content-type'], /^text\/html/);
+    assert.match(res.headers['content-security-policy'], /connect-src 'self';/);
+    assert.match(res.headers['content-security-policy'], /frame-ancestors 'none'/);
+    assert.equal(res.headers['x-content-type-options'], 'nosniff');
+    assert.equal(res.headers['referrer-policy'], 'no-referrer');
+    assert.match(res.headers['permissions-policy'], /camera=\(\)/);
+    assert.equal(res.headers['cache-control'], 'no-store');
+  }
+  assert.equal((await get('/signup', {}, 'HEAD')).body, '');
+  assert.equal((await get('/signup', { host: 'alias.example.org', 'x-forwarded-host': 'public.example.org' })).status, 421);
+  assert.equal((await get('/signup', { origin: 'https://other.example.org' })).status, 403);
+  assert.equal((await get('/signup', { accept: 'application/json' })).status, 404);
+  assert.equal((await get('/signup', {}, 'POST')).status, 404);
+  const script = await get('/assets/index-Ab1_cd.js');
+  assert.equal(script.body, 'const x=1');
+  assert.match(script.headers['cache-control'], /immutable/);
+  assert.equal((await get('/images/team.webp')).body, 'picture');
+  assert.equal((await get('/font-licenses.txt')).body, 'license');
+  assert.equal((await get('/favicon.svg')).body, '<svg/>');
+  for (const path of ['/.env', '/.hireonyx-origin', '/vercel.json', '/assets/index-Ab1_cd.js.map',
+    '/assets/missing.js', '/assets/data.json', '/images/unknown', '/api', '/api/missing']) {
+    const res = await get(path);
+    assert.equal(res.status, 404, path);
+    assert.equal(JSON.parse(res.body).success, false);
+  }
+  const health = await get('/api/health', { host: '127.0.0.1' });
+  assert.equal(JSON.parse(health.body).status, 'ok');
+  assert.equal(health.headers['cache-control'], 'no-store');
+});
