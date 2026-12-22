@@ -1,4 +1,4 @@
-const { checkOperations } = require('./operations');
+const { checkOperations, operatorMailbox } = require('./operations');
 const { wakeNotifications } = require('./notifications');
 
 // No automatic deletion unless both an interval and an explicit mode are set.
@@ -39,7 +39,16 @@ async function retainApplications(db, policy) {
 // queries. Independent uptime and missed-run checks are still needed.
 function maintenance(app, db, env, { now = Date.now, inspect = checkOperations, log = console } = {}) {
   const policy = retentionPolicy(env);
-  const notify = Boolean(env.OPERATIONS_ALERT_TO || (env.STAGING_TEST_USERS && env.STAGING_EMAIL_TO));
+  // A broken notification destination must not suppress the private snapshot.
+  let notify = env.OPERATIONS_ALERT_TO !== undefined || Boolean(env.STAGING_TEST_USERS && env.STAGING_EMAIL_TO);
+  if (notify) {
+    try {
+      operatorMailbox(env);
+    } catch {
+      notify = false;
+      log.error('Invalid operations alert settings. Monitoring continues without email.');
+    }
+  }
   let next = 0;
   let busy = false;
   return async function run() {

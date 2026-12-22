@@ -55,9 +55,12 @@ exports.signup = async (req, res) => {
   if (!['seeker', 'recruiter'].includes(role) || !isText(fullName, 100) || Object.keys(req.body).some(k => !['fullName', 'role', 'email', 'password'].includes(k))) {
     return fail(res, 400, 'Enter your name and select a valid role.');
   }
-  // Only the staging operator provisions reserved invitation aliases. Keep
-  // public signup from creating a staging marker in a live database.
-  if (!isMailbox(email) || email.endsWith('@hireonyx.test')) return fail(res, 400, 'Enter a valid email address.');
+  // The launch check and reviewer provisioning treat every .test domain
+  // as a fixture. The reserved invitation namespace is always operator-only.
+  if (!isMailbox(email) || email.endsWith('@hireonyx.test') ||
+      (process.env.NODE_ENV === 'production' && email.endsWith('.test'))) {
+    return fail(res, 400, 'Enter a valid email address.');
+  }
   const error = passwordError(password, email);
   if (error) return fail(res, 400, error);
   // A public demo with a single test inbox must not collect third-party accounts.

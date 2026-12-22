@@ -20,7 +20,7 @@ The command executes one PostgreSQL read, prints JSON and exits. It adds no publ
 
 ## Opt in to a notification
 
-For a monitored operator inbox only, configure the existing [Resend settings](LAUNCH.md) plus `OPERATIONS_ALERT_TO` as a single address. With `STAGING_EMAIL_TO` configured, the two addresses must match exactly. Use separate credentials for staging and production. A mismatched address or invalid sender configuration stops the command. Keep routine checks independent of email by omitting the flag.
+For a monitored operator inbox only, configure the existing [Resend settings](LAUNCH.md) plus `OPERATIONS_ALERT_TO` as a single address. With `STAGING_EMAIL_TO` configured, the two addresses must match exactly. Use separate credentials for staging and production. A mismatched address or invalid sender configuration stops the explicit notification command. The production preflight validates any configured alert mailbox. If the API starts with a bad alert destination, it logs a configuration error and continues collecting private counts without sending to a fallback address. Keep routine checks independent of email by omitting the flag.
 
 ```sh
 npm run --silent check:operations --prefix backend -- --notify

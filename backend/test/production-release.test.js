@@ -86,3 +86,31 @@ integration('production check requires a verified reviewer and detects demo reco
     client.release();
   }
 });
+
+test('production accepts optional Resend alerts only with an eligible operator mailbox', () => {
+  checkPublicSettings({ ...publicMail, OPERATIONS_ALERT_TO: 'ops@company.org' });
+  const smtp = {
+    NODE_ENV: 'production', EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.company.org',
+    SMTP_USER: 'ops', SMTP_PASS: randomUUID(), SMTP_PORT: '465', SMTP_FROM: 'jobs@company.org',
+  };
+  checkPublicSettings(smtp);
+  assert.throws(() => checkPublicSettings({ ...smtp, OPERATIONS_ALERT_TO: 'ops@company.org' }), /alert/);
+  for (const address of ['', 'invalid', 'a@b.org,other@b.org', 'test@hireonyx.test', 'ops@sub.example.com']) {
+    assert.throws(() => checkPublicSettings({ ...publicMail, OPERATIONS_ALERT_TO: address }), /alert/);
+  }
+});
+
+integration('production rejects reserved test domains for both roles before account creation', async t => {
+  const previous = process.env.NODE_ENV;
+  t.after(() => { process.env.NODE_ENV = previous; });
+  process.env.NODE_ENV = 'production';
+  for (const role of ['seeker', 'recruiter']) {
+    const email = '  ' + role + '@mail.Example.TeSt ';
+    const reply = await request('/api/auth/signup', { method: 'POST', body: {
+      email, role, fullName: 'Visitor', password: randomUUID(),
+    } });
+    assert.equal(reply.status, 400);
+    assert.equal(reply.body.error, 'Enter a valid email address.');
+  }
+  assert.equal((await pool.query("SELECT FROM users WHERE email LIKE '%.test'")).rowCount, 0);
+});

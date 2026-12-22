@@ -56,9 +56,9 @@ async function inspectOperations(db) {
   return { counts, alerts };
 }
 
-function operatorMailbox() {
-  const config = transport(process.env);
-  const to = process.env.OPERATIONS_ALERT_TO ?? (config?.testUsers ? config.stagingTo : undefined);
+function operatorMailbox(env = process.env) {
+  const config = transport(env);
+  const to = env.OPERATIONS_ALERT_TO ?? (config?.testUsers ? config.stagingTo : undefined);
   if (config?.name !== 'resend' || !isMailbox(to) ||
       (config.stagingTo && config.stagingTo !== to)) throw new Error('Check alert configuration.');
   return to;
@@ -85,4 +85,4 @@ async function checkOperations(db, { notify = false, app = {} } = {}) {
   }
 }
 
-module.exports = { checkOperations, inspectOperations };
+module.exports = { checkOperations, inspectOperations, operatorMailbox };

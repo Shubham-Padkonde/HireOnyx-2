@@ -1,6 +1,9 @@
 // Read-only release check. Run after provisioning the live reviewer and before
 // opening registration. Never send mail, query the bucket or start a worker.
 const { transport } = require('../services/mailer');
+const { operatorMailbox } = require('../services/operations');
+
+const reserved = /(?:@|\.)(?:resend\.dev|test|invalid|localhost|example|example\.(?:org|net|com))$/i;
 
 function checkPublicSettings(env) {
   if (env.NODE_ENV !== 'production' || Object.keys(env).some(key =>
@@ -8,8 +11,9 @@ function checkPublicSettings(env) {
     throw new Error('Remove all staging settings from the production service.');
   }
   const sender = transport(env)?.from;
-  if (!sender || /(?:@|\.)(?:resend\.dev|test|invalid|localhost|example|example\.(?:org|net|com))$/i.test(sender)) {
-    throw new Error('Configure a production email sender.');
+  if (!sender || reserved.test(sender)) throw new Error('Configure a production email sender.');
+  if (env.OPERATIONS_ALERT_TO !== undefined && reserved.test(operatorMailbox(env))) {
+    throw new Error('Configure a production alert mailbox.');
   }
 }
 

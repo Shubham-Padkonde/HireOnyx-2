@@ -25,10 +25,11 @@ Merging code can trigger a host deployment. Check the production branch settings
    ```sh
    npm run check:production --prefix backend
    npm run check:hosting --prefix backend
+   npm run --silent check:operations --prefix backend
    VERCEL=1 VITE_BACKEND_URL="$VITE_BACKEND_URL" npm run build --prefix frontend
    ```
 
-   The first check reads the restricted database and checks settings, known invitation and sample markers, and reviewer configuration. It sends no mail and removes no data. Inspect data provenance separately. The second checks private storage with a temporary encrypted object. The last creates the public frontend. Deploy that build with the reviewed API and verify the job feed, sign-in gates, admin unlock and independent email delivery before opening intake.
+   The first check reads the restricted database and checks settings, known invitation and sample markers, and reviewer configuration. It sends no mail and removes no data. Inspect data provenance separately. The second checks private storage with a temporary encrypted object. The third collects [operations counts](OPERATIONS.md#take-a-snapshot) without sending email. Investigate nonzero exits and verify the alert channel independently. The last creates the public frontend. Deploy that build with the reviewed API and verify the job feed, sign-in gates, admin unlock and independent email delivery before opening intake.
 5. Confirm a privacy contact, retention schedule, deletion and recovery procedures, operational alerts and incident ownership. Verify independent restore, PDF isolation and expected capacity. Leave external AI off until provider privacy and spending settings are approved. If a check fails, keep traffic closed and restore the previous compatible services. Never run a destructive database rollback automatically.
 
 ## 1. Protect existing accounts and data
@@ -138,15 +139,23 @@ From the repository root, run both scripts as owner on fresh installs and upgrad
 ```sh
 psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
 psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
-unset PGSERVICEFILE PGPASSFILE
 ```
 
-After both scripts succeed, confirm the intended database, role membership and privileges. When the private API host is ready, set a new random password with the owner’s `psql` prompt. Only after that succeeds, enable login for the API role. Keep the group permanently unable to sign in.
+For a new installation, keep both roles unable to sign in until the private host is ready. Use the same private operator environment to open the owner session below. If the handoff is deferred, clear the file settings and configure them again before connecting.
+
+```sh
+psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1
+```
+
+Confirm the intended database, role membership and privileges. Set a new random password at the owner’s `psql` prompt. Only after that succeeds, enable login for the API role. Keep the group permanently unable to sign in.
 
 ```sql
 \password hireonyx_api
 ALTER ROLE hireonyx_api LOGIN;
+\q
 ```
+
+In the operator shell run `unset PGSERVICEFILE PGPASSFILE` after finishing the owner steps, including on upgrades and failed runs.
 
 **Existing inline PDF files** require the original encryption key, `RESUME_PROVIDER`, the five resolved bucket settings and an owner connection. Skip this section on a fresh staging database. Run `npm ci --prefix backend --include=optional` before injecting secrets. The Node migration needs the direct target owner URL as `ADMIN_DATABASE_URL` in its private process environment only. Never set it on the API. Run the read-only count first, use `--apply` only after confirming backups and capacity, then verify zero pending files.
 

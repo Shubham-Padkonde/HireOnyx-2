@@ -60,3 +60,21 @@ integration('retention uses decision age, skips reopened jobs, removes notices a
   assert.equal((await pool.query('SELECT FROM application_notices WHERE application_id=$1',[id])).rowCount, 0);
   assert.equal((await pool.query('SELECT phase FROM resume_objects WHERE id=$1',[object])).rows[0].phase, 'deleting');
 });
+
+test('invalid alert settings keep monitoring active without sending or logging addresses', async t => {
+  const log = { warn: t.mock.fn(), error: t.mock.fn() };
+  const inspect = t.mock.fn(async () => ({ alerts: ['cleanup_overdue'], notification: 'none' }));
+  const env = {
+    EMAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_synthetic', RESEND_FROM: 'onboarding@resend.dev',
+    STAGING_EMAIL_TO: 'owner@example.test', OPERATIONS_ALERT_TO: 'wrong@example.test',
+  };
+  await maintenance({}, {}, env, { inspect, log })();
+  assert.equal(inspect.mock.callCount(), 1);
+  assert.equal(inspect.mock.calls[0].arguments[1].notify, false);
+  assert.equal(log.warn.mock.callCount(), 1);
+  assert.equal(log.error.mock.callCount(), 1);
+  assert.doesNotMatch(JSON.stringify(log.error.mock.calls[0].arguments), /@|re_synthetic/);
+  await maintenance({}, {}, { ...env, OPERATIONS_ALERT_TO: env.STAGING_EMAIL_TO }, { inspect, log })();
+  assert.equal(inspect.mock.calls[1].arguments[1].notify, true);
+  assert.equal(log.error.mock.callCount(), 1);
+});
