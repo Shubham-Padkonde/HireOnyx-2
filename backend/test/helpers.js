@@ -20,6 +20,8 @@ delete process.env.EMAIL_PROVIDER;
 delete process.env.RESEND_API_KEY;
 delete process.env.RESEND_FROM;
 delete process.env.STAGING_EMAIL_TO;
+delete process.env.STAGING_FRONTEND_URL;
+delete process.env.STAGING_SENDER_DOMAIN;
 delete process.env.STAGING_TEST_USERS;
 delete process.env.STAGING_ADMIN_KEY;
 delete process.env.STAGING_ADMIN_ID;

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID, randomBytes } = require('node:crypto');
 const { integration, pool, app, request } = require('./helpers');
 const { transport, sendEmail, sendResend } = require('../src/services/mailer');
+const { stagingAdmin } = require('../src/services/stagingAdmin');
 const { requestReset } = require('../src/services/passwordRecovery');
 const { seedCompany } = require('./onboarding-fixtures');
 const { applicationForm } = require('./pdf-fixtures');
@@ -15,6 +16,46 @@ const env = {
   STAGING_EMAIL_TO: owner, STAGING_TEST_USERS: JSON.stringify(users),
   RESEND_API_KEY: 're_' + randomUUID(), RESEND_FROM: 'onboarding@resend.dev', EMAIL_PROVIDER: 'resend',
 };
+const customSender = { STAGING_SENDER_DOMAIN: 'mail.example.org', RESEND_FROM: 'no-reply@mail.example.org' };
+
+test('invited staging pins a custom sender only with explicit domain opt-in and preserves admin pairing', () => {
+  const original = { ...env, STAGING_ADMIN_ID: randomUUID(), STAGING_ADMIN_KEY: randomBytes(32).toString('hex') };
+  const custom = { ...original, ...customSender };
+  assert.equal(transport(custom).from, customSender.RESEND_FROM);
+  assert.equal(stagingAdmin(original).secret.base32 === stagingAdmin(custom).secret.base32, true);
+  for (const change of [
+    { EMAIL_PROVIDER: 'smtp' }, { STAGING_SENDER_DOMAIN: undefined }, { STAGING_EMAIL_TO: undefined },
+    { STAGING_TEST_USERS: undefined }, { STAGING_TEST_USERS: '{}' }, { RESEND_FROM: env.RESEND_FROM },
+    { RESEND_FROM: 'no-reply@example.org' }, { RESEND_FROM: 'no-reply@mail.example.org.invalid' },
+    { RESEND_FROM: 'admin@mail.example.org' }, { RESEND_FROM: 'no-reply@mail.example.org\r\nBcc:other@example.org' },
+  ]) assert.equal(transport({ ...custom, ...change }), null);
+  for (const domain of ['', 'https://mail.example.org', 'mail.example.org.', 'Mail.example.org',
+    '127.0.0.1', '*.example.org', 'mail..example.org', 'hireonyx.test', 'resend.dev', 'mail.resend.dev']) {
+    assert.equal(transport({ ...env, STAGING_SENDER_DOMAIN: domain, RESEND_FROM: 'no-reply@' + domain }), null);
+  }
+});
+
+test('switching the staging sender still routes paired aliases exclusively to the owner', async t => {
+  const original = process.env;
+  process.env = { ...env, ...customSender, NODE_ENV: 'production' };
+  t.after(() => { process.env = original; });
+  const provider = t.mock.method(global, 'fetch', async () => Response.json({ id: randomUUID() }));
+  const send = (to, accountId) => sendEmail({}, {
+    to, accountId, subject: 'Test', text: 'Test', idempotencyKey: 'test/' + randomUUID(),
+  });
+  await assert.rejects(send('outside@example.org', randomUUID()));
+  await assert.rejects(send(address('candidate'), users.recruiter));
+  assert.equal(provider.mock.callCount(), 0);
+  await send(owner, randomUUID());
+  await send(address('candidate'), users.candidate);
+  await send(address('recruiter'), users.recruiter);
+  assert.equal(provider.mock.callCount(), 3);
+  for (const call of provider.mock.calls) {
+    const body = JSON.parse(call.arguments[1].body);
+    assert.equal(body.from, customSender.RESEND_FROM);
+    assert.deepEqual(body.to, [owner]);
+  }
+});
 
 test('staging profiles require both UUIDs, a dedicated owner and the test sender', () => {
   assert.equal(transport(env).name, 'resend');

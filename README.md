@@ -54,6 +54,8 @@ HireOnyx sends text-only account and application messages through the [Resend HT
 
 **Owner-only staging.** Use a separate Resend sending key, `EMAIL_PROVIDER=resend`, `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO` set to the exact lowercase address of the Resend account. Only that inbox can receive test mail. The optional [invited staging accounts](LAUNCH.md#invited-staging-accounts) give that tester a distinct admin, recruiter and candidate sign-in. Only the two operator-created test identifiers can share this inbox. Real third-party addresses are rejected. Never use one person's inbox to verify someone else's account.
 
+See the [custom domain instructions](LAUNCH.md#optional-custom-domain-for-invited-staging) to add an HTTPS alias or a verified sender while keeping the same single inbox.
+
 **Verified-domain delivery**
 
 1. In [Resend Domains](https://resend.com/domains), add a domain or subdomain you control. Publish the exact DNS records provided by Resend, then wait for verification. The [resend.dev test sender](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) is restricted to your own account address.

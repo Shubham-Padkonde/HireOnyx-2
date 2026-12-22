@@ -6,6 +6,11 @@ function hostname(value) {
   return value.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
 }
 
+function isStagingSenderDomain(value) {
+  return hostname(value) && value === value.toLowerCase() &&
+    !/(?:^|\.)(?:resend\.dev|test|localhost|invalid|example|\d+)$/.test(value);
+}
+
 // One plain address, never an address list, header or display name.
 function isMailbox(value) {
   if (typeof value !== 'string' || value.length > 254) return false;
@@ -51,9 +56,14 @@ function transport(env) {
   const stagingTo = env.STAGING_EMAIL_TO;
   // A configured but empty recipient must never enable unrestricted delivery.
   if (stagingTo !== undefined && (name !== 'resend' || !isMailbox(stagingTo))) return null;
+  // The operator must verify the domain in Resend before opting in. Pin the
+  // sender separately from the owner inbox and fail closed on partial setup.
+  const domain = env.STAGING_SENDER_DOMAIN;
+  if (domain !== undefined && (env.STAGING_TEST_USERS === undefined || !isStagingSenderDomain(domain))) return null;
   let testUsers;
   if (env.STAGING_TEST_USERS !== undefined) {
-    if (!stagingTo || name !== 'resend' || env.RESEND_FROM !== 'onboarding@resend.dev' ||
+    const sender = domain === undefined ? 'onboarding@resend.dev' : 'no-reply@' + domain;
+    if (!stagingTo || name !== 'resend' || env.RESEND_FROM !== sender ||
         stagingTo !== stagingTo.toLowerCase() || stagingTo.endsWith('@hireonyx.test')) return null;
     testUsers = testIdentities(env.STAGING_TEST_USERS);
     if (!testUsers) return null;
@@ -157,4 +167,4 @@ async function sendEmail(app, { to, accountId, subject, text, idempotencyKey }) 
   }
 }
 
-module.exports = { isMailbox, smtpOptions, mailConfigured, sendEmail, transport, sendResend, DeliveryDeferred };
+module.exports = { hostname, isMailbox, smtpOptions, mailConfigured, sendEmail, transport, sendResend, DeliveryDeferred };

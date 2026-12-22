@@ -140,6 +140,13 @@ The migration authenticates each document, uploads the original encrypted bytes 
 - [ ] For **owner-only staging**, use `RESEND_FROM=onboarding@resend.dev` and `STAGING_EMAIL_TO=owner@example.test`, replacing the example with your actual lowercase [Resend account address](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain). Confirm one code arrives there. New registrations are restricted to that address by default. The optional invitation mode below disables public signup completely. Use the [local journey test](README.md#reproduce-the-checks) for multi-account mail. Never reuse one person's verification code for another account.
 - [ ] For **multi-account delivery**, verify a domain you control in [Resend](https://resend.com/domains). Publish its exact DNS records and check verification. Create the [sending key](https://resend.com/api-keys) on the server. Test recruiter and candidate codes, password reset, password-change alert, application receipt and status updates in controlled inboxes. Check delivery, bounces, complaints, expiry and duplicate suppression. No separate SMS service is required. See [email checks](REVIEW.md#email-acceptance-checks).
 
+### Optional custom domain for invited staging
+
+1. Add an unused subdomain such as `jobs.example.org` to the **isolated staging project** on Vercel. Use its recommended DNS record. Keep existing website and mailbox records intact. Confirm Vercel reports a valid certificate.
+2. Keep `FRONTEND_URL` as the canonical origin for links. Add `STAGING_FRONTEND_URL=https://jobs.example.org` on the API to allow the additional origin. These two exact origins must differ. Invitation mode is required. Check a job search from both origins. Remove the extra origin before releasing the hostname.
+3. For an optional custom sender, add the subdomain to Resend for sending only. Verify the provider's DKIM, SPF and return-path MX records. Avoid replacing the apex MX or SPF settings. If verification fails, keep the original test sender.
+4. After verification set `STAGING_SENDER_DOMAIN=jobs.example.org` and `RESEND_FROM=no-reply@jobs.example.org` together. Keep the owner inbox, invitations and admin settings unchanged. Confirm one test message arrives at the owner inbox. To revert, remove `STAGING_SENDER_DOMAIN` and restore `RESEND_FROM=onboarding@resend.dev` together. Remove all staging options before any public launch.
+
 ### Invited staging accounts
 
 Use this mode only on a separate demo database for a single tester. The three logins share one controlled inbox. This can exercise role checks but cannot establish independent real-world hiring authority. Never load production data or customer résumés.

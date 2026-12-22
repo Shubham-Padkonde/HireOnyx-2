@@ -7,6 +7,16 @@ const { requireAuth } = require('./src/middleware/auth.middleware');
 const { requireAdmin } = require('./src/middleware/admin.middleware');
 const { wakeOnTraffic } = require('./src/services/notifications');
 const { apiLimit } = require('./src/middleware/limits');
+const { hostname, transport } = require('./src/services/mailer');
+
+function frontendOrigin(value, httpsOnly) {
+  const url = URL.parse(value);
+  if (!url || (url.protocol !== 'https:' && (httpsOnly || url.protocol !== 'http:')) ||
+      /[*,]/.test(url.hostname) || ![url.origin, url.origin + '/'].includes(value)) {
+    throw new Error('Invalid frontend origin.');
+  }
+  return url;
+}
 
 function createApp() {
   const secret = process.env.JWT_SECRET || '';
@@ -17,21 +27,26 @@ function createApp() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
   const production = process.env.NODE_ENV === 'production';
   if (production && process.env.ADMIN_DATABASE_URL) throw new Error('Remove owner credentials from the API.');
-  if (production && !require('./src/services/mailer').transport(process.env)) {
+  const alias = process.env.STAGING_FRONTEND_URL;
+  const mail = production || alias !== undefined ? transport(process.env) : null;
+  if (production && !mail) {
     throw new Error('Configure the transactional email sender.');
   }
   require('./src/services/stagingAdmin').stagingAdmin(); // Validate before serving traffic.
   const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
   if (process.env.FRONTEND_URL) {
-    if (!URL.canParse(process.env.FRONTEND_URL)) throw new Error('Invalid frontend origin.');
-    const url = new URL(process.env.FRONTEND_URL);
-    if (!['http:', 'https:'].includes(url.protocol) || (production && url.protocol !== 'https:') ||
-        ![url.origin, url.origin + '/'].includes(process.env.FRONTEND_URL)) {
-      throw new Error('Invalid frontend origin.');
+    origins.add(frontendOrigin(process.env.FRONTEND_URL, production || alias !== undefined).origin);
+  } else if (production || alias !== undefined) {
+    throw new Error('Set FRONTEND_URL to the production HTTPS origin.');
+  }
+  // Permit one extra domain only in a validated, invitation-only demo.
+  // FRONTEND_URL remains the canonical address used in email links.
+  if (alias !== undefined) {
+    const url = frontendOrigin(alias, true);
+    if (!mail?.testUsers || !hostname(url.hostname) || origins.has(url.origin)) {
+      throw new Error('STAGING_FRONTEND_URL requires a distinct HTTPS domain and invited staging accounts.');
     }
     origins.add(url.origin);
-  } else if (production) {
-    throw new Error('Set FRONTEND_URL to the production HTTPS origin.');
   }
 
   const app = express();
