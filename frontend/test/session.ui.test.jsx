@@ -62,7 +62,7 @@ test('responses from an earlier session can neither deliver data nor expire the 
   } finally { window.removeEventListener('hireonyx:expired', expired); }
 });
 
-test('the invited home page labels its interactive example and distinguishes a failed list from an empty list', async () => {
+test('the invited home page links to open jobs and distinguishes a failed list from an empty list', async () => {
   vi.stubEnv('VITE_STAGING_ACCESS', 'true');
   const user = userEvent.setup();
   fetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(json({ success: true, jobs: [] }));
@@ -71,12 +71,13 @@ test('the invited home page labels its interactive example and distinguishes a f
   expect(screen.queryByText(/No open listings/)).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByText(/No open listings/);
-  expect(screen.getByText('Interactive example')).toBeTruthy();
-  expect(screen.getByText(/listed skills found in your Resume\./)).toBeTruthy();
-  expect(screen.getByText(/skills on a fictional Resume\./)).toBeTruthy();
-  expect(screen.getByText('50%')).toBeTruthy();
-  await user.click(screen.getByRole('button', { name: 'React' }));
-  expect(screen.getByText('0%')).toBeTruthy();
+  const guide = screen.getByRole('button', { name: /Compare your skills/ });
+  expect(screen.getByText(/Only you see the comparison/)).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Browse open roles' }).getAttribute('href')).toBe('/jobs');
+  await user.click(guide);
+  expect(screen.queryByRole('link', { name: 'Browse open roles' })).toBeNull();
+  await user.click(guide);
+  expect(screen.getByRole('link', { name: 'Browse open roles' })).toBeTruthy();
   expect(screen.queryByText(/verified employers|active scanning|24 hours/i)).toBeNull();
 });
 
@@ -104,12 +105,11 @@ test.each([
   } else {
     expect(document.body.textContent).not.toMatch(/\bdemo\b|staging|fictional|test inbox|invited testers|sample frontend job/i);
     expect(screen.getByRole('link', { name: 'Create account' }).getAttribute('href')).toBe('/signup');
-    expect(screen.getByText('Try a skill match')).toBeTruthy();
-    expect(screen.getByText(/Select the skills on your Resume/)).toBeTruthy();
+    expect(screen.getByText(/Sign in as a candidate and choose a PDF/)).toBeTruthy();
   }
-  expect(screen.getByText('50%')).toBeTruthy();
-  await userEvent.setup().click(screen.getByRole('button', { name: 'CSS' }));
-  expect(screen.getByText('100%')).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Browse open roles' }).getAttribute('href')).toBe('/jobs');
+  expect(screen.queryByText(/Interactive example|Try a skill match|React and CSS|50%/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'CSS' })).toBeNull();
 });
 
 test('an admin token stays off ordinary requests and stale admin responses are discarded on lock', async () => {

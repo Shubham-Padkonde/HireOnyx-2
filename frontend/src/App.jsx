@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { isStarting, subscribeToStartup } from './lib/renderWake';
 import { usePageTitle } from './lib/usePageTitle';
@@ -68,7 +68,7 @@ export default function App() {
 }
 
 const titles = {
-  '/': 'Find work in India', '/locations': 'Locations', '/jobs': 'Browse jobs', '/login': 'Sign in', '/signup': 'Create account',
+  '/': 'Jobs and internships', '/locations': 'Locations', '/jobs': 'Browse jobs', '/login': 'Sign in', '/signup': 'Create account',
   '/verify-email': 'Verify email', '/forgot-password': 'Reset password',
   '/account': 'Account security', '/privacy': 'How data is used', '/post-job': 'Submit a role', '/dashboard': 'My applications',
   '/recruiter/dashboard': 'Recruiter dashboard', '/recruiter/candidates': 'Candidates',
@@ -83,7 +83,11 @@ function SessionContent() {
     } else if (hash !== '#main') document.documentElement.scrollTop = 0;
   }, [pathname, hash]);
   const admin = /^\/admin(?:\/|$)/i.test(pathname);
-  usePageTitle(admin ? 'Admin' : titles[pathname] || (pathname.startsWith('/jobs/') ? 'Job details' : 'Page not found'));
+  const route = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const pageTitle = titles[route]
+    || (matchPath('/recruiter/jobs/:id/applicants', route) && 'Job applicants')
+    || (matchPath('/jobs/:id', route) && 'Job details');
+  usePageTitle(admin ? 'Admin' : pageTitle || 'Page not found');
   const { user } = useAuth();
   return (
     <ErrorBoundary key={user?.id || 'guest'}>

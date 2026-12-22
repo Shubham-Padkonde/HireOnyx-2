@@ -302,6 +302,10 @@
   background: var(--c-surface);
   box-shadow: 0 18px 72px rgb(0 0 0 / 18%);
 }
+/* The global toast layer sits at 9999. A recent bookmark notice must
+   never obscure the PDF form or intercept its actions on a small phone. */
+.ap-apply-overlay { z-index: 10000; }
+.ap-apply-dialog { z-index: 10001; }
 .ap-dialog form { display: flex; flex-direction: column; min-height: 0; }
 .ap-dialog-header {
   align-items: flex-start;
@@ -321,6 +325,18 @@
 }
 .ap-body > * + * { margin-top: 14px; }
 .ap-dialog .ap-body:focus-visible { outline-offset: -3px; }
+.ap-identity { font-size: 14px; overflow-wrap: anywhere; }
+.ap-confirm-admin {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+  padding: 12px;
+  border: 1px solid var(--c-border-strong);
+  background: var(--c-s1);
+  border-radius: 8px;
+}
+.ap-confirm-admin input { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 .ap-body strong { color: var(--c-text); font-weight: 600; }
 .ap-dialog .ap-body > .ap-note { font-size: 13px; }
 .ap-label { margin-bottom: 7px; font-weight: 580; font-size: 13px; }

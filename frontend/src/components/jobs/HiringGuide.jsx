@@ -1,42 +1,12 @@
 import { useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import './HiringGuide.css';
 
 const chapters = [
   ['How jobs get listed', 'Recruiters confirm their work email. We check their authority to hire for the company and review each job before publishing it.'],
-  ['Compare your skills', 'Only you see the keyword comparison. It counts listed skills found in your Resume. The hiring team makes the decision.'],
+  ['Compare your skills', 'Sign in as a candidate and choose a PDF on the jobs page. You can see which skills on your Resume match each open role. Only you see the comparison.'],
   ['Track your application', 'Open My applications to see the latest status and the Resume you sent. Recruiters can select or decline an application without first marking it as under review.'],
 ];
-const exampleSkills = ['React', 'CSS'];
-
-function MatchExample() {
-  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
-  const [skills, setSkills] = useState(['React']);
-  const percent = Math.round(100 * skills.length / exampleSkills.length);
-
-  return (
-    <div className="hg-example">
-      <div className="hg-between">
-        <span>{staging ? 'Interactive example' : 'Try a skill match'}</span>
-        <strong aria-live="polite"><span className="sr-only">Keyword match </span>{percent}%</strong>
-      </div>
-      <p>{staging
-        ? 'This sample frontend job requires React and CSS. Pick the skills on a fictional Resume.'
-        : 'A role requires React and CSS. Select the skills on your Resume to see the match.'}</p>
-      <div className="hg-options">
-        {exampleSkills.map(skill => (
-          <button key={skill} type="button" aria-pressed={skills.includes(skill)}
-            onClick={() => setSkills(list => list.includes(skill) ? list.filter(x => x !== skill) : [...list, skill])}>
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path d={skills.includes(skill) ? 'm2 8 4 4 8-9' : 'M2 8h12M8 2v12'} fill="none" stroke="currentColor" strokeWidth="1.6" />
-            </svg>
-            {skill}
-          </button>
-        ))}
-      </div>
-      <div className="hg-meter" aria-hidden="true"><div style={{ transform: 'scaleX(' + percent / 100 + ')' }} /></div>
-    </div>
-  );
-}
 
 function BookPrint({ chapter }) {
   return (
@@ -114,7 +84,12 @@ export default function HiringGuide() {
               </h3>
               <div className="hg-body" id={id + '-body-' + i} hidden={open !== i}>
                 <p>{copy}</p>
-                {i === 1 && <MatchExample />}
+                {i === 1 && (
+                  <Link className="hg-browse" to="/jobs">
+                    Browse open roles
+                    <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                  </Link>
+                )}
               </div>
             </div>
           ))}

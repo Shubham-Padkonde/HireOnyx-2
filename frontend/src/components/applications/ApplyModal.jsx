@@ -24,8 +24,10 @@ function TextField({ id, label, limit, value, onChange, ...props }) {
   );
 }
 
-export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }) {
+export default function ApplyModal({ job, applicant, onClose, onSuccess, onListingChanged }) {
   const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
+  const [confirmedAdmin, setConfirmedAdmin] = useState(false);
+  const needsConfirmation = applicant?.is_reviewer && !confirmedAdmin;
   const [coverLetter, setCoverLetter] = useState('');
   const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -41,7 +43,7 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (loading || tooLong) return;
+    if (loading || tooLong || needsConfirmation) return;
     if (!resume) { setError('Choose your Resume as a PDF to apply.'); return; }
     setError('');
     setLoading(true);
@@ -84,8 +86,8 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
   return (
     <Dialog.Root open onOpenChange={open => { if (!open && !loading) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="ap-overlay" />
-        <Dialog.Content className="ap-dialog" onPointerDownOutside={event => event.preventDefault()}>
+        <Dialog.Overlay className="ap-overlay ap-apply-overlay" />
+        <Dialog.Content className="ap-dialog ap-apply-dialog" onPointerDownOutside={event => event.preventDefault()}>
           <header className="ap-dialog-header">
             <div>
               <Dialog.Title>Apply for {job.title}</Dialog.Title>
@@ -98,6 +100,16 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
 
           <form onSubmit={handleSubmit} autoComplete="off">
             <div className="ap-body">
+              {applicant?.email && (
+                <p className="ap-identity">Applying as <strong><bdi>{applicant.email}</bdi></strong></p>
+              )}
+              {applicant?.is_reviewer && (
+                <label className="ap-confirm-admin">
+                  <input type="checkbox" checked={confirmedAdmin} required disabled={loading || checkBeforeRetry}
+                    onChange={event => setConfirmedAdmin(event.target.checked)} />
+                  <span>I want to apply with my admin account and share its email with this recruiter.</span>
+                </label>
+              )}
               <div>
                 <div className="ap-label">Resume (required)<span>PDF · 5 MB · 5 pages max</span></div>
                 <PdfPicker label={resume ? 'Replace PDF' : 'Choose Resume (PDF)'}
@@ -123,7 +135,7 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
               {tooLong && <p role="alert">Shorten your cover letter to 5,000 characters.</p>}
               {error && <p role="alert">{error}</p>}
               <Dialog.Close type="button" disabled={loading} className="ap-btn">Cancel</Dialog.Close>
-              <button type="submit" disabled={loading || !resume || tooLong} className="ap-btn ap-btn-primary">
+              <button type="submit" disabled={loading || !resume || tooLong || needsConfirmation} className="ap-btn ap-btn-primary">
                 {checkBeforeRetry ? (loading ? 'Checking…' : 'Check submission') : (loading ? 'Submitting…' : 'Submit Application')}
               </button>
             </footer>

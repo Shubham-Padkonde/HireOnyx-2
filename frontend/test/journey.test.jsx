@@ -166,6 +166,8 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   await link(/Demo frontend engineer/);
   await button(/Remove from saved jobs · Demo frontend engineer/);
   await click('Apply Now');
+  expect(screen.getByText('applicant@example.test', {selector: 'bdi'})).toBeTruthy();
+  expect(screen.queryByRole('checkbox', { name: /my admin account/ })).toBeNull();
   // Node fetch must use its own Blob, File and FormData constructors together.
   // Mixing jsdom and Node constructors breaks multipart lengths and filenames.
   const form = await new Response('', { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }).formData();
@@ -188,6 +190,7 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   await signIn(owner, password);
   await link('Applicants (1)');
   await click(/View application from Demo Applicant/);
+  expect(document.title).toBe('Job applicants — HireOnyx');
   await downloadResume();
   await click('Mark reviewing');
   await screen.findByText('Status updated to Reviewing.');

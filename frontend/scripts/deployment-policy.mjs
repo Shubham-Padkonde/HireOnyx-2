@@ -55,7 +55,7 @@ export function productionPolicy(api, source = hostingPolicy()) {
 // Inspect the emitted files, including the lazy admin chunk, after Vite
 // removes the staging-only branches. Never log a matching bundle fragment.
 export function checkPublicBundle(bundle, initialSetup = false) {
-  const stagingOnly = /\b(?:demo|staging|fictional|testers?)\b|test inbox|invited account|hireonyx\.test|\/api\/admin\/enrollment|set up password|send setup code/i;
+  const stagingOnly = /\b(?:demo|staging|fictional|testers?)\b|test inbox|invited account|interactive example|try a skill match|sample frontend job|hireonyx\.test|\/api\/admin\/enrollment|set up password|send setup code/i;
   for (const file of Object.values(bundle)) {
     if (file.type !== 'chunk' && !/\.html$/i.test(file.fileName)) continue;
     const text = file.type === 'chunk' ? file.code : Buffer.from(file.source).toString();

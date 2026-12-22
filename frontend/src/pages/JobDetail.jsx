@@ -288,6 +288,8 @@ function Listing({ id, reload }) {
 
       {verifiedSeeker && modalOpen && (
         <ApplyModal
+          key={profile.id}
+          applicant={profile}
           job={job}
           onListingChanged={() => setStaleAction('application')}
           onClose={() => setModalOpen(false)}

@@ -20,7 +20,7 @@ test('public builds detect stale staging labels and enrollment in HTML and lazy 
   const app = { type: 'chunk', fileName: 'main.js', code: '"Get a job in testing"' };
   assert.doesNotThrow(() => checkPublicBundle({ index, app }));
   assert.throws(() => checkPublicBundle({ index: { ...index, source: '<title>Hiring demo</title>' } }), /index\.html/);
-  for (const code of ['HireOnyx staging', 'Use fictional details', '/api/admin/enrollment',
+  for (const code of ['HireOnyx staging', 'Try a skill match', 'Interactive example', 'This sample frontend job', 'Use fictional details', '/api/admin/enrollment',
     'Set up password', 'https://hireonyx-staging-api.onrender.com', 'Invited testers only']) {
     const admin = { ...app, fileName: 'admin.js', code };
     assert.throws(() => checkPublicBundle({ app, index, admin }), /admin\.js/);

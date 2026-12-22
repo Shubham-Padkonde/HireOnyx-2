@@ -34,6 +34,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('PDF applications', () => {
+  it('shows the submitting address and requires an explicit choice for a reviewer account', async () => {
+    const user = userEvent.setup();
+    const reviewer = { is_reviewer: true, email: 'reviewer@example.test' };
+    api.applications.create.mockResolvedValueOnce({ application: { id: 'confirmed' } });
+    render(<ApplyModal job={job} applicant={reviewer} onClose={vi.fn()} onSuccess={vi.fn()} />);
+    expect(screen.getByText(reviewer.email)).toBeTruthy();
+    await user.upload(screen.getByLabelText('Choose Resume (PDF)'), demoPDF());
+    const submit = screen.getByRole('button', { name: 'Submit Application' });
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form);
+    expect(api.applications.create).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('checkbox', { name: /my admin account/ }));
+    await user.click(submit);
+    expect(api.applications.create).toHaveBeenCalledTimes(1);
+    expect(api.applications.create.mock.calls[0][0].has('email')).toBe(false);
+  });
+
   it('uploads a single PDF only on submission, with a generic filename and optional letter', async () => {
     const user = userEvent.setup();
     const onSuccess = vi.fn();

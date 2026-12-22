@@ -145,6 +145,10 @@ for (const [width, height, dark] of viewports) {
         if (role === 'admin' && req.method() === 'POST' && pathname === '/api/admin/unlock') {
           return reply({adminToken:'fixture-admin', expiresIn:600});
         }
+        if (role === 'seeker' && req.method() === 'GET') {
+          if (pathname === '/api/applications/check/opening') return reply({ application: null });
+          if (pathname === '/api/jobs/opening/saved') return reply({ saved });
+        }
         if (role === 'seeker' && pathname === '/api/jobs/shortlist' && req.method() === 'GET') {
           assert.equal(req.headers().authorization, 'Bearer fixture');
           const jobs = searchParams.get('view') === 'saved' && !saved ? [] : [{ ...listing, saved }];
@@ -369,6 +373,19 @@ for (const [width, height, dark] of viewports) {
         await button('Open roles 1').click();
         await button('Save job · ' + listing.title).waitFor();
         assert.equal(saved, false);
+        await page.getByText(listing.title, {exact:true}).click();
+        await button('Apply Now').click();
+        const application = page.getByRole('dialog', {name:'Apply for ' + listing.title});
+        await application.getByText('example@example.test', {exact:true}).waitFor();
+        assert.equal(await application.getByRole('checkbox').count(), 0);
+        const exposed = await application.locator('footer button').evaluateAll(buttons =>
+          buttons.map(button => {
+            const box = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+          }));
+        assert.deepEqual(exposed, [true, true], 'Application actions must stay above bookmark notices');
+        await check('apply', application);
+        await button('Close application').click();
       }
       if (role === 'recruiter' && populated) {
         for (const [stage, count] of [['Open', 4], ['Pending', 1], ['Paused', 1]]) {
