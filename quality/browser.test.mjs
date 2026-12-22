@@ -19,6 +19,41 @@ const listing = {
   skills_required: ['React', 'TypeScript'], revision: 1, created_at: '2026-12-18T18:35:00.000Z',
 };
 
+function populatedDashboards() {
+  const titles = [listing.title, 'Product Designer', 'Data Analyst', 'UX Researcher', 'Mobile Engineer', 'Platform Engineer'];
+  const jobs = titles.map((title, i) => ({
+    ...listing, title, id: 'job-' + i, company_verified: true, is_active: true,
+    location: ['Bengaluru', 'Remote', 'Pune', 'Bengaluru', 'Hyderabad', 'Mumbai'][i],
+    review_status: i === 5 ? 'pending' : 'approved',
+    application_count: [8, 5, 4, 3, 2, 0][i],
+  }));
+  const now = Date.now();
+  const hoursAgo = hours => new Date(now - hours * 3600000).toISOString();
+  const applications = jobs.slice(0, 5).map((job, i) => ({
+    id: 'app-' + i, job_id: job.id, applied_at: hoursAgo(2 + 18 * i),
+    status: ['applied', 'reviewing', 'selected', 'reviewing', 'rejected'][i],
+    jobs: { ...job, available: true, company: [listing.company, 'South Mill', 'Pinecone Labs', 'Open Hill', 'Red Parcel'][i] },
+  }));
+  const hours = [.5, 1, 2, 2.5, 4, 6, 7, 11, 12, 13, 15, 18, 19, 20, 20.5, 21, 25, 27, 31, 35, 38, 41];
+  const history = hours.map((h, i) => ({
+    id: 'history-' + i, applied_at: hoursAgo(h),
+    status: i < 10 ? 'applied' : i < 18 ? 'reviewing' : i < 21 ? 'selected' : 'rejected',
+  }));
+  return {
+    '/api/applications/mine': { applications },
+    '/api/applications/recruiter': { applications: history },
+    '/api/jobs/mine': { jobs },
+    '/api/onboarding': {
+      email_verified: true,
+      memberships: [{ membership_id: 'm', company: listing.company, company_verified: true, review_status: 'approved' }],
+    },
+    '/api/review/overview': {
+      pending_recruiters: 4, pending_jobs: 6, pending_reports: 2, open_jobs: 47,
+      disabled_accounts: 0, recruiter_accounts: 15,
+    },
+  };
+}
+
 for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,false]]) {
   test('hiring pages at ' + width + 'px ' + (dark ? 'dark' : 'light'), {timeout: 180000}, async t => {
     assert.equal(readFileSync(join(dist,'.hireonyx-origin'),'utf8').trim(), site);
@@ -162,7 +197,7 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
     await check('login');
     await link('Forgot password?').click();
     await check('reset');
-    for (const [identity,path] of [['seeker','/dashboard'], ['recruiter','/recruiter/dashboard'], ['admin','/admin']]) {
+    async function dashboard(identity, path, populated) {
       role = identity;
       await page.goto(site+path);
       await page.addScriptTag({content:axe.source});
@@ -172,12 +207,32 @@ for (const [width, height, dark] of [[360,800,false],[768,1024,true],[1440,960,f
       if (role === 'admin') {
         await page.getByLabel('Authenticator code').fill('123456');
         await button('Unlock admin').click();
-        await page.getByText('No pending reviews').waitFor();
+        await page.getByText(populated ? '12 pending' : 'No pending reviews').waitFor();
       } else if (role === 'recruiter') {
         await page.getByRole('region',{name:'Job listings'}).waitFor();
-      } else await page.getByText('No applications yet').waitFor();
+        if (populated) {
+          await page.getByText('Candidate pipeline').waitFor();
+          const search = page.getByRole('searchbox', { name: 'Search by job title or company' });
+          await page.evaluate(() => document.fonts.ready);
+          // Overflow checks on the page alone cannot detect clipped input text.
+          const visible = await search.evaluate(input => {
+            const style = getComputedStyle(input);
+            const hint = getComputedStyle(input, '::placeholder');
+            const context = document.createElement('canvas').getContext('2d');
+            context.font = [hint.fontWeight, hint.fontSize, hint.fontFamily].join(' ');
+            return context.measureText(input.placeholder).width <=
+              input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          });
+          assert.ok(visible, 'Recruiter search must show its full placeholder');
+        }
+      } else await page.getByText(populated ? 'Data Analyst' : 'No applications yet').waitFor();
       assert.equal(new URL(page.url()).pathname,path);
-      await check(identity);
+      await check(populated ? identity + '-active' : identity);
+    }
+    const routes = [['seeker','/dashboard'], ['recruiter','/recruiter/dashboard'], ['admin','/admin']];
+    for (const populated of [false, true]) {
+      if (populated) Object.assign(fixtures, populatedDashboards());
+      for (const [identity, path] of routes) await dashboard(identity, path, populated);
     }
     assert.deepEqual(errors,[]);
   });

@@ -598,7 +598,8 @@ textarea.hr-input { min-height: 100px; line-height: 1.65; resize: vertical }
   .hr-apps:has(>span) + .hr-submitted span {display:inline}
   .hr-apps:has(>span) {display:none}
 }
-@container workspace (max-width:326px) {
+/* Stack the status picker before it crowds the search label on narrow phones. */
+@container workspace (max-width:390px) {
   .hr-quick .hr-tools {display:contents}
   .hr-quick {grid-template-columns:minmax(0,1fr) auto auto}
   .hr-quick h2 {grid-column:1/3}

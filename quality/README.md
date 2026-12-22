@@ -28,6 +28,8 @@ Before the last command, set `CHROME_PATH` for a nonstandard browser path and `Q
 
 [Playwright and axe](browser.test.mjs) exercise the compiled app at 360 × 800 and 1,440 × 960 in light mode and 768 × 1,024 in dark mode, with reduced motion enabled. The suite checks discovery, account forms and three role dashboards for horizontal overflow, browser errors and selected WCAG violations. It intercepts requests with fictional data. [Queue tests](../frontend/test/queue-keyboard.ui.test.jsx) also check keyboard focus after pagination and after a status change removes a candidate from a filtered list.
 
+The dashboard checks exercise first visits and populated accounts at each width. They verify that a short search placeholder fits alongside the recruiter status picker. The charts and pending totals use local fixtures only.
+
 ## Review the source
 
 Run [React Doctor](https://github.com/millionco/react-doctor/blob/6477745de287cea9bae6aecf6d8847d280ba5ee3/skills/react-doctor/SKILL.md) separately from the browser tests. Its design command checks React source for issues in layout, typography, interaction, motion and accessibility.
