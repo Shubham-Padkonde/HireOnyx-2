@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { randomUUID } = require('node:crypto');
 const pool = require('../db/pool');
+const { allowsSession } = require('../services/stagingAccess');
 
 const issuer = 'hireonyx-api';
 const audience = 'hireonyx-web';
@@ -36,6 +37,7 @@ async function requireAuth(req, res, next) {
       WHERE u.id = $1 AND u.session_version = $2 AND u.disabled_at IS NULL`, [payload.sub, payload.version]
   );
   if (!rows.length || payload.exp <= Math.floor(Date.now() / 1000)) return invalid();
+  if (!allowsSession(rows[0])) return res.status(403).json({ success: false, error: 'Access denied.' });
   req.user = rows[0];
   req.sessionVersion = payload.version;
   req.loginId = payload.jti;

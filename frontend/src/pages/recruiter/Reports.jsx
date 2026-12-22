@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
-import { daysAgo } from '../../lib/utils';
+import { daysAgo, formatDateTime } from '../../lib/utils';
 import { listingStatus, canReviewApplications, dailyApplications } from './listings';
 import LoadState from './LoadState';
 import useResource from './useResource';
@@ -78,7 +78,7 @@ export default function Reports() {
         </section>
         <section>
           <h2>Last 7 days</h2>
-          <p>Applications by day in your local time</p>
+          <p>Applications by day in India Standard Time (IST)</p>
           <div className="hr-days">
             {dayBuckets.map(b => (
               <div key={b.date} title={b.date}>
@@ -115,7 +115,7 @@ export default function Reports() {
                 <div className="hr-track"><div style={{ width: 100 * job.appCount / (topJobs[0].appCount || 1) + '%' }} /></div>
               </div>
               <span className="hr-status" data-status={listingStatus(job)}>{listingStatus(job)}</span>
-              <p>{daysAgo(job.created_at)}</p>
+              <p title={formatDateTime(job.created_at)}>{daysAgo(job.created_at)}</p>
             </Link>
           ))}
         </div>

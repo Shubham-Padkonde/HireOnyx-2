@@ -29,14 +29,14 @@ test('dashboard totals include real counts on paused jobs and exclude inaccessib
   assert.equal(listingTotals([]).applications, 0);
 });
 
-test('report chart counts the last seven local dates, preserving days without applications', () => {
-  const now = new Date(2026, 0, 1, 10);
+test('report chart counts the last seven IST dates, preserving days without applications', () => {
+  const now = new Date('2026-01-01T10:00:00+05:30');
   const applications = [
-    new Date(2025, 11, 25, 23, 55),
-    new Date(2025, 11, 26, 0, 5),
-    new Date(2025, 11, 31, 23, 55),
-    new Date(2026, 0, 1, 0, 5),
-    new Date(2026, 0, 1, 9),
+    new Date('2025-12-25T23:55:00+05:30'),
+    new Date('2025-12-26T00:05:00+05:30'),
+    new Date('2025-12-31T23:55:00+05:30'),
+    new Date('2026-01-01T00:05:00+05:30'),
+    new Date('2026-01-01T09:00:00+05:30'),
   ].map(date => ({ applied_at: date.toISOString() }));
   const days = dailyApplications(applications, now);
   assert.deepEqual(days.map(day => day.count), [1, 0, 0, 0, 0, 1, 2]);

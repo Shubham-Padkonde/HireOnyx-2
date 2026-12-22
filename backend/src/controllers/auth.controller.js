@@ -5,6 +5,7 @@ const { issueToken, tokenLifetimeSeconds } = require('../middleware/auth.middlew
 
 const { isText, onlyFields } = require('./review.validation');
 const { isMailbox } = require('../services/mailer');
+const { accountLookup } = require('../services/stagingAccess');
 const { minimumLength, normalizeForScreening, loadPasswordScreening } = require('../services/passwordScreening');
 
 const isBlocked = loadPasswordScreening(process.env.PASSWORD_BLOCKLIST_FILE);
@@ -87,15 +88,16 @@ exports.login = async (req, res) => {
   // Reserve before hashing, without holding a connection or row lock during bcrypt.
   // Saturation never extends the window. Unknown and unavailable accounts use
   // the same generic denial and dummy comparison. Recovery remains available.
+  const lookup = accountLookup(email);
   const { rows: [account] } = await pool.query(
     `UPDATE users SET
        login_attempts = CASE WHEN login_window_started_at > statement_timestamp() - interval '5 minutes'
                              THEN login_attempts + 1 ELSE 1 END,
        login_window_started_at = CASE WHEN login_window_started_at > statement_timestamp() - interval '5 minutes'
                                       THEN login_window_started_at ELSE statement_timestamp() END
-     WHERE lower(btrim(email)) = $1 AND disabled_at IS NULL
+     WHERE ${lookup.condition} AND disabled_at IS NULL
        AND (login_attempts < 10 OR login_window_started_at <= statement_timestamp() - interval '5 minutes')
-     RETURNING id, password_hash, session_version`, [email]
+     RETURNING id, password_hash, session_version`, lookup.values
   );
   // Accounts awaiting an initial password must not authenticate. Spend the
   // same bcrypt work as a missing account for these non-password markers.
@@ -108,10 +110,11 @@ exports.login = async (req, res) => {
        FROM profiles p
       WHERE u.id=$1 AND u.session_version=$2 AND lower(btrim(u.email))=$3
         AND u.disabled_at IS NULL AND u.password_hash=$4 AND p.id=u.id
+        AND ($5::text IS NULL OR (p.role=$5 AND u.email=$3))
       RETURNING u.id, u.email, p.full_name, p.role,
                 (u.verified_email = u.email) IS TRUE AS email_verified,
                 EXISTS (SELECT FROM reviewers WHERE user_id=u.id) AS is_reviewer`,
-    [account.id, account.session_version, email, account.password_hash]
+    [account.id, account.session_version, email, account.password_hash, lookup.role ?? null]
   );
   if (!profile) return denied();
   return session(res, profile, account.session_version);

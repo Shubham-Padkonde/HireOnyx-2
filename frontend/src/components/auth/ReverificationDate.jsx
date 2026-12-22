@@ -1,6 +1,4 @@
-const dateInIndia = new Intl.DateTimeFormat('en-IN', {
-  dateStyle: 'medium', timeStyle: 'short', hour12: false, timeZone: 'Asia/Kolkata',
-});
+import { formatDateTime } from '../../lib/utils';
 
 // Show the deadline supplied by the server. Only company_verified determines access.
 export default function ReverificationDate({ membership, className }) {
@@ -8,6 +6,6 @@ export default function ReverificationDate({ membership, className }) {
   const date = new Date(membership.reverify_at);
   if (!Number.isFinite(date.getTime())) return null;
   return (
-    <p className={className}>Reverification due <time dateTime={membership.reverify_at}>{dateInIndia.format(date)} IST</time></p>
+    <p className={className}>Reverification due <time dateTime={membership.reverify_at}>{formatDateTime(membership.reverify_at)}</time></p>
   );
 }

@@ -105,7 +105,7 @@ function Listing({ id, reload }) {
   const { skills } = useContext(MatchingContext);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [application, setApplication] = useState(null);
   const [checkState, setCheckState] = useState('checking');
   const [modalOpen, setModalOpen] = useState(false);
@@ -122,7 +122,7 @@ function Listing({ id, reload }) {
         if (cancelled) return;
         setJob(job);
       } catch (err) {
-        if (!cancelled) setError(err.message || 'This role may have closed.');
+        if (!cancelled) setError(err);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -148,8 +148,11 @@ function Listing({ id, reload }) {
 
   if (!job) return (
     <div className="hx-wrap py-8">
-      <h2 className="font-bold text-[22px] text-text-primary mb-2">Job unavailable</h2>
-      <p className="text-text-secondary mb-8" role="alert">{error}</p>
+      <h2 className="font-bold text-[22px] text-text-primary mb-2">
+        {error?.status === 404 ? 'Job unavailable' : 'We couldn’t load this job'}
+      </h2>
+      <p className="text-text-secondary mb-8" role="alert">{error?.message || 'Please try again.'}</p>
+      {error?.status !== 404 && <button type="button" className="hx-action mb-4" onClick={reload}>Try again</button>}
       <Link to="/jobs"
         className="inline-flex items-center gap-2 h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all">
         Browse all roles

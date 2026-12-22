@@ -1,6 +1,13 @@
 # HireOnyx security and reliability review
 
-## Follow-up on 22 December 2026
+## Startup and access follow-up on 22 December 2026
+
+- A 120-second client deadline did not handle an immediate gateway failure. [Client tests](frontend/src/lib/renderWake.ui.test.jsx) exercise the HTML loading page, connection failures, a delayed readiness response, cancellation, sign-out and uncertain uploads. [Server tests](backend/test/startup.test.js) check early port binding, transient database errors and denial of traffic until the restricted role passes preflight.
+- Calendar dates and chart labels could differ across devices. [Rollover tests](frontend/test/dates.test.js) check the India time boundary, exact calendar values and weekday totals. The app uses `Asia/Kolkata` for these displays.
+- Enforce the [invitation list](backend/test/staging-access.test.js) at sign-in, password recovery and authenticated access. The check does not migrate or erase existing accounts.
+- Run [restore checks](RESTORE.md#check-a-restored-demo) only on a separate copy. The staging point-in-time branch had the same database inventory, private object names and displayed sizes as its source. This did not test an independently held key. Treat credentials, storage and identity-provider recovery as separate release gates.
+
+## Earlier follow-up on 22 December 2026
 
 Keep the review branch separate from production. Check the [PR description](https://github.com/Shubham-Padkonde/HireOnyx-2/pull/3) for the tested commit and hosted deployment record. All local drills used synthetic data.
 

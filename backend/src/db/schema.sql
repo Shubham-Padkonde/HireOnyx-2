@@ -1,6 +1,6 @@
 -- PostgreSQL 14+. Authoritative schema for both new databases and upgrades
 -- from the Node/pg schema. Back up first, stop the old API and run as owner:
--- psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/schema.sql
+-- psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f src/db/schema.sql
 BEGIN;
 
 DO $$

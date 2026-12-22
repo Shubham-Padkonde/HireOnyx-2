@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { formatDateTime, formatTime } from '../lib/utils';
 import Brand from '../components/layout/Brand';
 import { loadAdminPage } from './admin/adminApi';
 import AdminQueue from './admin/AdminQueue';
@@ -16,7 +17,7 @@ const sections = {
   recruiters: ['Recruiters', 'group', 'Confirm hiring authority separately for each company.'],
   jobs: ['Jobs', 'work_outline', 'Check the employer, responsibilities and hiring terms before publication.'],
   reports: ['Reports', 'outlined_flag', 'Treat claims and links as untrusted. Keep reporter information private.'],
-  history: ['History', 'history', 'Account activity and review decisions, newest first. Times use your local time zone.'],
+  history: ['History', 'history', 'Account activity and review decisions, newest first. Times are in India Standard Time (IST).'],
 };
 
 function UnlockForm() {
@@ -234,8 +235,8 @@ function AdminPage({ page }) {
         <h1 ref={heading} tabIndex={-1}>{title}</h1>
         <div className="ops-refresh">
           {!loading && result.updatedAt && (
-            <time dateTime={result.updatedAt.toISOString()} title={result.updatedAt.toLocaleString()}>
-              Updated {result.updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            <time dateTime={result.updatedAt.toISOString()} title={formatDateTime(result.updatedAt, { seconds: true })}>
+              Updated {formatTime(result.updatedAt)}
             </time>
           )}
           <button type="button" disabled={loading} className="ops-btn"

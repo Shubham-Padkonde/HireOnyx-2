@@ -78,7 +78,7 @@ function Activity({ apps }) {
         <h2>Applications <span>{total}</span></h2>
         <select aria-label="Application activity range" value={week ? 'week' : 'hours'} onChange={e => setWeek(e.target.value === 'week')}>
           <option value="hours">Last 48 hours</option>
-          <option value="week">Last 7 days</option>
+          <option value="week">Last 7 days (IST)</option>
         </select>
       </div>
       {total ? <ol aria-label="Applications by time" className="hr-histogram">

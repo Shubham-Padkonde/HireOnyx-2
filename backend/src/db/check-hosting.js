@@ -1,5 +1,6 @@
 if (require.main === module) require('dotenv').config({ quiet: true });
 const { randomUUID } = require('node:crypto');
+const { setTimeout: sleep } = require('node:timers/promises');
 const { encryptResume } = require('../services/resumeStorage');
 const { withResumeObject, readObject } = require('../services/resumeObjects');
 const pool = require('./pool');
@@ -7,7 +8,7 @@ const pool = require('./pool');
 // Refuse to serve traffic with an owner, the default Neon admin role, stale
 // application grants or an unmigrated database. Never log the connection URL.
 async function checkRuntime(db = pool) {
-  const { rows: [role] } = await db.query(`
+  const { rows: [role] } = await db.query({ query_timeout: 10_000, text: `
     SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls OR rolreplication)
       AND NOT EXISTS (SELECT FROM pg_roles r WHERE r.rolname='neon_superuser'
                         AND pg_has_role(current_user, r.oid, 'MEMBER'))
@@ -41,8 +42,34 @@ async function checkRuntime(db = pool) {
       AND has_table_privilege(current_user, 'resume_objects', 'DELETE')
       AND has_column_privilege(current_user, 'application_notices', 'due_at', 'UPDATE') AS ready
     FROM pg_roles WHERE rolname=current_user
-  `);
-  if (!role?.ready) throw new Error('Check the restricted API login and reapply runtime grants.');
+  ` });
+  if (role?.ready !== true) throw new Error('Check the restricted API login and reapply runtime grants.');
+}
+
+// The preflight SELECT is safe to repeat. Never replay application requests
+// or retry authentication, TLS, schema or grant failures.
+const transientCodes = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'EPIPE',
+  '08001', '08006', '57P01', '57P02', '57P03', '53300',
+]);
+// pg and pg-pool report some connection failures without an error code.
+const transientMessages = new Set([
+  'Connection terminated unexpectedly', 'Connection terminated due to connection timeout',
+  'timeout exceeded when trying to connect', 'timeout expired', 'Query read timeout',
+]);
+
+async function waitForRuntime(db = pool, pause = sleep) {
+  const delays = [1_000, 3_000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await checkRuntime(db);
+    } catch (error) {
+      const retry = error.code ? transientCodes.has(error.code) : transientMessages.has(error.message);
+      if (!retry || attempt >= delays.length) throw error;
+      console.warn('Database temporarily unavailable during startup. Retrying the readiness check.');
+      await pause(delays[attempt]);
+    }
+  }
 }
 
 // Explicit operator check only. No real document, account, email or listing.
@@ -72,4 +99,4 @@ if (require.main === module) {
   }).finally(() => pool.end());
 }
 
-module.exports = { checkRuntime, checkBucket };
+module.exports = { checkRuntime, waitForRuntime, checkBucket };

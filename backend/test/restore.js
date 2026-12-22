@@ -11,6 +11,7 @@ const { buffer } = require('node:stream/consumers');
 const { disposableDatabase, host } = require('./disposable-pg');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
+const { verifyRestoredFiles } = require('../src/db/check-restore');
 const { resume } = require('./pdf-fixtures');
 const { loadResumeKey, encryptResume } = require('../src/services/resumeStorage');
 
@@ -76,9 +77,14 @@ async function verify(root, fixture) {
     const download = user => request(user, 'applications/' + fixture.id + '/resume');
     // A database snapshot without its external object cannot serve this PDF.
     assert.equal((await download(fixture.seeker_id)).status, 503);
+    const verifyFiles = (count = 1) => verifyRestoredFiles(pool, bucket, app.locals.resumeKey, count);
+    await assert.rejects(verifyFiles(0), /expected count/);
+    await assert.rejects(verifyFiles(2), /inventory/);
+    assert.deepEqual(await verifyFiles(), { expected: 1, verified: 0, failed: 1 });
     const bytes = readFileSync(join(root, stored.id));
     assert.equal(bytes.length, stored.byte_count);
     await bucket.put(stored.id, bytes);
+    assert.deepEqual(await verifyFiles(), { expected: 1, verified: 1, failed: 0 });
     await bucket.put(fixture.pending, readFileSync(join(root, fixture.pending)));
     assert.equal(await cleanupNext(app), true);
     await assert.rejects(bucket.get(fixture.pending), /unavailable/);
@@ -92,6 +98,7 @@ async function verify(root, fixture) {
     assert.equal((await download(fixture.reviewer)).status, 404);
     assert.equal((await request(fixture.seeker_id, 'submissions/' + fixture.id, 'DELETE')).status, 200);
     assert.equal((await download(fixture.recruiter)).status, 404);
+    await assert.rejects(verifyFiles(), /inventory/);
     assert.equal(await cleanupNext(app), true);
     await assert.rejects(bucket.get(stored.id), /unavailable/);
     for (const table of ['applications', 'application_notices', 'resume_objects']) {

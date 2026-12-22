@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { formatDate } from '../../lib/utils';
+import { formatDate, formatDateTime } from '../../lib/utils';
 import ReverificationDate from '../../components/auth/ReverificationDate';
 import { companyStatus } from '../recruiter/onboarding';
 import Icon from './Icon';
@@ -192,7 +192,7 @@ function HistoryEntry({ event }) {
       <div>
         <div className="ops-row">
           <h2>{eventNames[event.action] || event.action}</h2>
-          <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time>
+          <time dateTime={event.created_at}>{formatDateTime(event.created_at, { seconds: true })}</time>
         </div>
         {subject.length > 0 && <p>{subject.map((value, i) => <span key={i}>{i > 0 && ' · '}<bdi>{value}</bdi></span>)}</p>}
         <p>{security ? 'Reviewer' : 'Reviewed by'} <bdi>{event.reviewer_name || event.actor_id || event.reviewer_id || 'Unknown'}</bdi></p>

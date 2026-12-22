@@ -178,3 +178,13 @@ it('can refresh a verification completed in another tab without asking for anoth
   expect(request).toHaveBeenCalledTimes(1);
   expect(refresh).toHaveBeenCalledOnce();
 });
+
+it('retries the requested listing in place after a temporary outage', async () => {
+  const user = userEvent.setup();
+  api.jobs.getOne.mockRejectedValueOnce(new Error('Service starting.'));
+  open(jobPath);
+  expect((await screen.findByRole('alert')).textContent).toBe('Service starting.');
+  await user.click(await button('Try again'));
+  expect(await screen.findByRole('heading', { name: job.title })).toBeTruthy();
+  expect(api.jobs.getOne).toHaveBeenCalledTimes(2);
+});

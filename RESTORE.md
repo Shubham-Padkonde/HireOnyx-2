@@ -26,6 +26,22 @@ The test uses synthetic data, a local memory bucket and an in-process encryption
 2. Match restored object IDs and encrypted sizes to database references. Recover the corresponding key from separate protected storage. Check an authorized sample, unavailability to another account and queued deletions. Reconcile withdrawals, revoked access and delivery outcomes recorded after the restore point before reopening access. A stale snapshot can otherwise revive withdrawn records or resend old notices.
 3. Record the restore point, elapsed recovery time, missing or mismatched object count and outstanding actions. Withhold release if the key, authoritative access history or reconcilable object copies are unavailable. Keep identifiers, URLs, PDF contents and keys out of the review record. Dispose of temporary restored copies under the agreed retention policy.
 
+## Check a restored demo
+
+Use the [operator command](backend/src/db/check-restore.js) **after** restoring a database and its private objects to isolated targets. It does not create backups or restore them. Keep writers stopped. Verify the database and bucket destinations independently before running it. The command cannot tell a restored copy from the active service.
+
+1. Record the expected live PDF count at backup time. The check accepts 1–20 applications, each linked to one live object, up to 32 MiB of encrypted files in total. A missing reference, an orphaned live row or a legacy inline submission stops verification.
+2. Install backend dependencies before loading secrets. In a private operator environment, unset `ADMIN_DATABASE_URL` and inject a direct read-only `DATABASE_URL` for the restored database, the restored bucket's [storage settings](LAUNCH.md#private-neon-object-storage-for-staging) and the original `RESUME_ENCRYPTION_KEY` from separate protected storage. Use read-only storage access. The Node command does not load a project `.env` file or accept PostgreSQL service aliases.
+3. From the repository root, replace the example count of two with the recorded count. Keep secrets out of command arguments, logs and CI.
+
+```sh
+NODE_ENV=recovery EXPECTED_RESTORE_PDFS=2 npm run --silent check:restore --prefix backend
+```
+
+The command reads each referenced object, checks its encrypted length, authenticates it against the application, job and candidate, then checks the decrypted PDF header in memory. It writes no files or database rows and sends no email. Exit 0 means all expected files verified. Exit 1 reports one or more failed reads or checks. Both print only `expected`, `verified` and `failed` counts. Exit 2 means setup, inventory or verification could not complete. End the private session after use.
+
+This check does not enumerate unreferenced bucket contents, validate page rendering, test user authorization or reconcile later withdrawals. Complete those checks separately before reopening access.
+
 ## Optional local read performance check
 
 Run `node --test backend/test/load.js` separately after the restore test, with the same local PostgreSQL binary path. The two tests use the same loopback port. To run them together, use `node --test --test-concurrency=1 backend/test/restore.js backend/test/load.js`.

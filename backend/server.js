@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const { once } = require('node:events');
 if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
 const { requireAuth } = require('./src/middleware/auth.middleware');
 const { requireAdmin } = require('./src/middleware/admin.middleware');
@@ -53,6 +54,15 @@ function createApp() {
     return next();
   });
   app.use(cors({ origin: [...origins], methods: ['GET', 'POST', 'PATCH', 'DELETE'], allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] }));
+  // A listening port lets the host find us while PostgreSQL wakes. Nothing
+  // (including health, queue wakeups and uploads) may pass before preflight.
+  app.locals.ready = !production;
+  app.use((req, res, next) => {
+    if (app.locals.ready) return next();
+    return res.status(503).set('Retry-After', '2').json({
+      status: 'starting', success: false, error: 'HireOnyx is starting. Please try again shortly.',
+    });
+  });
   app.use('/api/health', require('./src/routes/health.routes'));
   app.use(apiLimit);
   const maintain = production
@@ -79,16 +89,23 @@ function createApp() {
   return app;
 }
 
-async function start() {
-  const port = process.env.PORT || 5000;
-  const app = createApp();
-  if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').checkRuntime();
-  const { startNotifications } = require('./src/services/notifications');
-  const server = app.listen(port, () => console.log(`HireOnyx API listening on ${port}`));
-  const stopNotifications = startNotifications(app);
-  server.once('close', stopNotifications);
+async function start(app = createApp()) {
+  const server = app.listen(process.env.PORT || 5000);
   server.requestTimeout = 30_000;
   server.headersTimeout = 15_000;
+  try {
+    await once(server, 'listening');
+    if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').waitForRuntime();
+    const { startNotifications } = require('./src/services/notifications');
+    server.once('close', startNotifications(app));
+    app.locals.ready = true;
+    console.log('HireOnyx API ready.');
+    return server;
+  } catch (error) {
+    server.close();
+    server.closeAllConnections();
+    throw error;
+  }
 }
 
 if (require.main === module) {
@@ -99,4 +116,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp };
+module.exports = { createApp, start };

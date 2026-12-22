@@ -278,6 +278,19 @@ describe('listing visibility and application status', () => {
     expect(screen.queryByRole('link', { name: /Engineer/ })).toBeNull();
   });
 
+  it('shows the Indian calendar dates for both a listing and a submission across IST midnight', async () => {
+    api.jobs.getOne.mockResolvedValueOnce({ job: { ...job, created_at: '2026-12-21T18:29:59Z' } });
+    api.applications.check.mockResolvedValueOnce({ application: { id: 'app-1', applied_at: '2026-12-21T18:30:00Z' } });
+    render(
+      <MemoryRouter initialEntries={['/jobs/job-1']}>
+        <MatchingProvider><Routes><Route path="/jobs/:id" element={<JobDetail />} /></Routes></MatchingProvider>
+      </MemoryRouter>
+    );
+    await screen.findByText('Application Submitted');
+    expect(screen.getByText('Posted 21 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('22 Dec 2026')).toBeTruthy();
+  });
+
   it('does not display verification, invented scores or a second Apply button', async () => {
     api.jobs.getOne.mockResolvedValueOnce({ job });
     api.applications.check.mockResolvedValueOnce({ application: { id: 'app-1' } });

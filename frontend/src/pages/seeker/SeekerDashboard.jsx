@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
-import { daysAgo, formatDate } from '../../lib/utils';
+import { daysAgo, formatDateTime } from '../../lib/utils';
 import StatusBadge from '../../components/applications/StatusBadge';
 import CompanyMark from '../../components/jobs/CompanyMark';
 import ResumeUpload from '../../components/ai/ResumeUpload';
@@ -66,7 +66,7 @@ function ApplicationRow({ application, onWithdraw }) {
       </div>
       <span className="ap-place">{job?.location || '—'}</span>
       <StatusBadge status={status} />
-      <time dateTime={date} title={formatDate(date)}>
+      <time dateTime={date} title={formatDateTime(date)}>
         <span className="ap-date-label">Applied </span>{daysAgo(date)}
       </time>
       <SubmissionDialog application={application} onWithdraw={onWithdraw} />

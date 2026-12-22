@@ -90,3 +90,13 @@ body { font-optical-sizing:auto; letter-spacing:-.014em; }
   .hx-workbar .hx-tools {border:none;padding:0;margin:0;flex-wrap:wrap}
   .hx-workbar .hx-links:has(>.hx-crumb:only-child) {display:none}
 }
+
+.hx-startup {
+  position:fixed; bottom:calc(1rem + env(safe-area-inset-bottom)); left:50%;
+  transform:translateX(-50%); z-index:200; width:max-content; max-width:calc(100% - 32px);
+  padding:12px 16px; border-radius:10px; background:var(--c-text); color:var(--c-surface);
+  font-size:14px; line-height:1.5; box-shadow:0 4px 18px #0002; pointer-events:none;
+}
+@media(max-width:767px) {
+  .hx-startup { bottom:calc(5rem + env(safe-area-inset-bottom)); }
+}

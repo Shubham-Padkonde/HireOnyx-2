@@ -345,6 +345,18 @@ test.each([false, true])('account access changes require a detailed reason, disa
   }]]);
 });
 
+test('history and refresh times use IST and retain the original instant for assistive technology', async () => {
+  const created_at = '2026-12-21T18:30:01.000Z';
+  request.mockResolvedValueOnce({ events: [{ id: 1, action: 'job_approved', created_at }] })
+    .mockResolvedValueOnce({ events: [] });
+  renderPage('/history');
+  const event = await screen.findByText('22 Dec 2026, 00:00:01 IST');
+  expect(event.getAttribute('datetime')).toBe(created_at);
+  const refresh = screen.getByText(/^Updated \d{2}:\d{2} IST$/);
+  expect(refresh.title).toMatch(/\d{2}:\d{2}:\d{2} IST$/);
+  expect(screen.queryByText(/your local time zone/)).toBeNull();
+});
+
 test('history orders identity and listing decisions by time and filters personal records locally', async () => {
   request.mockResolvedValueOnce({ events: [{
     id: 1, action: 'job_rejected', job_title: 'Earlier job', reviewer_name: 'Demo Reviewer', created_at: '2026-01-01',

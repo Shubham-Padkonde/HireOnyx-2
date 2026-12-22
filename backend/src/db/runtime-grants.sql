@@ -14,7 +14,7 @@
 -- the impact on other users. This script never changes other roles' access.
 --
 -- Run as the schema owner after installs and upgrades:
---   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f src/db/runtime-grants.sql
+--   psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f src/db/runtime-grants.sql
 --
 -- A reviewer is a HireOnyx account. Before granting access, configure a unique
 -- TOTP seed for the checked UUID in the API's ADMIN_TOTP_SECRETS and enroll

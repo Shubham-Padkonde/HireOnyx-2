@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { api } from '../../lib/api';
-import { daysAgo } from '../../lib/utils';
+import { daysAgo, formatDateTime } from '../../lib/utils';
 import { listingStatus, canReviewApplications } from './listings';
 import ListingDetails from './ListingDetails';
 import { EmptyList, Filters, Glyph } from './Workspace';
@@ -106,7 +106,7 @@ export default function Listings({ jobs, reload, compact = false }) {
                     </Link>
                   ) : <span aria-label="Unavailable">—</span>}
                 </div>
-                <p className="hr-submitted"><span>Submitted </span>{daysAgo(job.created_at)}</p>
+                <p className="hr-submitted" title={formatDateTime(job.created_at)}><span>Submitted </span>{daysAgo(job.created_at)}</p>
                 <div className="hr-actions">
                   {!job.can_resubmit && ['rejected', 'revoked'].includes(job.review_status) && (
                     <button className="hr-link" onClick={() => setExpanded(expanded === job.id ? null : job.id)}>

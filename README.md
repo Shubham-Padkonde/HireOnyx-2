@@ -23,12 +23,12 @@ openssl rand -hex 32
 
 Use the first random value for `JWT_SECRET` and the second for `RESUME_ENCRYPTION_KEY` in `backend/.env`. Keep the PDF key stable and back it up securely outside the database. Losing it makes saved PDFs unreadable. Set `DATABASE_URL` to the API login's PostgreSQL URL. Keep the signing secret, PostgreSQL credentials and any AI keys on the server. Only the public API origin belongs in `frontend/.env`.
 
-Create the database with an owner account. Set the shell variable `ADMIN_DATABASE_URL` to its URL for setup. Apply the schema, provision the restricted roles following the comments in [runtime-grants.sql](backend/src/db/runtime-grants.sql), then grant access.
+Create the database with an owner account. Configure a private [PostgreSQL service and password file](LAUNCH.md#3-apply-database-changes-and-grant-access) for the owner connection named `hireonyx_target`. Apply the schema, provision the restricted roles following the comments in [runtime-grants.sql](backend/src/db/runtime-grants.sql), then grant access.
 
 ```sh
-psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
+psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
 # After creating hireonyx_runtime and hireonyx_api as described in runtime-grants.sql
-psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
+psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
 ```
 
 A running API also requires a dedicated private bucket. For Render Free staging use `RESUME_PROVIDER=neon` with Neon Object Storage. For a Railway bucket use `RESUME_PROVIDER=railway`. Map the five S3 settings into the backend `RESUME_` variables in the [hosting checklist](LAUNCH.md#2-configure-the-server). Use a separate development bucket for manual development. The test suite uses disposable in-memory storage and a loopback S3 fixture without any cloud keys.

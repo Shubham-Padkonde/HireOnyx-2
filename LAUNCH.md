@@ -80,18 +80,22 @@ For a fresh install generate the two secrets separately in a private terminal. R
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-**Back up the PDF key separately from PostgreSQL.** Test a restore with a fictional application and download it after a restart. A new key cannot read previously stored documents. Before rotating, plan a controlled re-encryption and account for older backups. There is no automatic re-keying. Legacy application text and cover letters do not use this field encryption. Encrypt the database volume and backups.
+**Back up the PDF key separately from PostgreSQL.** [Check a restored demo](RESTORE.md#check-a-restored-demo) with a fictional application and test its download after a restart. A new key cannot read previously stored documents. Before rotating, plan a controlled re-encryption and account for older backups. There is no automatic re-keying. Legacy application text and cover letters do not use this field encryption. Encrypt the database volume and backups.
 
 ## 3. Apply database changes and grant access
 
-Choose a dedicated [Neon Free project](https://neon.com/docs/introduction/plans) and a database with a direct connection. Enable scale-to-zero. Use a private shell and set `ADMIN_DATABASE_URL` to its owner connection for setup only. Verify the server certificate in your migration client. Never set this variable on the API. Stop the old API and other writers before the final snapshot. Rehearse the procedure on staging first.
+Choose a dedicated [Neon Free project](https://neon.com/docs/introduction/plans) and a database with a direct connection. Enable scale-to-zero. Stop the old API and other writers before the final snapshot. Rehearse the procedure on staging first.
+
+In a private operator shell, point `PGSERVICEFILE` at a [service file](https://www.postgresql.org/docs/current/libpq-pgservice.html) with separate `[hireonyx_source]` and `[hireonyx_target]` entries. Set each entry's `host`, `port`, `dbname`, `user`, `sslmode=verify-full` and `sslrootcert` path to a trusted CA bundle. Point `PGPASSFILE` at a separate [password file](https://www.postgresql.org/docs/current/libpq-pgpass.html) with exact matching entries. Keep both files outside the repository, accessible only to the operator (mode `0600` on Unix). Use a read-only source account and the target owner. Never put passwords or connection URLs in command arguments, shell history or logs.
 
 **Moving the database itself** is a separate step from applying the schema. Skip the copy for an empty installation. For existing Node/pg data, check that the snapshot, indexes and migration overhead fit the destination. Use a trusted private machine, compatible PostgreSQL tools, an encrypted disk and a fresh empty target. Verify row counts, permissions, sequences, history and sample downloads before retiring the source. Never connect a staging mail worker to copied real recipients.
 
+Run the copy in a fresh private directory on the encrypted disk, outside the checkout. Confirm the two services point to different databases. Stop on any error.
+
 ```sh
 umask 077
-pg_dump --format=custom --no-acl --no-owner --file=hireonyx.dump "$SOURCE_DATABASE_URL"
-pg_restore --exit-on-error --single-transaction --no-acl --no-owner --dbname="$ADMIN_DATABASE_URL" hireonyx.dump
+pg_dump --no-password --format=custom --no-acl --no-owner --file=hireonyx.dump --dbname=service=hireonyx_source
+pg_restore --no-password --exit-on-error --single-transaction --no-acl --no-owner --dbname=service=hireonyx_target hireonyx.dump
 ```
 
 On first setup create the roles **through SQL** in an owner `psql` session. [Neon's default Console-created roles](https://neon.com/docs/manage/roles) can have administrator privileges. Use a new strong password when prompted. Confirm the restricted role lacks schema creation privileges, especially on a database upgraded from PostgreSQL 14.
@@ -108,18 +112,18 @@ GRANT hireonyx_runtime TO hireonyx_api;
 From the repository root, run both scripts as owner on fresh installs and upgrades. If any step fails, stop. Inspect the cause and restore or reconcile before reopening intake.
 
 ```sh
-psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
-psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
+psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/schema.sql
+psql -X --no-password --dbname=service=hireonyx_target -v ON_ERROR_STOP=1 -f backend/src/db/runtime-grants.sql
+unset PGSERVICEFILE PGPASSFILE
 ```
 
-**Existing inline PDF files** require the original encryption key, `RESUME_PROVIDER`, the five resolved bucket settings and an owner connection. Skip this section on a fresh staging database. Install the backend dependencies locally. Run the read-only count first. Run the second command only after confirming backups and capacity. Repeat the first command to verify zero pending files.
+**Existing inline PDF files** require the original encryption key, `RESUME_PROVIDER`, the five resolved bucket settings and an owner connection. Skip this section on a fresh staging database. Run `npm ci --prefix backend --include=optional` before injecting secrets. The Node migration needs the direct target owner URL as `ADMIN_DATABASE_URL` in its private process environment only. Never set it on the API. Run the read-only count first, use `--apply` only after confirming backups and capacity, then verify zero pending files.
 
 ```sh
-npm ci --prefix backend --include=optional
 npm run migrate:resumes --prefix backend
 npm run migrate:resumes --prefix backend -- --apply
 npm run migrate:resumes --prefix backend
-unset ADMIN_DATABASE_URL SOURCE_DATABASE_URL
+unset ADMIN_DATABASE_URL
 ```
 
 The migration authenticates each document, uploads the original encrypted bytes and reads them back before clearing the database copy. Each verified row commits separately. If a step fails, the current row keeps its inline data. Check settings and repeat the dry run before resuming. Existing text submissions remain readable. Migration never reconstructs a PDF from text. Database backups and old row versions may retain earlier data. Allow space for those, and back up the bucket too. When restoring, keep the API stopped until object IDs, outstanding deletion records, the matching encrypted files and key are reconciled.
@@ -139,6 +143,8 @@ The migration authenticates each document, uploads the original encrypted bytes 
 ### Invited staging accounts
 
 Use this mode only on a separate demo database for a single tester. The three logins share one controlled inbox. This can exercise role checks but cannot establish independent real-world hiring authority. Never load production data or customer résumés.
+
+Setting `STAGING_TEST_USERS` disables signup and limits sign-in, existing sessions and password recovery to the configured UUID, email and role for each invite. An older account in the same database has no invitation by default. The owner needs both the matching `STAGING_ADMIN_ID` and `STAGING_EMAIL_TO` to sign in as a seeker. Admin actions still require the reviewer grant and authenticator. Setting `STAGING_EMAIL_TO` alone does not enforce this invitation list.
 
 1. Provision three fresh users and matching profiles using the database owner. Give each user a new random UUID, a non-login password marker `!invite-no-login` and a null verified address. Never promote an existing account or put a password or authenticator key in SQL. Set the admin's role to `seeker`, use the exact Resend owner mailbox, and grant only that account a row in `reviewers`. The reviewer grant alone cannot unlock admin access.
 2. Use `recruiter-<first eight UUID characters>@hireonyx.test` for the recruiter and `candidate-<first eight UUID characters>@hireonyx.test` for the candidate (role `seeker`). Use lowercase v4 UUIDs. These two reserved identifiers are login names, not additional delivery addresses. Keep the actual identifiers private and out of source control.
@@ -161,7 +167,13 @@ For production, omit every `STAGING_*` variable, build without `VITE_STAGING_ACC
 | [Neon Free](https://neon.com/docs/introduction/plans) | Monitor 1 GB database storage per project, 100 CU-hours and 5 GB public transfer per project per month. Check disk usage, backups, active hours and network transfer. A busy or frequently woken database can use up the allowance. |
 | [Resend Free](https://resend.com/docs/knowledge-base/account-quotas-and-limits) | Monitor 100 emails per UTC day and 3,000 per month across all verification, recovery and application traffic. Leave paid overages disabled. If blocked, verification and password resets require a new request after service returns. |
 
-Render Free sleeps after 15 minutes without incoming traffic. A cold start can take about a minute. The frontend allows 120 seconds by default for API requests to HTTPS subdomains of `onrender.com` and 40 seconds elsewhere. Explicit timeouts still apply. Open the staging health page once before a demo. After a timeout check the dashboard before retrying any write. Railway Free can sleep after 5–10 idle minutes.
+Render Free sleeps after 15 minutes without incoming traffic. A cold start can take about a minute. The frontend allows 120 seconds by default for API requests to HTTPS subdomains of `onrender.com` and 40 seconds elsewhere. Explicit timeouts still apply. The API binds its port while it checks the database role. It answers with HTTP 503 until that check passes. Temporary connection errors get up to two retries. Configuration, permission and TLS failures keep the API closed. Set Render’s HTTP check to `/api/health`. After startup this lightweight check does not query the database.
+
+During a real visit the frontend can wait for the API after a gateway error, loading page or connection failure. It shares the readiness request within the tab and retries a read just once. An initial write or download after ten minutes of inactivity waits for readiness first. Uploads, password requests, decisions and other writes are never automatically replayed. Logout and admin lock attempt immediate revocation. Check the dashboard before retrying any write with an uncertain result. There is no ongoing keep-alive. Opening the raw Render URL directly can still show a provider error before the server starts.
+
+Job dates, review times, company renewals and recruiter charts use India Standard Time. The server retains the underlying instants. Session expiry and “minutes ago” still measure elapsed time.
+
+Railway Free can sleep after 5–10 idle minutes.
 
 The worker has no repeating idle query. Committed applications, status updates and withdrawals wake it. It schedules due work while running and checks on restart or resumed activity. Retries and physical file deletion may wait for the next request. Status remains available in the dashboard. Mail expires after twelve hours or five attempts. A Resend delay applies to one notice at a time. Check the account-wide quota before resuming a large backlog. A withdrawal immediately ends access through HireOnyx. Storage deletion retries with increasing delays up to daily. Review failed or overdue work after outages. Never assume a green health endpoint proves delivery or deletion.
 

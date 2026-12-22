@@ -1,3 +1,5 @@
+import { formatDate, formatWeekday } from '../../lib/utils.js';
+
 // Display helpers only. The API enforces these checks on every request.
 export function canReviewApplications(job) {
   return job.company_verified === true && job.review_status === 'approved';
@@ -19,17 +21,16 @@ export function listingTotals(jobs) {
   return totals;
 }
 
-// Bucket timestamps in the same local calendar as the weekday labels.
+// Step by 24 hours in IST, never by a browser-local date that can change at DST.
 export function dailyApplications(applications, now = new Date()) {
   const buckets = new Map();
   for (let offset = 6; offset >= 0; offset--) {
-    const date = new Date(now);
-    date.setDate(date.getDate() - offset);
-    const key = date.toDateString();
-    buckets.set(key, { date: key, label: date.toLocaleDateString('en', { weekday: 'short' }), count: 0 });
+    const date = now - offset * 86_400_000;
+    const key = formatDate(date);
+    buckets.set(key, { date: key, label: formatWeekday(date), count: 0 });
   }
   for (const app of applications) {
-    const day = buckets.get(new Date(app.applied_at).toDateString());
+    const day = buckets.get(formatDate(app.applied_at));
     if (day) day.count += 1;
   }
   return Array.from(buckets.values());

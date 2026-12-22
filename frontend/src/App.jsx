@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import { isStarting, subscribeToStartup } from './lib/renderWake';
 import { usePageTitle } from './lib/usePageTitle';
 import { useAuth } from './context/AuthContext';
 import AuthProvider from './context/AuthProvider';
@@ -34,6 +35,15 @@ import './styles/globals.css';
 import './styles/explore.css';
 
 const Admin = lazy(() => import('./pages/Admin'));
+
+function StartupNotice() {
+  const slow = useSyncExternalStore(subscribeToStartup, isStarting);
+  return slow ? (
+    <p className="hx-startup" role="status">
+      Connecting to HireOnyx… The first request after a break can take about a minute.
+    </p>
+  ) : null;
+}
 
 function AdminRoute() {
   const { lockAdmin } = useAuth();
@@ -74,6 +84,7 @@ function SessionContent() {
     <ErrorBoundary key={user?.id || 'guest'}>
       <MatchingProvider>
         {!admin && <Navbar />}
+        <StartupNotice />
         <main id="main" tabIndex={-1} style={{ flex: 1 }}>
           <Routes>
             <Route path="/review" element={<Navigate replace to="/admin" />} />

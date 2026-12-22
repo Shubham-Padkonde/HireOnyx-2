@@ -1,3 +1,5 @@
+import { isRender, renderRequest } from './renderWake';
+
 // Keep bearer credentials in this tab's memory only. Remove the previous storage
 // key even when no one is logged in after the upgrade.
 try {
@@ -13,17 +15,6 @@ export const getToken = () => token;
 export const setToken = value => { if (value !== token) adminToken = null; token = value; };
 export const clearToken = () => { token = null; adminToken = null; };
 
-function defaultRequestTimeout(base) {
-  // A sleeping Render Free service can take about a minute to wake up.
-  try {
-    const { protocol, hostname } = new URL(base);
-    if (protocol === 'https:' && hostname.endsWith('.onrender.com')) return 120_000;
-  } catch {
-    // A relative API path uses the standard timeout.
-  }
-  return 40_000;
-}
-
 export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false } = {}) {
   const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
   if (!base) throw new Error('The API address has not been configured.');
@@ -37,14 +28,25 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   if (elevation) headers['X-Admin-Session'] = elevation;
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
-  const deadline = AbortSignal.timeout(timeout === undefined ? defaultRequestTimeout(base) : timeout);
-  let res, json, file, transportError;
-  try {
-    res = await fetch(base + path, {
+  const render = isRender(base);
+  const deadline = AbortSignal.timeout(timeout ?? (render ? 120_000 : 40_000));
+  const active = signal ? AbortSignal.any([deadline, signal]) : deadline;
+  let res, json, file, transportError, sent = false;
+  const send = () => {
+    sent = true;
+    return fetch(base + path, {
       method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
-      signal: signal ? AbortSignal.any([deadline, signal]) : deadline,
-      body: multipart ? body : JSON.stringify(body),
+      signal: active, body: multipart ? body : JSON.stringify(body),
     });
+  };
+  try {
+    // Explicit short deadlines (logout and admin lock) must revoke immediately.
+    res = render && timeout === undefined
+      ? await renderRequest(base, {
+        read: method === 'GET' && !pdf, signal: active,
+        stillCurrent: () => (!credential || credential === getToken()) && (!elevation || elevation === getAdminToken()),
+      }, send)
+      : await send();
     if (pdf && res.ok) {
       const blob = await res.blob();
       if (blob.type.split(';')[0] === 'application/pdf' && await blob.slice(0, 5).text() === '%PDF-') {
@@ -54,7 +56,8 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
       json = await res.json();
     }
   } catch (error) {
-    if (signal?.aborted) throw error;
+    if (signal?.aborted || (!sent && error.name === 'AbortError')) throw error;
+    if (!sent) throw new Error('Could not connect to HireOnyx. Your request was not sent. Please try again.', { cause: error });
     transportError = new Error(deadline.aborted
       ? 'The request timed out. Check for changes before retrying.'
       : 'Unable to reach HireOnyx. Please try again.', { cause: error });
