@@ -3,8 +3,11 @@ const { TOTP } = require('otpauth');
 const pool = require('../db/pool');
 
 const { stagingAdmin, isInvited } = require('../services/stagingAdmin');
+const { initialReviewer } = require('../services/initialReviewer');
 
 function authenticator(userId) {
+  const initial = initialReviewer();
+  if (initial?.id === userId) return new TOTP({ secret: initial.secret, digits: 6, period: 30 });
   const invitation = stagingAdmin();
   if (invitation) return invitation.id === userId ? new TOTP({ secret: invitation.secret, digits: 6, period: 30 }) : null;
   // Private, operator-provisioned map. One unique 160-bit seed per reviewer.
@@ -26,6 +29,9 @@ async function checkReviewer(client, req, lock) {
   if (!req.user.is_reviewer || !req.adminDigest || !authenticator(req.user.id)) return false;
   const invitation = stagingAdmin();
   if (invitation && (!isInvited(invitation, req.user) || !req.user.email_verified)) return false;
+  const initial = initialReviewer();
+  if (initial?.id === req.user.id && (!req.user.email_verified || req.user.role !== 'seeker' ||
+      (initial.email && initial.email !== req.user.email))) return false;
   const { rows: [grant] } = await client.query(
     `SELECT s.expires_at FROM reviewers r
        JOIN admin_sessions s USING (user_id)

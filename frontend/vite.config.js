@@ -4,10 +4,13 @@ import path from 'path'
 import process from 'node:process'
 import { checkPublicBundle, hostingPolicy, validateApi } from './scripts/deployment-policy.mjs'
 
-export const buildConfig = (staging = null, publicPolicy = null) => defineConfig({
+export const buildConfig = (staging = null, publicPolicy = null, initialSetup = false) => defineConfig({
   plugins: [react(), {
     name: 'hireonyx-deployment-policy',
     apply: 'build',
+    config() {
+      return { define: { 'import.meta.env.HIREONYX_INITIAL_SETUP': initialSetup } }
+    },
     configResolved({ env }) {
       if (staging ? env.VITE_STAGING_ACCESS !== 'true' : env.VITE_STAGING_ACCESS !== undefined) {
         throw new Error('Use build:staging for the invited tester build.')
@@ -17,7 +20,7 @@ export const buildConfig = (staging = null, publicPolicy = null) => defineConfig
     generateBundle: {
       order: 'post',
       handler(_, bundle) {
-        if (!staging) checkPublicBundle(bundle)
+        if (!staging) checkPublicBundle(bundle, initialSetup)
       },
     },
   }],

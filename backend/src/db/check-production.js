@@ -23,7 +23,8 @@ function checkPublicSettings(env) {
 async function checkPublicData(db) {
   const { authenticator } = require('../middleware/admin.middleware');
   const { isUuid } = require('../controllers/review.validation');
-  const reviewers = Object.keys(JSON.parse(process.env.ADMIN_TOTP_SECRETS || '{}'))
+  const initial = require('../services/initialReviewer').initialReviewer();
+  const reviewers = initial ? [initial.id] : Object.keys(JSON.parse(process.env.ADMIN_TOTP_SECRETS || '{}'))
     .filter(id => isUuid(id) && id === id.toLowerCase() && authenticator(id));
   // Only booleans leave PostgreSQL. Marker checks belong in this operator
   // command, never in startup checks that a job title could then interrupt.
@@ -36,9 +37,13 @@ async function checkPublicData(db) {
       EXISTS (
         SELECT FROM reviewers r JOIN users u ON r.user_id=u.id JOIN profiles p ON p.id=u.id
          WHERE u.id=ANY($1::uuid[]) AND u.email=u.verified_email AND p.email=u.email
-           AND u.disabled_at IS NULL
+           AND u.disabled_at IS NULL AND p.role='seeker'
+           AND (NOT $2::boolean OR (
+             EXISTS (SELECT FROM admin_access_events WHERE actor_id=u.id AND action='unlocked')
+             AND EXISTS (SELECT FROM admin_sessions WHERE user_id=u.id AND last_counter >= 0)
+           ))
            AND u.password_hash ~ '^[$]2[aby][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}$'
-      ) AS reviewer`, [reviewers]);
+      ) AS reviewer`, [reviewers, Boolean(initial)]);
   if (result?.clean !== true) throw new Error('The target still contains staging or sample records.');
   if (result.reviewer !== true) throw new Error('Verify an active reviewer with an independent authenticator.');
 }

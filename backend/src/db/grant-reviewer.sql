@@ -1,5 +1,6 @@
 -- Dedicated production reviewer. Use psql -X -f in a private owner session.
--- Independently verify identity and enroll a unique TOTP before running this.
+-- Verify identity and provision the independent key first. With restricted
+-- first-reviewer pairing, finish enrollment after the grant and before opening signup.
 -- Never enter a seed, code, password or token at either prompt.
 \set ON_ERROR_STOP on
 \prompt 'Verified account UUID: ' account_id

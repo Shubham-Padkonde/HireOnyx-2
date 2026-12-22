@@ -88,6 +88,8 @@ A mail outage does not undo an application or hiring decision. Each event is att
 
 ## Set up the separate admin panel
 
+For the first reviewer on a new restricted single-service deployment, follow [one-time authenticator pairing](LAUNCH.md#pair-the-first-reviewer-on-the-restricted-single-service-build). For additional reviewers or manual provisioning, use the procedure below. Never configure both methods for the same UUID.
+
 1. Register a dedicated operator account with a unique password. Use the seeker role and complete mailbox verification. Only the database owner provisions reviewers. Confirm the account owner, mailbox and UUID independently before granting access.
 2. In a private environment, generate a distinct 20-byte random seed for each operator. For example, from `backend` use `node -e "console.log(new (require('otpauth').Secret)({size:20}).base32)"` in an unrecorded terminal. Enroll this value privately in the operator’s authenticator app using time-based codes, SHA-1, six digits and a 30-second period.
 3. Store `ADMIN_TOTP_SECRETS` in the backend secret manager as a JSON object mapping lowercase account UUIDs to their unique 32-character uppercase Base32 seeds. The shape is `{"<operator UUID>":"<private Base32 seed>"}`. Keep clocks synchronized. Restart every API instance with the same settings. An empty map disables unlock. Keep seeds out of Git, browser builds, tickets and logs.

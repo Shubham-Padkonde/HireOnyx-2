@@ -4,13 +4,15 @@ import { useAuth } from '../../context/AuthContext';
 import { request } from '../../lib/api';
 import Icon from './Icon';
 
-const endpoint = '/api/admin/enrollment';
-const issuer = 'HireOnyx staging';
+function endpoint() {
+  return import.meta.env.VITE_STAGING_ACCESS === 'true' ? '/api/admin/enrollment' : '/api/admin/setup';
+}
 
 // Render the QR code in this tab. The setup key must never visit an image
 // service, a navigable URL, clipboard, browser storage or an error message.
 function Pairing({ email, secret, children }) {
   const [showKey, setShowKey] = useState(false);
+  const issuer = import.meta.env.VITE_STAGING_ACCESS === 'true' ? 'HireOnyx staging' : 'HireOnyx';
   const label = encodeURIComponent(issuer) + ':' + encodeURIComponent(email);
   const uri = 'otpauth://totp/' + label + '?secret=' + secret +
     '&issuer=' + encodeURIComponent(issuer) + '&algorithm=SHA1&digits=6&period=30';
@@ -68,13 +70,13 @@ function EmailChallenge({ email, onPair, onRecheck }) {
     setCode('');
     try {
       if (!confirm) {
-        const result = await request(endpoint + '/request', { method: 'POST', signal });
+        const result = await request(endpoint() + '/request', { method: 'POST', signal });
         if (signal.aborted) return;
         setSent(true);
         setRemaining(result.resend_after);
         return;
       }
-      const result = await request(endpoint + '/confirm', { method: 'POST', body: { code }, signal });
+      const result = await request(endpoint() + '/confirm', { method: 'POST', body: { code }, signal });
       if (signal.aborted) return;
       if (typeof result.secret !== 'string' || !/^[A-Z2-7]{32}$/.test(result.secret) ||
           !Number.isInteger(result.expires_in) || result.expires_in <= 0) {
@@ -150,7 +152,7 @@ export default function Enrollment({ email, codeForm, children }) {
     if (step !== 'checking') return;
     const controller = new AbortController();
     const { signal } = controller;
-    request(endpoint, { signal }).then(
+    request(endpoint(), { signal }).then(
       data => {
         if (!signal.aborted) setStep(data.needsEnrollment === true ? 'email' : 'unlock');
       },

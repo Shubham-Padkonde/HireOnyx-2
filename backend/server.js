@@ -34,6 +34,7 @@ function createApp({ frontend } = {}) {
     throw new Error('Configure the transactional email sender. Custom owner-only delivery requires invited staging.');
   }
   require('./src/services/stagingAdmin').stagingAdmin(); // Validate before serving traffic.
+  require('./src/services/initialReviewer').initialReviewer();
   const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
   if (process.env.FRONTEND_URL) {
     origins.add(frontendOrigin(process.env.FRONTEND_URL, production || alias !== undefined).origin);

@@ -5,7 +5,10 @@ const { authenticator, digest, requireAdmin } = require('../middleware/admin.mid
 const { onlyFields, failure } = require('../controllers/review.validation');
 
 const { stagingAdmin, isInvited } = require('../services/stagingAdmin');
-router.use('/enrollment', require('./enrollment.routes'));
+const { initialReviewer } = require('../services/initialReviewer');
+const enrollmentRoutes = require('./enrollment.routes');
+router.use('/enrollment', enrollmentRoutes({ initial: false }));
+router.use('/setup', enrollmentRoutes({ initial: true }));
 
 const record = (db, id, event) =>
   db.query('INSERT INTO admin_access_events(actor_id,action) VALUES ($1,$2)', [id, event]);
@@ -16,6 +19,12 @@ router.post('/unlock', async (req, res) => {
   const invitation = stagingAdmin();
   if (invitation && (!isInvited(invitation, req.user) || !req.user.email_verified)) {
     return failure(res, 403, 'Complete administrator enrollment first.');
+  }
+  const initial = initialReviewer();
+  const designated = initial?.id === id;
+  if (designated && (!req.user.email_verified || req.user.role !== 'seeker' ||
+      (initial.email && initial.email !== req.user.email))) {
+    return failure(res, 403, 'Administrator access required.');
   }
   const totp = authenticator(id);
   if (!totp) return failure(res, 503, 'Admin authentication is not configured for this account.');
@@ -41,8 +50,8 @@ router.post('/unlock', async (req, res) => {
               window_start <= clock_timestamp() - interval '10 minutes' AS reset
          FROM admin_sessions WHERE user_id=$1 FOR UPDATE`, [id]
     );
-    if (invitation && Number(state.last_counter) < 0 &&
-        (state.login_id !== req.loginId || !state.setup_valid)) {
+    if ((invitation || designated) && Number(state.last_counter) < 0 &&
+        ((designated && !initial.email) || state.login_id !== req.loginId || !state.setup_valid)) {
       await client.query('ROLLBACK');
       return failure(res, 403, 'Start authenticator setup again in this tab.');
     }

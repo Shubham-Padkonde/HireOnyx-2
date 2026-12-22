@@ -24,6 +24,15 @@ test('public builds detect stale staging labels and enrollment in HTML and lazy 
     'Set up password', 'https://hireonyx-staging-api.onrender.com', 'Invited testers only']) {
     const admin = { ...app, fileName: 'admin.js', code };
     assert.throws(() => checkPublicBundle({ app, index, admin }), /admin\.js/);
+    assert.throws(() => checkPublicBundle({ app, index, admin }, true), /admin\.js/);
+  }
+});
+
+test('only a restricted first reviewer build can contain private pairing screens', () => {
+  for (const code of ['/api/admin/setup', 'Authenticator setup QR code']) {
+    const admin = { type: 'chunk', fileName: 'admin.js', code };
+    assert.throws(() => checkPublicBundle({ admin }), /admin\.js/);
+    assert.doesNotThrow(() => checkPublicBundle({ admin }, true));
   }
 });
 

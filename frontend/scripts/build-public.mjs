@@ -18,6 +18,8 @@ if (!supportMailbox(process.env.VITE_SUPPORT_EMAIL)) {
   throw new Error('Set VITE_SUPPORT_EMAIL to a monitored public contact address.');
 }
 process.env.VITE_BACKEND_URL = origin;
-await build({ ...buildConfig(null, policy), configFile: false, envDir: false });
+// Only a boolean reaches Vite. Eligibility is checked on the server.
+const initialSetup = Boolean(process.env.REGISTRATION_REVIEWER_EMAIL?.trim() && process.env.INITIAL_REVIEWER_ID?.trim());
+await build({ ...buildConfig(null, policy, initialSetup), configFile: false, envDir: false });
 // The launcher checks this before exposing the website. Never serve dotfiles.
 await writeFile('dist/.hireonyx-origin', origin, { encoding: 'utf8' });

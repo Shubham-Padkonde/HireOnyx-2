@@ -69,6 +69,27 @@ test('staging enrollment requires a reviewer and an explicit staging build', () 
   expect(request).not.toHaveBeenCalled();
 });
 
+test('restricted owner setup uses its own endpoint and issuer after server approval', async () => {
+  vi.stubEnv('VITE_STAGING_ACCESS', undefined);
+  vi.stubEnv('HIREONYX_INITIAL_SETUP', 'true');
+  useAuth.mockReturnValue({ ...auth, profile: { ...profile, is_reviewer: false } });
+  render(page());
+  expect(screen.getByText('Public home')).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+  cleanup();
+  useAuth.mockReturnValue(auth);
+  await pair();
+  expect(request.mock.calls.map(([path]) => path)).toEqual([
+    '/api/admin/setup', '/api/admin/setup/request', '/api/admin/setup/confirm',
+  ]);
+  expect(document.body.innerHTML).not.toContain(seed);
+  expect(document.body.innerHTML).not.toContain('otpauth:');
+  fireEvent.click(button('Enter a setup key instead'));
+  expect(screen.getByText('HireOnyx', { selector: 'strong' })).toBeTruthy();
+  expect(screen.queryByText('HireOnyx staging')).toBeNull();
+  expect(JSON.stringify(request.mock.calls)).not.toContain(seed);
+});
+
 test('an enrolled reviewer gets only the usual unlock prompt', async () => {
   request.mockResolvedValueOnce({ needsEnrollment: false });
   render(page());
@@ -91,6 +112,7 @@ test('setup renders a local QR after the email check and removes it on successfu
   expect(qr().querySelector('image')).toBeNull();
   fireEvent.click(button('Enter a setup key instead'));
   expect(screen.getByText(seed)).toBeTruthy();
+  expect(screen.getByText('HireOnyx staging')).toBeTruthy();
   fireEvent.click(button('Hide setup key'));
   expect(screen.queryByText(seed)).toBeNull();
   auth.unlockAdmin.mockResolvedValue({ success: true });

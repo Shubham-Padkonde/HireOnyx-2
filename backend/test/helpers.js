@@ -16,6 +16,8 @@ delete process.env.APPLICATION_RETENTION_DAYS;
 delete process.env.APPLICATION_RETENTION_MODE;
 delete process.env.OPERATIONS_ALERT_TO;
 delete process.env.ADMIN_TOTP_SECRETS;
+delete process.env.INITIAL_REVIEWER_ID;
+delete process.env.INITIAL_REVIEWER_KEY;
 delete process.env.EMAIL_PROVIDER;
 delete process.env.RESEND_API_KEY;
 delete process.env.RESEND_FROM;

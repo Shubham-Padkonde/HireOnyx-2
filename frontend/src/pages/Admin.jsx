@@ -90,7 +90,7 @@ function Unlock({ email }) {
   return (
     <section className="ops-unlock">
       <div className="ops-gate">
-        {import.meta.env.VITE_STAGING_ACCESS === 'true'
+        {import.meta.env.VITE_STAGING_ACCESS === 'true' || import.meta.env.HIREONYX_INITIAL_SETUP
           ? <Enrollment email={email} codeForm={<UnlockForm />}>{standard}</Enrollment>
           : standard}
       </div>
