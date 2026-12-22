@@ -35,7 +35,7 @@ function SubmissionDetails({ path, onConfirm }) {
             <dd>{submission.full_name} · {submission.email}</dd>
           </div>
           <div>
-            <dt>Résumé</dt>
+            <dt>Resume</dt>
             <dd><ResumeDocument application={submission} /></dd>
           </div>
           <div>

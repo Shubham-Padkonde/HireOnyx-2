@@ -44,7 +44,7 @@ describe('PDF applications', () => {
     expect(screen.getAllByRole('textbox')).toEqual([screen.getByLabelText(/Cover Letter/)]);
     await user.type(screen.getByLabelText(/Cover Letter/), 'Example letter');
     const pdf = demoPDF();
-    await user.upload(screen.getByLabelText('Choose a PDF résumé'), pdf);
+    await user.upload(screen.getByLabelText('Choose Resume (PDF)'), pdf);
     expect(screen.getByText('demo.pdf')).toBeTruthy();
     expect(request).not.toHaveBeenCalled();
     expect(api.applications.create).not.toHaveBeenCalled();
@@ -77,12 +77,12 @@ describe('PDF applications', () => {
       expect(screen.getByRole('alert')).toBeTruthy();
       expect(submit.disabled).toBe(true);
     }
-    const picker = screen.getByRole('button', { name: 'Choose a PDF résumé' });
+    const picker = screen.getByRole('button', { name: 'Choose Resume (PDF)' });
     fireEvent.drop(picker, { dataTransfer: { files: [demoPDF(), demoPDF()] } });
     expect(screen.getByRole('alert').textContent).toMatch(/one PDF/);
     fireEvent.drop(picker, { dataTransfer: { files: [demoPDF()] } });
     expect(submit.disabled).toBe(false);
-    await user.click(screen.getByRole('button', { name: 'Remove résumé' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Resume' }));
     expect(submit.disabled).toBe(true);
     expect(screen.queryByText('demo.pdf')).toBeNull();
     await user.click(submit);
@@ -156,7 +156,7 @@ describe('skill matching', () => {
     expect(request).toHaveBeenCalledTimes(3);
   });
 
-  it('allows matching errors without suggesting a text application or submitting a résumé', async () => {
+  it('allows matching errors without suggesting a text application or submitting a Resume', async () => {
     api.jobs.list.mockResolvedValue({ jobs: [job], total: 1 });
     render(listings('account-a'));
     await screen.findByText(job.title);

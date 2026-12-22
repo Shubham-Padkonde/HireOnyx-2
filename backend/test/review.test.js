@@ -172,7 +172,7 @@ integration('Only open, independently approved listings for that exact employer 
 
   await call(owner, 'POST', '/onboarding', company);
   await patch(reviewer, membership, { ...checked, revision: 4 });
-  // Restoring company approval never restores old listings or résumé access.
+  // Restoring company approval never restores old listings or Resume access.
   await unavailable(1);
   await get(owner, detail, 404);
   await get(owner, detail + '/resume', 404);

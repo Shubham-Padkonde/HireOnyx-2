@@ -11,7 +11,7 @@ const errors = {
   length: 'For skill matching, choose a PDF with up to 30,000 characters.',
   empty: 'No readable text found. For skill matching, choose a searchable PDF.',
   invalid: 'Cannot read this PDF. Choose an unlocked, valid PDF.',
-  applicationPages: 'Choose a résumé PDF with 1 to 5 pages.',
+  applicationPages: 'Choose a Resume PDF with 1 to 5 pages.',
   dimensions: 'Use standard page dimensions for your PDF.',
   renderSize: 'The rendered PDF is too large. Reduce the image sizes and try again.',
   busy: 'PDF processing is busy. Please try again shortly.',

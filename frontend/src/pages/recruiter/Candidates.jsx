@@ -63,7 +63,7 @@ function ApplicationDetails({ id, onUpdate, reloadList }) {
                 <p className="whitespace-pre-wrap">{app.cover_letter || 'No cover letter provided.'}</p>
               </section>
               <section>
-                <h3 className="font-semibold text-text-primary mb-2">Résumé</h3>
+                <h3 className="font-semibold text-text-primary mb-2">Resume</h3>
                 <ResumeDocument application={app} />
               </section>
             </div>

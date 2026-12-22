@@ -82,6 +82,8 @@ integration('one receipt and one notice per status change go only to the candida
   assert.match(inbox[1].text, /Reviewing/);
   for (const mail of inbox) {
     assert.equal(mail.to, seeker.profile.email);
+    assert.match(mail.text, /\breview your Resume\b/);
+    assert.doesNotMatch(`${mail.subject}\n${mail.text}`.normalize('NFC'), /r\u00e9sum\u00e9/i);
     assert.match(mail.text, /http:\/\/localhost:5173\/dashboard/);
     assert.doesNotMatch(JSON.stringify(mail), /private|Demo User|application\/pdf|attachment/i);
     assert(!JSON.stringify(mail).includes(owner.profile.email));

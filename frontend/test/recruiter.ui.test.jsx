@@ -144,7 +144,7 @@ test('rechecks access on PDF download and reports loss of access without exposin
   api.applications.resume.mockRejectedValueOnce(new Error('Application unavailable.'));
   render(<MemoryRouter><Candidates jobId={job.id} /></MemoryRouter>);
   await user.click(await screen.findByRole('button', { name: /View application/ }));
-  const download = await screen.findByRole('button', { name: 'Download résumé (PDF)' });
+  const download = await screen.findByRole('button', { name: 'Download Resume (PDF)' });
   expect(api.applications.resume).not.toHaveBeenCalled();
   await user.click(download);
   expect(api.applications.resume).toHaveBeenCalledWith(app.id, expect.any(AbortSignal));

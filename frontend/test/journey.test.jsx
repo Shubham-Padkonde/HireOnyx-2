@@ -14,7 +14,7 @@ afterEach(() => {
   cleanup();
 });
 
-// Complete, synthetic one-page résumé with byte-accurate cross references.
+// Complete, synthetic one-page Resume with byte-accurate cross references.
 function demoResume() {
   const stream = 'BT /F1 14 Tf 36 740 Td (Fictional React developer) Tj ET';
   const objects = [
@@ -51,7 +51,7 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
     vi.stubGlobal('Blob', NodeBlob);
     const anchor = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const create = vi.spyOn(URL, 'createObjectURL');
-    await click('Download résumé (PDF)');
+    await click('Download Resume (PDF)');
     await waitFor(() => {
       expect(document.querySelector('.ap-download + [role=alert]')?.textContent).toBeUndefined();
       expect(anchor).toHaveBeenCalledOnce();
@@ -163,7 +163,7 @@ test('onboard, approve, apply, investigate a report, revoke and withdraw in the 
   vi.stubGlobal('Blob', NodeBlob);
   vi.stubGlobal('File', NodeFile);
   vi.stubGlobal('FormData', form.constructor);
-  fireEvent.change(screen.getByLabelText('Choose a PDF résumé'), { target: { files: [demoResume()] } });
+  fireEvent.change(screen.getByLabelText('Choose Resume (PDF)'), { target: { files: [demoResume()] } });
   await click('Submit Application');
   await screen.findByText('Application Submitted', {}, { timeout: 20000 });
   vi.unstubAllGlobals();

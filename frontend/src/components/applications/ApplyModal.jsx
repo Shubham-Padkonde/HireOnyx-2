@@ -33,7 +33,7 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
   const tooLong = coverLetter.length > MAX_COVER;
 
   function selectResume(files) {
-    const issue = files.length === 1 ? fileError(files[0]) : 'Choose one PDF résumé.';
+    const issue = files.length === 1 ? fileError(files[0]) : 'Choose one PDF for your Resume.';
     setError(issue);
     setResume(issue ? null : files[0]);
   }
@@ -41,7 +41,7 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
   async function handleSubmit(event) {
     event.preventDefault();
     if (loading || tooLong) return;
-    if (!resume) { setError('Choose a PDF résumé to apply.'); return; }
+    if (!resume) { setError('Choose your Resume as a PDF to apply.'); return; }
     setError('');
     setLoading(true);
     try {
@@ -98,8 +98,8 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
           <form onSubmit={handleSubmit} autoComplete="off">
             <div className="ap-body">
               <div>
-                <div className="ap-label">Résumé (required)<span>PDF · 5 MB · 5 pages max</span></div>
-                <PdfPicker label={resume ? 'Replace PDF' : 'Choose a PDF résumé'}
+                <div className="ap-label">Resume (required)<span>PDF · 5 MB · 5 pages max</span></div>
+                <PdfPicker label={resume ? 'Replace PDF' : 'Choose Resume (PDF)'}
                   help="Use an unlocked PDF. Scans are welcome. Your file uploads only when you submit."
                   file={resume} disabled={loading || checkBeforeRetry} onFiles={selectResume}
                   onRemove={() => { setResume(null); setError(''); }} />
@@ -108,7 +108,7 @@ export default function ApplyModal({ job, onClose, onSuccess, onListingChanged }
                 disabled={loading || checkBeforeRetry} value={coverLetter} onChange={setCoverLetter} limit={MAX_COVER}
                 placeholder="What would you like the hiring team to know?" />
               <p className="ap-note">
-                <strong>Use fictional details.</strong> The recruiter can see your name, email, cover letter and résumé.
+                <strong>Use fictional details.</strong> The recruiter can see your name, email, cover letter and Resume.
                 We store an encrypted, image-only PDF without clickable links, selectable text or file metadata.
               </p>
               <p className="ap-note">

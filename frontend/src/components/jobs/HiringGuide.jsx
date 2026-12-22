@@ -3,8 +3,8 @@ import './HiringGuide.css';
 
 const chapters = [
   ['How jobs get listed', 'A recruiter confirms their work email. An admin then checks their authority to hire for the company and reviews each job separately before publishing it.'],
-  ['Compare your skills', 'Only you see the keyword comparison. It counts listed skills found in your résumé. The hiring team makes the decision.'],
-  ['Track your application', 'Open My applications to see the latest status and your submitted résumé. A recruiter can select or decline an application without marking it as under review first.'],
+  ['Compare your skills', 'Only you see the keyword comparison. It counts listed skills found in your Resume. The hiring team makes the decision.'],
+  ['Track your application', 'Open My applications to see the latest status and your submitted Resume. A recruiter can select or decline an application without marking it as under review first.'],
 ];
 const exampleSkills = ['React', 'CSS'];
 
@@ -18,7 +18,7 @@ function MatchExample() {
         <span>Interactive example</span>
         <strong aria-live="polite"><span className="sr-only">Keyword match </span>{percent}%</strong>
       </div>
-      <p>This sample frontend job requires React and CSS. Pick the skills on a fictional résumé.</p>
+      <p>This sample frontend job requires React and CSS. Pick the skills on a fictional Resume.</p>
       <div className="hg-options">
         {exampleSkills.map(skill => (
           <button key={skill} type="button" aria-pressed={skills.includes(skill)}

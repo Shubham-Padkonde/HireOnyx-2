@@ -11,7 +11,7 @@ export default function ResumeDocument({ application }) {
 
   // Earlier applications contain only the text sent at the time.
   if (!application.has_resume_pdf) {
-    return <p className="whitespace-pre-wrap">{application.resume_text || 'No résumé available.'}</p>;
+    return <p className="whitespace-pre-wrap">{application.resume_text || 'No Resume available.'}</p>;
   }
 
   async function download() {
@@ -33,7 +33,7 @@ export default function ResumeDocument({ application }) {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       }
     } catch (err) {
-      if (!controller.signal.aborted) setError(err.message || 'Could not download this résumé.');
+      if (!controller.signal.aborted) setError(err.message || 'Could not download this Resume.');
     } finally {
       pending.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -44,7 +44,7 @@ export default function ResumeDocument({ application }) {
     <>
       <button type="button" onClick={download} disabled={busy} aria-busy={busy} className="ap-btn ap-download">
         <span className="material-symbols-outlined" aria-hidden="true">download</span>
-        {busy ? 'Downloading…' : 'Download résumé (PDF)'}
+        {busy ? 'Downloading…' : 'Download Resume (PDF)'}
       </button>
       {error && <p role="alert">{error}</p>}
     </>

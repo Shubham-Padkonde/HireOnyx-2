@@ -84,7 +84,7 @@ integration('Upgrading preserves existing applications and quarantines old listi
         assert.equal(result.body[field].has_resume_pdf, false);
         assert.equal((await request('/api/applications/' + existing.id + '/resume', { token })).status, 404);
       }
-      // Model an installation that already had encrypted inline résumés.
+      // Model an installation that already had encrypted inline Resumes.
       // Keep the reservation transaction on this isolated schema too.
       const scopedConnect = t.mock.method(pool, 'connect', async () => ({
         query: client.query.bind(client), release() {},

@@ -8,7 +8,7 @@ const { wakeNotifications } = require('./notifications');
 const STORAGE_BUDGET = 9_000_000_000;
 const NEON_STORAGE_BUDGET = 4_500_000_000;
 class StorageUnavailable extends Error {
-  constructor() { super('Private résumé storage is temporarily unavailable.'); }
+  constructor() { super('Private Resume storage is temporarily unavailable.'); }
 }
 
 async function reserve(applicationId, size, provider, signal) {

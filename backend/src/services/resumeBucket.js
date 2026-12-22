@@ -5,7 +5,7 @@ const { isUuid } = require('../controllers/review.validation');
 const HEADER = 29;
 const LIMIT = HEADER + 8 * 1024 * 1024;
 const TIMEOUT_MS = 12_000;
-const unavailable = () => new Error('Private résumé storage unavailable.');
+const unavailable = () => new Error('Private Resume storage unavailable.');
 
 function transferSignal(cancellation) {
   const deadline = AbortSignal.timeout(TIMEOUT_MS);

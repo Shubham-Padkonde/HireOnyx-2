@@ -20,7 +20,7 @@ const application = {
 };
 const submission = {
   ...application, full_name: 'Candidate', email: 'demo@example.test',
-  cover_letter: 'Fictional cover letter', resume_text: 'Fictional résumé',
+  cover_letter: 'Fictional cover letter', resume_text: 'Fictional Resume',
 };
 const path = '/api/submissions/submission-id';
 const button = name => screen.findByRole('button', { name });
@@ -99,7 +99,7 @@ it('fetches the PDF only on request and cancels a download if submission details
   const user = userEvent.setup();
   renderPage();
   await user.click(await button(/View submission/));
-  const download = await button('Download résumé (PDF)');
+  const download = await button('Download Resume (PDF)');
   expect(screen.queryByText(submission.resume_text)).toBeNull();
   expect(api.applications.resume).not.toHaveBeenCalled();
   await user.click(download);

@@ -1,6 +1,6 @@
 # HireOnyx staging and launch checklist
 
-Use a private staging deployment with fictional data first. The review branch is a demo. Keep the public application closed to real résumés until the following checks pass. A passing local suite does not verify your hosting, backups, DNS or inbox delivery.
+Use a private staging deployment with fictional data first. The review branch is a demo. Keep the public application closed to real Resumes until the following checks pass. A passing local suite does not verify your hosting, backups, DNS or inbox delivery.
 
 For free staging, use a separate Vercel preview, one Render Free web service, a dedicated Neon Free project for PostgreSQL and private object storage, and Resend Free for one test inbox. Keep existing Railway services and billing unchanged. The Railway instructions below apply only to deployments that already have an eligible Free workspace.
 
@@ -70,7 +70,7 @@ RESUME_ACCESS_KEY_ID=${{Resumes.ACCESS_KEY_ID}}
 RESUME_SECRET_ACCESS_KEY=${{Resumes.SECRET_ACCESS_KEY}}
 ```
 
-Use `BUCKET` as the S3 identifier. The display name in `RAILWAY_BUCKET_NAME` is different. Use the base HTTPS storage endpoint without a bucket prefix. New buckets use virtual hosting. Only legacy path-style buckets require `RESUME_FORCE_PATH_STYLE=true`. No public URL, frontend CORS permissions or filesystem volume is needed. Do not set a lifecycle rule that removes live résumés.
+Use `BUCKET` as the S3 identifier. The display name in `RAILWAY_BUCKET_NAME` is different. Use the base HTTPS storage endpoint without a bucket prefix. New buckets use virtual hosting. Only legacy path-style buckets require `RESUME_FORCE_PATH_STYLE=true`. No public URL, frontend CORS permissions or filesystem volume is needed. Do not set a lifecycle rule that removes live Resumes.
 
 ### Signing and encryption keys
 
@@ -130,7 +130,7 @@ The migration authenticates each document, uploads the original encrypted bytes 
 
 **Before opening traffic**, run `npm run check:hosting --prefix backend` once in a private environment with the actual API settings, including `NODE_ENV=production`, the restricted `DATABASE_URL` and resolved bucket secrets. From the `backend` directory use `npm run check:hosting`. Render Free has no interactive service shell. Use a trusted operator machine with the same environment or set the first start command to `npm run check:hosting && npm start` and revert to `npm start` after the check passes. It checks role restrictions and the schema, then writes, reads and deletes a small encrypted probe. An interrupted probe can be cleaned up on the next API start. The command sends no email. Test real delivery and historical downloads separately.
 
-- [ ] Verify the restricted login cannot create tables, add reviewers, change audit history or insert résumé text. Reapply grants after upgrades. New submissions require the new API and frontend together.
+- [ ] Verify the restricted login cannot create tables, add reviewers, change audit history or insert Resume text. Reapply grants after upgrades. New submissions require the new API and frontend together.
 - [ ] Review existing listings, historical access and company approvals before reopening intake. Prior text applications remain readable. No original PDF can be recovered for them.
 - [ ] Follow [admin setup](README.md#set-up-the-separate-admin-panel). Independently confirm each reviewer, enroll a unique authenticator, then provision the reviewer via the owner-only transaction in [runtime-grants.sql](backend/src/db/runtime-grants.sql). Sign in again at `/admin`. Test rejection of a reused code and removal of reviewer access. Have a second person available for conflicts and recovery.
 
@@ -149,7 +149,7 @@ The migration authenticates each document, uploads the original encrypted bytes 
 
 ### Invited staging accounts
 
-Use this mode only on a separate demo database for a single tester. The three logins share one controlled inbox. This can exercise role checks but cannot establish independent real-world hiring authority. Never load production data or customer résumés.
+Use this mode only on a separate demo database for a single tester. The three logins share one controlled inbox. This can exercise role checks but cannot establish independent real-world hiring authority. Never load production data or customer Resumes.
 
 Setting `STAGING_TEST_USERS` disables signup and limits sign-in, existing sessions and password recovery to the configured UUID, email and role for each invite. An older account in the same database has no invitation by default. The owner needs both the matching `STAGING_ADMIN_ID` and `STAGING_EMAIL_TO` to sign in as a seeker. Admin actions still require the reviewer grant and authenticator. Setting `STAGING_EMAIL_TO` alone does not enforce this invitation list.
 

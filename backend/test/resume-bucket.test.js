@@ -15,7 +15,7 @@ const neon = {
   RESUME_ENDPOINT: 'https://br-staging-fake-a1b2c3d4.storage.c-1.ap-southeast-1.aws.neon.tech',
   RESUME_ACCESS_KEY_ID: 'test_neon_key', RESUME_SECRET_ACCESS_KEY: 'fictional-neon-secret',
 };
-const failed = { message: 'Private résumé storage unavailable.' };
+const failed = { message: 'Private Resume storage unavailable.' };
 const id = randomUUID();
 const envelope = size => Buffer.concat([Buffer.from([1]), randomBytes(size - 1)]);
 const limit = 8388637;

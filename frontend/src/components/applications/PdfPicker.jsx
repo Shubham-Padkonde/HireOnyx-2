@@ -37,7 +37,7 @@ export default function PdfPicker({ label, help, onFiles, disabled, busy = false
           <span>{busy ? 'Reading PDF…' : label}</span>
         </button>
         {file && (
-          <button type="button" disabled={disabled} className="ap-close" aria-label="Remove résumé"
+          <button type="button" disabled={disabled} className="ap-close" aria-label="Remove Resume"
             onClick={() => { onRemove(); choose.current.focus(); }}>
             <span className="material-symbols-outlined" aria-hidden="true">close</span>
           </button>

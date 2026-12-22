@@ -69,6 +69,8 @@ test('the home page labels its interactive example and distinguishes a failed li
   await user.click(screen.getByRole('button', { name: 'Try again' }));
   await screen.findByText(/No open listings/);
   expect(screen.getByText('Interactive example')).toBeTruthy();
+  expect(screen.getByText(/listed skills found in your Resume\./)).toBeTruthy();
+  expect(screen.getByText(/skills on a fictional Resume\./)).toBeTruthy();
   expect(screen.getByText('50%')).toBeTruthy();
   await user.click(screen.getByRole('button', { name: 'React' }));
   expect(screen.getByText('0%')).toBeTruthy();

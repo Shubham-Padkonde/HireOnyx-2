@@ -17,7 +17,7 @@ function pdfUpload(handler, fields = 0) {
   }).single('resume');
 
   return async (req, res) => {
-    if (!req.is('multipart/form-data')) return failure(res, 400, 'Upload one PDF résumé.');
+    if (!req.is('multipart/form-data')) return failure(res, 400, 'Upload one PDF for your Resume.');
     if (Number(req.get('content-length')) > MAX_PDF_BYTES + 64 * 1024) {
       return failure(res, 413, 'The PDF upload is too large. Choose a PDF up to 5 MB.');
     }

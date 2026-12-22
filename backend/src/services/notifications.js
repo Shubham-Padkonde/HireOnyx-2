@@ -42,7 +42,7 @@ async function deliverNext(app) {
   if (!notice) return false;
   // Claim marks expired events failed without recording a phantom attempt.
   if (notice.exhausted) return true;
-  // Resolve the current recipient immediately before dispatch. No résumé,
+  // Resolve the current recipient immediately before dispatch. No Resume,
   // cover letter, company, job title or other user-controlled text is mailed.
   const { rows: [recipient] } = await pool.query(
     `SELECT u.id,u.email,a.applied_at,n.status
@@ -70,7 +70,7 @@ async function deliverNext(app) {
     received ? 'We received your application.' : 'Your application status changed to ' + statusLabel[recipient.status] + '.',
     submitted ? 'Submitted on ' + submitted + '.' : '',
     '',
-    'Sign in to My Applications to review the role and its current status.',
+    'Sign in to My Applications to review your Resume and check your application status.',
     origin + '/dashboard',
     '',
     'Never send money or login codes to a recruiter.',

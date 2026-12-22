@@ -65,7 +65,7 @@ const manualReviewFixture = `
   INSERT INTO jobs (title,recruiter_id,company,review_status,reviewed_by,reviewed_at)
     SELECT 'Demo engineer',recruiter_id,company,'approved',verified_by,now() FROM company_memberships;
   INSERT INTO applications (job_id,seeker_id,status,resume_text)
-    SELECT j.id,u.id,'reviewing','Fictional résumé' FROM jobs j CROSS JOIN users u WHERE u.email='applicant@example.test';
+    SELECT j.id,u.id,'reviewing','Fictional Resume' FROM jobs j CROSS JOIN users u WHERE u.email='applicant@example.test';
   INSERT INTO review_events (reviewer_id,membership_id,action,mailbox_verified,authority_verified)
     SELECT verified_by,id,'company_verified',true,true FROM company_memberships;
   INSERT INTO review_events (reviewer_id,membership_id,job_id,action)

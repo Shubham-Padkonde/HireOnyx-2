@@ -28,7 +28,7 @@ export default function ResumeUpload({ onClear }) {
         <div className="ap-compare">
           <div>
             <h2>Compare your skills</h2>
-            <p>See how your résumé matches the requirements for each open role. Recruiters won’t see this comparison.</p>
+            <p>See how your Resume matches the requirements for each open role. Recruiters won’t see this comparison.</p>
           </div>
           <PdfImport label="Upload a PDF for keyword matching"
             hint="You can still apply with a PDF without comparing skills."
@@ -40,7 +40,7 @@ export default function ResumeUpload({ onClear }) {
             <summary>How matching works</summary>
             <p>
               This optional check keeps only detected skill names in this tab until you sign out or refresh.
-              We compare them with each page of jobs. Your résumé isn’t sent to recruiters.
+              We compare them with each page of jobs. Your Resume isn’t sent to recruiters.
               A separate choice on each job page lets you share skill names with OpenRouter and its AI provider.
             </p>
           </details>

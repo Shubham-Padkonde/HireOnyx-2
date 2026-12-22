@@ -77,7 +77,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   }
   if (transportError) throw transportError;
   if (pdf && res.ok) {
-    if (!file) throw new Error('The résumé PDF is unavailable.');
+    if (!file) throw new Error('The Resume PDF is unavailable.');
     return file;
   }
   if (!res.ok || json?.success !== true) {

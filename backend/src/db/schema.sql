@@ -186,7 +186,7 @@ BEGIN
 END $$;
 
 -- Audit independent decisions by ID. Keep the history even when a reviewer's
--- privileges are removed. Do not copy names, email addresses or résumés.
+-- privileges are removed. Do not copy names, email addresses or Resumes.
 CREATE TABLE IF NOT EXISTS review_events (
   id                 bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   reviewer_id        uuid NOT NULL,

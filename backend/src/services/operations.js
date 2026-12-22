@@ -1,7 +1,7 @@
 const { isMailbox, sendEmail, transport } = require('./mailer');
 
 // One consistent snapshot. Aggregate inside PostgreSQL so no account, listing,
-// contact detail, code, résumé reference or free text leaves the database.
+// contact detail, code, Resume reference or free text leaves the database.
 const snapshot = `
   SELECT * FROM
     (SELECT
