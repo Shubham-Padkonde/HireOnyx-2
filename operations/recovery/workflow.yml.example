@@ -1,0 +1,62 @@
+name: Daily Neon recovery points
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Project
+        type: choice
+        required: true
+        default: staging
+        options: [staging, beta, both]
+  schedule:
+    - cron: '17 21 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/recovery.yml', 'point.py']
+
+permissions:
+  contents: read
+concurrency:
+  group: daily-recovery
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: >-
+      github.repository == 'REPLACE_OWNER/REPLACE_PRIVATE_REPOSITORY' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.private == true &&
+      (github.event_name != 'workflow_dispatch' || inputs.target == 'staging' || inputs.target == 'both')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify source, capacity, expiry and private buckets
+        env:
+          PROJECT_ID: REPLACE_STAGING_PROJECT
+          PARENT_ID: REPLACE_STAGING_PARENT
+          PROJECT_NAME: hireonyx-staging
+          NEON_KEY: ${{ secrets.NEON_STAGING }}
+        run: python3 -IB point.py
+  beta:
+    if: >-
+      github.repository == 'REPLACE_OWNER/REPLACE_PRIVATE_REPOSITORY' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.repository.private == true &&
+      (github.event_name != 'workflow_dispatch' || inputs.target == 'beta' || inputs.target == 'both')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Verify source, capacity, expiry and private buckets
+        env:
+          PROJECT_ID: REPLACE_BETA_PROJECT
+          PARENT_ID: REPLACE_BETA_PARENT
+          PROJECT_NAME: hireonyx-production
+          NEON_KEY: ${{ secrets.NEON_BETA }}
+        run: python3 -IB point.py

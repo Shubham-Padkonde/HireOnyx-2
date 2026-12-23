@@ -1,18 +1,16 @@
 import { Link } from 'react-router-dom';
+import '../styles/auth.css';
 
 export default function NotFound() {
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] px-margin-page text-center">
-      <span className="font-bold text-[80px] text-primary font-mono leading-none mb-4">404</span>
-      <h2 className="font-bold text-[24px] text-text-primary mb-2">Page not found</h2>
-      <p className="text-text-secondary text-body-base mb-8 max-w-sm">
-        That page may have been archived. Browse open roles instead.
-      </p>
-      <Link to="/jobs"
-        className="inline-flex items-center gap-2 px-6 py-3 bg-primary-container text-white text-button-text font-medium rounded-lg hover:opacity-90 transition-opacity">
-        Browse jobs
-        <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-      </Link>
-    </div>
+    <section className="auth-missing" aria-labelledby="missing-heading">
+      <p>404</p>
+      <h1 className="auth-title" id="missing-heading">Page not found</h1>
+      <p className="auth-description">The link may be incomplete or the page may have moved.</p>
+      <div>
+        <Link to="/jobs" className="auth-primary">Browse jobs</Link>
+        <Link to="/" className="auth-secondary">Back to HireOnyx</Link>
+      </div>
+    </section>
   );
 }

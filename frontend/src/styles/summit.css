@@ -1,0 +1,260 @@
+/* The same Summit type and landscape on the public search and the hiring desk. */
+@font-face {
+  font-family: Manrope;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: Newsreader;
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('@fontsource-variable/newsreader/files/newsreader-latin-wght-italic.woff2') format('woff2');
+}
+html:root {
+  --c-bg: #f5f7fa;
+  --c-text: #0b1727;
+  --c-text-muted: #4c5c72;
+  --c-text-subtle: #546278;
+  --c-border: #d9e0ea;
+  --c-border-strong: #bdc9d7;
+  --c-s1: #edf2f7;
+  --c-s2: #e4ebf2;
+  --c-primary: #12243a;
+  --rail-bg: #0c192b;
+  --signal: #b74412;
+  --signal-text: #963907;
+}
+html.dark:root {
+  --c-bg: #091321;
+  --c-surface: #101f31;
+  --c-text: #f2f6ff;
+  --c-text-muted: #b6c6dc;
+  --c-text-subtle: #a7bad2;
+  --c-border: #2d4058;
+  --c-border-strong: #495e78;
+  --c-s0: #0b192a;
+  --c-s1: #15263c;
+  --c-s2: #1a2c43;
+  --c-s3: #253952;
+  --c-s4: #304760;
+  --c-elevated: #15253a;
+  --c-accent-light: #1b2d46;
+  --c-primary: #f2f6ff;
+  --signal: #ffc69c;
+  --signal-text: #ffd2ac;
+}
+body, .hx-brand { font-family: Manrope, Inter, system-ui, sans-serif; }
+.hx-brand svg { width: 34px; height: auto }
+.hx-brand { gap: 7px; font-weight: 800 }
+.hx-avatar { background: #ffdfc9; color: #452715 }
+.hx-header.summit-header {
+  color: white;
+  background: transparent;
+  border: 0;
+  margin-bottom: calc(-1 * var(--bar-height));
+}
+.summit-header .hx-headerRow { border-bottom: 1px solid #ffffff45 }
+.summit-header .hx-desktop :is(a:not(.hx-action), .hx-signout, .hx-links>a[aria-current]),
+.summit-header .hx-menu:not([aria-expanded=true]) { color: white }
+.summit-header .hx-desktop a:not(.hx-action):hover { color: #ffe1c8 }
+.summit-header .hx-desktop .hx-links { border-color: #ffffff45 }
+.summit-header .hx-mobile, .summit-header .hx-context { color:var(--c-text) }
+.summit-header .hx-desktop { --signal: #ffd2ac; --signal-text: #ffe4cf; --c-s1: #172c48; --c-s2: #172c48 }
+.summit-header .hx-desktop .hx-links a[aria-current] { background: transparent }
+.summit-hero, .hr-content:has(.hr-hiring-board) > .hr-heading,
+.ops-page > .summit-admin, .ap-dashboard > .ap-page-heading {
+  color: #fff;
+  background: linear-gradient(90deg,#020f24b8, #08153047 53%,transparent 80%),
+    linear-gradient(#040e22be, transparent 36%, transparent 64%, #040e20ca),
+    #0e2139 url('/images/summit.webp') center 47%/cover;
+}
+.summit-hero { padding-top: var(--bar-height) }
+.summit-hero .hx-wrap { padding-block: clamp(32px, 3.6vw, 60px) clamp(15px, 1.8vw, 34px) }
+.summit-hero h1 {
+  letter-spacing: -.066em;
+  line-height: 1.02;
+  font-weight: 600;
+  font-size: clamp(50px, 5.8vw, 99px);
+  margin: 0 0 .43em -.033em;
+}
+.summit-hero h1 em { font: italic 400 1.09em/.8 Newsreader, Georgia, serif; color: #ffddc2; letter-spacing: -.058em }
+.summit-hero .hx-search {
+  width: min(720px, 100%);
+  background: #f7fafff5;
+  color: #0d1c31;
+  color-scheme: light;
+  padding: 8px 10px 10px 16px;
+  border-radius: 46px;
+  border: 0;
+  box-shadow: 0 6px 30px #030c2755, 0 0 0 5px #e9f0ff38;
+}
+.summit-hero .hx-search label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding-inline: 14px;
+  border-color: #bdc8d5;
+}
+.summit-hero .hx-search label:focus-within { outline-color: #344e6f; border-radius: 18px }
+.summit-hero .hx-search input { color: #13263b; font-weight: 530; height: 36px }
+.summit-hero .hx-search input::placeholder { color:#37465a }
+.summit-hero .hx-search svg { display:block; position:static; flex:none; transform:none; color:#0e1d32 }
+.summit-hero .hx-suggestions { margin:10px 0 0 10px }
+.summit-hero .hx-suggestions a { text-decoration:none; color:#f1f7ff; font-weight:600; text-shadow:0 1px 4px #0b142a }
+.summit-hero .hx-suggestions a:hover { color:#ffd8bc; text-decoration:underline }
+html body .hx-header .hx-action, html body .summit-hero .hx-search button[type="submit"],
+html body .hr-actions .hr-btn.hr-primary { border-radius: 42px; min-height: 42px }
+.summit-header .hx-headerRow, .summit-hero .hx-wrap, .hx-edition.hx-wrap {
+  width: min(1380px, calc(100% - 2 * clamp(18px,4.6vw,76px)));
+}
+.hx-open .hx-sectionHead { margin: 10px 0 15px }
+.hx-open .hx-sectionHead h2 { font-size: 25px; margin-right:auto }
+.summit-grid {
+  display:grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap:clamp(12px,1.25vw,20px);
+}
+.summit-card {
+  position:relative;
+  isolation:isolate;
+  border:1px solid var(--c-border);
+  background:linear-gradient(135deg, var(--c-s1), transparent 53%), var(--c-surface);
+  padding:clamp(16px,1.6vw,25px);
+  border-radius:20px;
+  display:flex;
+  align-items:flex-start;
+  flex-direction:column;
+  overflow-wrap:anywhere;
+  min-width:0;
+  box-shadow:0 3px 9px #0b173009;
+}
+.summit-card > * { max-width:100% }
+.summit-employer > div { min-width:0 }
+.summit-card .hx-listing { width:100% }
+.summit-place svg { flex:none; margin-top:.2em }
+.summit-place > div { min-width:0 }
+.summit-place span + span { white-space:nowrap }
+.summit-loading { min-height:216px; gap:14px }
+.summit-loading span { height:14px; width:46%; background:var(--c-s2); border-radius:6px }
+.summit-loading span:first-child { height:38px; width:38px; border-radius:12px }
+.summit-loading span:nth-child(2) { width:78%; height:21px; margin-top:6px }
+.summit-loading span:last-child { margin-top:auto; width:57% }
+.summit-compare {
+  display:flex; align-items:center; gap:9px; width:100%; min-height:46px;
+  padding:9px 14px; text-align:left; font-size:14px; font-weight:610;
+}
+.summit-compare svg { flex:none }
+.summit-compare svg:first-child { color:var(--signal-text) }
+.summit-compare svg:last-child { margin-left:auto }
+.summit-compare[aria-expanded=true] { border-bottom:1px solid var(--c-border) }
+.summit-compare[aria-expanded=true] svg:last-child { transform:rotate(180deg) }
+.ap-skills .summit-compare:focus-visible { outline-offset:-3px; border-radius:inherit }
+.ap-skills .summit-compare:hover { color:var(--signal-text) }
+/* One or two matches should make full use of the results area. */
+@media(min-width:701px) {
+  .hx-results .summit-grid:has(> :last-child:nth-child(2)) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .hx-results .summit-card:only-child { grid-column:1/-1 }
+}
+@media(min-width:1150px) {
+  .hx-results .summit-card:only-child {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:24px; row-gap:18px;
+    align-items:center;
+  }
+  .hx-results .summit-card:only-child .summit-employer { grid-column:1/-1 }
+  .hx-results .summit-card:only-child h3 { margin-top:0 }
+  .hx-results .summit-card:only-child .summit-place { margin-bottom:0 }
+  .hx-results .summit-card:only-child footer {
+    grid-row:2; grid-column:2; padding:0; margin:0; border:0; gap:20px;
+  }
+  .hx-results .summit-card:only-child .ap-match { grid-column:1/-1; margin:0 }
+}
+.summit-card:hover { border-color:var(--c-border-strong) }
+.summit-card .hx-listing::after { content:""; position:absolute; inset:0; border-radius:20px }
+.summit-card .hx-listing:focus-visible::after { outline:3px solid var(--signal-text); outline-offset:2px }
+.summit-card .hx-listing:hover { color:var(--signal-text) }
+.summit-employer, .summit-place, .summit-card footer, .summit-save, .summit-tabs { display:flex; align-items:center; gap:11px }
+.summit-employer { width:100%; font-size:14px; line-height:1.4 }
+.summit-employer strong { font-weight:680 }
+.summit-employer>div>span { display:block; font-size:12px; color:var(--c-text-muted); margin-top:2px }
+.summit-employer .hx-mark { width:42px; height:42px; border-radius:13px }
+.summit-card h3 { font-size:clamp(19px,1.55vw,25px); font-weight:700; line-height:1.22; letter-spacing:-.042em; margin:22px 0 10px }
+.summit-place { align-items:flex-start; font-size:14px; color:var(--c-text-muted); gap:6px; margin-bottom:18px }
+.summit-place span + span::before { content:"·"; margin-right:7px }
+.summit-card footer { width:100%; padding-top:14px; border-top:1px solid var(--c-border); margin-top:auto; justify-content:space-between; font-weight:690; font-size:16px; font-variant-numeric:tabular-nums }
+.summit-card footer small { color:var(--c-text-muted); font-size:13px; font-weight:520 }
+.summit-card footer svg { flex:none; color:var(--signal-text) }
+.summit-card .ap-match { margin-bottom:14px }
+.summit-save { margin-left:auto; border:1px solid var(--c-border-strong); border-radius:24px; min-height:44px; justify-content:center; padding-inline:18px; font-weight:620; font-size:14px }
+.summit-save.compact { width:44px; flex:none; position:relative; z-index:1; padding:0 }
+.summit-save[aria-pressed=true] { color:var(--signal-text); border-color:currentColor }
+.summit-tabs button { min-height:44px; color:var(--c-text-muted); font-weight:630; padding:0 10px; border-bottom:2px solid transparent }
+.summit-tabs button[aria-pressed=true] { color:var(--c-text); border-color:var(--signal-text) }
+.summit-tabs span { margin-left:4px; color:var(--signal-text) }
+.ops-page > .summit-admin, .ap-dashboard > .ap-page-heading, .hr-content:has(.hr-hiring-board) > .hr-heading {
+  padding:clamp(20px,2.1vw,38px);
+  border-radius:18px;
+  background-position:center 48%;
+}
+.ap-page-heading .ap-counts { border-color:#ffffff70 }
+.ap-dashboard > .ap-page-heading .ap-btn { grid-column:-2 }
+.ap-dashboard > .ap-page-heading :is(h1,.ap-counts,strong), .ops-page > .summit-admin :is(h1,p,time),
+.hr-content:has(.hr-hiring-board) > .hr-heading :is(h1,p) { color:white; text-shadow:0 1px 4px #08162a }
+.hr-content:has(.hr-hiring-board) > .hr-heading h1 { font-size:clamp(28px,3vw,46px) }
+@media(max-width:1280px) { .hx-results .summit-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(max-width:960px) { .summit-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+@media(max-width:700px) {
+  .summit-grid, .hx-results .summit-grid { grid-template-columns:minmax(0,1fr) }
+  .summit-hero {
+    background-position:47% center;
+    background-image:linear-gradient(100deg,#031025de 2%,#061326a6 48%,transparent 82%),
+      linear-gradient(#040e22bf,transparent 40%,#040e20b8 87%),url('/images/summit.webp');
+  }
+  .ap-dashboard > .ap-page-heading, .ops-page > .summit-admin,
+  .hr-content:has(.hr-hiring-board) > .hr-heading {
+    background-image:linear-gradient(95deg,#031329e3,#07162b99 57%,#0613262b),url('/images/summit.webp');
+    background-position:65% center;
+  }
+  .hx-jobSearch input, .hx-locations input { font-size:16px }
+  .summit-hero h1 { font-size:clamp(38px,11vw,59px); margin-bottom:.9em }
+  .summit-hero .hx-search { grid-template-columns:minmax(0,1fr) auto; border-radius:22px; padding:6px 9px 10px }
+  .summit-hero .hx-search label { padding:3px 6px }
+  .summit-hero .hx-search label:first-child { grid-column:1/-1; border-bottom:1px solid #bdc8d5; margin-bottom:5px }
+  .summit-hero .hx-search label + label { border-left:0 }
+  .summit-hero .hx-suggestions { margin:9px 0 0; gap: 0 13px }
+  .summit-hero .hx-suggestions a { font-size:13px }
+  .summit-header .hx-brand { font-size:21px }
+  .summit-header .hx-brand svg { width:28px }
+}
+@media(max-width:384px) {
+  .summit-hero .hx-suggestions { justify-content:space-between; gap:0 4px }
+  .summit-hero .hx-suggestions a { font-size:11.5px }
+  .summit-hero .hx-search button { padding-inline:12px; font-size:13px }
+  .summit-hero .hx-search input { font-size:16px }
+  .summit-hero .hx-search label { gap:6px; padding-inline:3px }
+  .summit-compare { padding-inline:10px; gap:6px; font-size:13px }
+  .ap-dashboard > .ap-page-heading { padding:14px; grid-template-columns:minmax(0,1fr) }
+  .ap-dashboard > .ap-page-heading .ap-btn { justify-self:start; margin-top:8px }
+  .summit-hero .hx-search label { gap:5px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .summit-card { transition:transform .2s, border-color .2s }
+  .summit-card:hover { transform:translateY(-2px) }
+}
+
+/* Direct employer links share the listing grid but have no native actions. */
+.employer-jobs { min-width:0; margin-top:6px }
+.summit-grid + .employer-jobs { margin-top:26px }
+.employer-jobs > header { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 14px; justify-content:space-between }
+.employer-jobs h2 { font-size:18px; font-weight:680; line-height:1.35; letter-spacing:-.025em }
+.employer-jobs > header span, .employer-jobs p { font-size:14px; line-height:1.5; color:var(--c-text-muted) }
+.employer-jobs > p { margin:4px 0 16px }
+.employer-card .summit-place { margin-bottom:8px }
+.employer-card p { margin-bottom:18px }
+.employer-card footer { font-size:14px }
+.employer-card h3 { margin-top:17px }
+.employer-card h3 a { color:inherit }
+.employer-card .hx-listing:focus-visible { outline:none }
+.employer-card .hx-listing:focus-visible::after { outline:3px solid var(--signal-text); outline-offset:2px }

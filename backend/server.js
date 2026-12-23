@@ -1,43 +1,176 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-require('dotenv').config();
+const { once } = require('node:events');
+if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
+const { requireAuth } = require('./src/middleware/auth.middleware');
+const { requireAdmin } = require('./src/middleware/admin.middleware');
+const { wakeOnTraffic } = require('./src/services/notifications');
+const { apiLimit } = require('./src/middleware/limits');
+const { apiContract, methods } = require('./src/middleware/apiContract');
+const { browserRoutes, header: sessionHeader } = require('./src/middleware/browserSession');
+const { hostname, transport } = require('./src/services/mailer');
 
-const app = express();
+function frontendOrigin(value, httpsOnly) {
+  const url = URL.parse(value);
+  if (!url || (url.protocol !== 'https:' && (httpsOnly || url.protocol !== 'http:')) ||
+      /[*,]/.test(url.hostname) || ![url.origin, url.origin + '/'].includes(value)) {
+    throw new Error('Invalid frontend origin.');
+  }
+  return url;
+}
 
-const ALLOWED_ORIGINS = [
-  process.env.FRONTEND_URL,
-  'http://localhost:5173',
-  'http://localhost:4173',
-].filter(Boolean);
+function createApp({ frontend } = {}) {
+  const secret = process.env.JWT_SECRET || '';
+  if (Buffer.byteLength(secret.trim()) < 32 || secret !== secret.trim() ||
+      /^(.{1,16})\1+$/su.test(secret) || secret === 'replace_with_a_long_random_string') {
+    throw new Error('Set JWT_SECRET to a new, random secret of at least 32 bytes.');
+  }
+  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required.');
+  const production = process.env.NODE_ENV === 'production';
+  if (production && process.env.ADMIN_DATABASE_URL) throw new Error('Remove owner credentials from the API.');
+  require('./src/services/signupCodes').signupSettings(process.env);
+  const alias = process.env.STAGING_FRONTEND_URL;
+  const mail = production || alias !== undefined ? transport(process.env) : null;
+  if (production && !mail) {
+    throw new Error('Configure the transactional email sender. Custom owner-only delivery requires invited staging.');
+  }
+  require('./src/services/stagingAdmin').stagingAdmin(); // Validate before serving traffic.
+  require('./src/services/initialReviewer').initialReviewer();
+  const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
+  if (process.env.FRONTEND_URL) {
+    origins.add(frontendOrigin(process.env.FRONTEND_URL, production || alias !== undefined).origin);
+  } else if (production || alias !== undefined) {
+    throw new Error('Set FRONTEND_URL to the production HTTPS origin.');
+  }
+  // Permit one extra domain only in a validated, invitation-only demo.
+  // FRONTEND_URL remains the canonical address used in email links.
+  if (alias !== undefined) {
+    const url = frontendOrigin(alias, true);
+    if (!mail?.testUsers || !hostname(url.hostname) || origins.has(url.origin)) {
+      throw new Error('STAGING_FRONTEND_URL requires a distinct HTTPS domain and invited staging accounts.');
+    }
+    origins.add(url.origin);
+  }
 
-app.use(helmet());
-app.use(cors({
-  origin: (origin, cb) => {
-    if (!origin) return cb(null, true);
-    if (ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
-    cb(new Error(`CORS: origin ${origin} not allowed`));
-  },
-  credentials: true,
-}));
+  const app = express();
+  app.locals.resumeKey = require('./src/services/resumeStorage').loadResumeKey();
+  app.locals.resumeBucket = process.env.NODE_ENV === 'test' && require.main !== module
+    ? require('./test/memory-bucket')()
+    : require('./src/services/resumeBucket').createResumeBucket();
+  // Configure only for a known, fixed-length proxy chain with no direct access.
+  if (process.env.TRUST_PROXY_HOPS) {
+    if (!/^[0-5]$/.test(process.env.TRUST_PROXY_HOPS)) throw new Error('Invalid TRUST_PROXY_HOPS.');
+    app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
+  }
+  app.disable('x-powered-by');
+  app.disable('etag');
+  app.use(helmet());
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const origin = req.get('Origin');
+    if (origin && !origins.has(origin)) return res.status(403).json({ success: false, error: 'Origin not allowed.' });
+    return next();
+  });
+  const common = { origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] };
+  const browser = { ...common, methods: ['POST'], credentials: true, allowedHeaders: [...common.allowedHeaders, sessionHeader] };
+  app.use(cors((req, done) => done(null, browserRoutes.test(req.path) && origins.has(req.get('origin')) ? browser : common)));
+  // A listening port lets the host find us while PostgreSQL wakes. Nothing
+  // (including health, queue wakeups and uploads) may pass before preflight.
+  app.locals.ready = !production;
+  app.use((req, res, next) => {
+    if (app.locals.ready) return next();
+    return res.status(503).set('Retry-After', '2').json({
+      status: 'starting', success: false, error: 'HireOnyx is starting. Please try again shortly.',
+    });
+  });
+  // Optional same-origin UI. Assets observe the same readiness gate but
+  // loading fonts, scripts and images should not use the API request quota.
+  if (frontend) app.use(frontend);
+  app.use('/api/health', require('./src/routes/health.routes'));
+  app.use(apiLimit);
+  app.use('/api', apiContract);
+  const maintain = production
+    ? require('./src/services/maintenance').maintenance(app, require('./src/db/pool'), process.env)
+    : null;
+  app.use('/api', (req, res, next) => {
+    // An unexpected maintenance failure must not reject the foreground request
+    // or expose provider details in a detached rejection.
+    if (maintain) void maintain().catch(() => console.error('Background maintenance failed.'));
+    wakeOnTraffic(app);
+    next();
+  });
+  app.use(express.json({ limit: '256kb', inflate: false }));
+  app.use('/api/auth', require('./src/routes/auth.routes'), require('./src/routes/recovery.routes'));
+  app.use('/api/ai', require('./src/routes/matching.routes'));
+  app.use('/api/jobs', require('./src/routes/jobs.routes'));
+  app.use('/api/applications', require('./src/routes/applications.routes'));
+  app.use('/api/email', require('./src/routes/email.routes'));
+  app.use('/api/onboarding', require('./src/routes/onboarding.routes'));
+  app.use('/api/reports', require('./src/routes/reports.routes'));
+  app.use('/api/submissions', require('./src/routes/submissions.routes'));
+  app.use('/api/admin', requireAuth, require('./src/routes/admin.routes'));
+  app.use('/api/review', requireAuth, requireAdmin, require('./src/routes/accounts.routes'), require('./src/routes/review.routes'));
+  app.use((req, res) => res.status(404).json({ success: false, error: 'Route not found.' }));
+  app.use(require('./src/middleware/error.middleware'));
+  return app;
+}
 
-// NOTE: express.json() is skipped for multipart routes — multer handles those
-app.use(express.json({ limit: '10mb' }));
+async function start(app = createApp(), signals = process) {
+  const server = app.listen(process.env.PORT || 5000);
+  server.requestTimeout = 30_000;
+  server.headersTimeout = 15_000;
+  let stopping = false;
+  let stopWorker;
+  let drainTimer;
+  function stopBackgroundWork() {
+    stopWorker?.();
+    stopWorker = undefined;
+  }
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    app.locals.ready = false;
+    stopBackgroundWork();
+    // Stop accepting connections, but let requests already in progress finish.
+    // Leave time before Render's default 30s termination deadline. In-flight
+    // mail and maintenance can still use the pool, which closes idle clients.
+    server.close();
+    drainTimer = setTimeout(() => {
+      console.warn('HTTP shutdown deadline reached. Closing outstanding connections.');
+      server.closeAllConnections();
+    }, 25_000).unref();
+  }
+  try {
+    await once(server, 'listening');
+    signals.on('SIGTERM', shutdown);
+    server.once('close', () => {
+      signals.off('SIGTERM', shutdown);
+      clearTimeout(drainTimer);
+      stopBackgroundWork();
+      app.locals.ready = false;
+    });
+    if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').waitForRuntime();
+    if (stopping || !server.listening) return server;
+    const { startNotifications } = require('./src/services/notifications');
+    stopWorker = startNotifications(app);
+    app.locals.ready = true;
+    console.log('HireOnyx API ready.');
+    return server;
+  } catch (error) {
+    if (stopping) return server;
+    server.close();
+    server.closeAllConnections();
+    throw error;
+  }
+}
 
-// ── Routes ──────────────────────────────────────────────────
-app.use('/api/health',       require('./src/routes/health.routes'));
-app.use('/api/auth',         require('./src/routes/auth.routes'));
-app.use('/api/ai',           require('./src/routes/matching.routes'));  // AI matching
-app.use('/api/jobs',         require('./src/routes/jobs.routes'));
-app.use('/api/applications', require('./src/routes/applications.routes'));
+if (require.main === module) {
+  start().catch(() => {
+    console.error('Startup failed. Verify backend settings, database connectivity and runtime grants in LAUNCH.md.');
+    process.exitCode = 1;
+    require('./src/db/pool').end().catch(() => {});
+  });
+}
 
-// ── 404 ─────────────────────────────────────────────────────
-app.use((req, res) => {
-  res.status(404).json({ success: false, error: `Route ${req.method} ${req.path} not found` });
-});
-
-// ── Error handler (must be last) ────────────────────────────
-app.use(require('./src/middleware/error.middleware'));
-
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`HireOnyx backend running on port ${PORT}`));
+module.exports = { createApp, start };

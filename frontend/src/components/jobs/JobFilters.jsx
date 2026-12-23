@@ -1,105 +1,77 @@
-const JOB_TYPES = ['All', 'full-time', 'part-time', 'remote', 'internship', 'contract'];
-const TYPE_LABELS = {
-  'All': 'All',
-  'full-time': 'Full-time',
-  'part-time': 'Part-time',
-  'remote': 'Remote',
-  'internship': 'Internship',
-  'contract': 'Contract',
-};
+import { useId } from 'react';
+import { formatType } from '../../lib/utils';
+import { cities, knownPlace } from '../../lib/places';
 
-export default function JobFilters({ filters, onChange }) {
-  function handleTypeChange(type) {
-    onChange({ ...filters, type });
-  }
+const roles = [
+  ['', 'All roles'], ['engineer', 'Engineering'], ['design', 'Design'],
+  ['product', 'Product'], ['data', 'Data & ML'],
+];
+const types = ['full-time', 'part-time', 'remote', 'contract', 'internship'];
+const targets = [20000, 40000, 60000, 80000, 100000, 150000, 200000];
 
-  function handleLocationChange(e) {
-    onChange({ ...filters, location: e.target.value });
-  }
+function RadioGroup({ label, options, value, onChange }) {
+  const name = useId();
+  return (
+    <fieldset>
+      <legend>{label}</legend>
+      {options.map(([key, text]) => (
+        <label key={key}>
+          <input type="radio" name={name} value={key} checked={value === key} onChange={() => onChange(key)} />
+          <span>{text}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
-  function handleClear() {
-    onChange({ type: 'All', location: '' });
+export default function JobFilters({ filters, onChange, reset, active }) {
+  const city = knownPlace(filters.location);
+  const amounts = filters.minSalary && !targets.includes(filters.minSalary)
+    ? [...targets, filters.minSalary].sort((a, b) => a - b) : targets;
+  const normalize = text => text === 'Bengaluru' ? 'bangalore' : text.toLowerCase();
+  const locations = [['','All locations'], ...['Remote', ...cities.slice(0,-1)].map(text =>
+    [normalize(text), text === 'Bengaluru' ? 'Bangalore' : text])];
+  if (filters.location && !city) locations.push([filters.location,filters.location]);
+
+  function toggleType(type) {
+    const nextTypes = filters.types.includes(type)
+      ? filters.types.filter(value => value !== type)
+      : [...filters.types, type];
+    onChange({ ...filters, types: nextTypes });
   }
 
   return (
-    <div style={{
-      width: '260px',
-      flexShrink: 0,
-      position: 'sticky',
-      top: '80px',
-      alignSelf: 'flex-start',
-    }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
-        <span style={{ fontWeight: 600, fontSize: '15px', color: 'var(--text-primary)', fontFamily: '"DM Sans"' }}>Filters</span>
-        <button
-          onClick={handleClear}
-          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer', padding: 0 }}
-        >
-          Clear all
-        </button>
-      </div>
-
-      {/* Job Type */}
-      <div style={{ marginBottom: '24px' }}>
-        <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '12px', fontFamily: '"JetBrains Mono"' }}>
-          Job Type
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {JOB_TYPES.map(type => (
-            <label key={type} style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-              <span style={{
-                width: '16px',
-                height: '16px',
-                borderRadius: '50%',
-                border: filters.type === type ? '2px solid var(--accent)' : '2px solid var(--border)',
-                background: filters.type === type ? 'var(--accent)' : 'transparent',
-                display: 'inline-block',
-                flexShrink: 0,
-                boxShadow: filters.type === type ? '0 0 0 3px var(--accent-glow)' : 'none',
-                transition: 'all 0.15s ease',
-                cursor: 'pointer',
-              }} onClick={() => handleTypeChange(type)} />
-              <span
-                style={{ color: filters.type === type ? 'var(--text-primary)' : 'var(--text-secondary)', fontSize: '14px', cursor: 'pointer' }}
-                onClick={() => handleTypeChange(type)}
-              >
-                {TYPE_LABELS[type]}
-              </span>
-            </label>
-          ))}
-        </div>
-      </div>
-
-      {/* Divider */}
-      <div style={{ height: '1px', background: 'var(--border-subtle)', marginBottom: '24px' }} />
-
-      {/* Location */}
-      <div>
-        <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '12px', fontFamily: '"JetBrains Mono"' }}>
-          Location
-        </div>
-        <input
-          type="text"
-          value={filters.location}
-          onChange={handleLocationChange}
-          placeholder="e.g. Bangalore"
-          style={{
-            width: '100%',
-            background: 'var(--bg-subtle)',
-            border: '1px solid var(--border)',
-            borderRadius: '6px',
-            color: 'var(--text-primary)',
-            padding: '8px 12px',
-            fontSize: '14px',
-            fontFamily: '"DM Sans", sans-serif',
-            outline: 'none',
-            boxSizing: 'border-box',
-          }}
-          onFocus={e => { e.target.style.borderColor = 'var(--accent)'; e.target.style.boxShadow = '0 0 0 3px var(--accent-glow)'; }}
-          onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none'; }}
-        />
-      </div>
+    <div className="hx-filters">
+      <div><h2>Filters</h2><button disabled={!active} onClick={reset}>Reset all</button></div>
+      <fieldset className="hx-pay-options">
+        <legend>Pay and order</legend>
+        <label>Monthly target
+          <select value={filters.minSalary} onChange={event => onChange({ ...filters, minSalary: Number(event.target.value) })}>
+            <option value="0">Any pay</option>
+            {amounts.map(value => <option key={value} value={value}>₹{value.toLocaleString('en-IN')}</option>)}
+          </select>
+        </label>
+        <p>Show ranges that reach this amount.</p>
+        <label>Sort jobs
+          <select value={filters.sort} onChange={event => onChange({ ...filters, sort: event.target.value })}>
+            <option value="newest">Newest first</option>
+            <option value="salary">Highest pay first</option>
+          </select>
+        </label>
+      </fieldset>
+      <RadioGroup label="Role" options={roles} value={filters.role}
+        onChange={role => onChange({ ...filters, role })} />
+      <fieldset>
+        <legend>Job type</legend>
+        {types.map(type => (
+          <label key={type}>
+            <input type="checkbox" onChange={() => toggleType(type)} checked={filters.types.includes(type)} />
+            <span>{formatType(type)}</span>
+          </label>
+        ))}
+      </fieldset>
+      <RadioGroup label="Location" options={locations} value={city ? normalize(city) : filters.location}
+        onChange={location => onChange({ ...filters, location })} />
     </div>
   );
 }

@@ -1,0 +1,154 @@
+/* Group listings by moderation status. Background tints are redundant with
+   the label, status icon, and text visible on the card. */
+.hiring .hr-hiring-board {
+  --card-surface: #fff;
+  --card-text: #14253c;
+  --card-muted: #4d6076;
+  --card-line: #ced8e2;
+  --lane-base: #f5f8fc;
+  --board-shadow: #09244813;
+  display: grid;
+  gap: clamp(10px, 1.35cqi, 18px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  color: var(--card-text);
+}
+
+html.dark .hiring .hr-hiring-board {
+  --card-surface: #15253a;
+  --card-text: #f4f7fd;
+  --card-muted: #bdccdf;
+  --card-line: #384d66;
+  --lane-base: #0b1829;
+  --board-shadow: #0003;
+}
+
+.hiring .hr-board-lane {
+  --tint: #70b49e;
+  display: grid;
+  gap: 10px;
+  padding: clamp(10px, 1cqi, 14px);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--lane-base), var(--tint) 16%);
+  border: 1px solid color-mix(in srgb, var(--card-line), var(--tint) 48%);
+}
+.hiring .hr-board-lane[data-stage="Pending"] { --tint: #edaa70 }
+.hiring .hr-board-lane[data-stage="Paused"] { --tint: #a09cd9 }
+.hiring .hr-board-lane[data-stage="Rejected"] { --tint: #ea9189 }
+.hiring .hr-board-lane[data-stage="Revoked"] { --tint: #d58fae }
+.hiring .hr-board-lane > h3 {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: 8px;
+  margin: 0 3px;
+  font-size: 15px;
+  font-weight: 660;
+}
+.hiring .hr-board-lane > h3 span {
+  margin-left: auto;
+  padding: 3px 8px;
+  min-width: 26px;
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--card-surface), var(--tint) 28%);
+  border: 1px solid color-mix(in srgb, var(--card-line), var(--tint) 55%);
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 660;
+}
+.hiring .hr-board-stack { display: grid; align-items: start; gap: 12px }
+.hiring .hr-board-empty { color: var(--card-muted); font-size: 13px; padding: 5px 3px 12px }
+.hiring .hr-board-card {
+  background: var(--card-surface);
+  padding: clamp(12px, 1.15cqi, 16px);
+  border: 1px solid var(--card-line);
+  box-shadow: 0 3px 0 var(--board-shadow), 0 6px 12px -9px var(--board-shadow);
+  border-radius: 13px;
+  font-size: 13px;
+}
+.hiring .hr-board-card > header {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-weight: 590;
+}
+.hiring .hr-board-card .hx-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+.hiring .hr-board-card time { color: var(--card-muted); font-size: 12px; font-weight: 500 }
+.hiring .hr-board-card h4 {
+  margin-block: 12px 6px;
+  font-size: clamp(17px, 1.5cqi, 20px);
+  line-height: 1.24;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  text-wrap: pretty;
+}
+.hiring .hr-board-card h4:focus-visible {
+  outline: 2px solid var(--card-text);
+  outline-offset: 3px;
+}
+.hiring .hr-hiring-board :is(h4, a, button) {
+  scroll-margin-top: calc(var(--bar-height, 60px) + 12px);
+}
+.hiring .hr-board-place { color: var(--card-muted); display: flex; align-items: baseline; gap: 5px }
+.hiring .hr-board-place svg { flex-shrink: 0; align-self: start; margin-top: 2px }
+.hiring .hr-board-card > footer {
+  display: flex;
+  align-items: center;
+  gap: 5px 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--card-line);
+}
+.hiring .hr-board-card > footer > span { color: var(--card-muted); flex: 1 1 84px }
+.hiring .hr-board-card > footer > a, .hiring .hr-board-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  color: var(--card-text);
+  font-size: 13px;
+  font-weight: 610;
+}
+.hiring .hr-board-more { justify-content: center }
+.hiring .hr-board-more:hover, .hiring .hr-board-card > footer > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.hiring .hr-board-card footer button.hr-btn {
+  --face: color-mix(in srgb, var(--card-surface), var(--tint) 19%);
+  --ink: var(--card-text);
+  --rim: color-mix(in srgb, var(--card-line), var(--tint) 50%);
+  --edge: color-mix(in srgb, var(--rim), #091b30 31%);
+  --rise: 2px;
+  margin-left: auto;
+  padding-inline: 10px;
+}
+.hiring .hr-hiring-board button[aria-expanded="true"] > svg { transform: rotate(180deg) }
+.hiring .hr-board-card > div:not([hidden]) { display: grid; margin-top: 12px; gap: 10px }
+.hiring .hr-hiring-board[data-focused="true"] { grid-template-columns: minmax(0, 1fr) }
+.hiring .hr-hiring-board[data-focused="true"] .hr-board-stack {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+}
+@container workspace (max-width: 875px) {
+  .hiring .hr-hiring-board { grid-template-columns: minmax(0, 1fr) }
+  .hiring .hr-board-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr)) }
+}
+/* Keep the refresh button one gap away from search even when the View all
+   label occupies a wider column in the row above. */
+@container workspace (max-width: 390px) {
+  .hiring .hr-quick .hr-tools { display: flex; grid-column: 1 / -1; gap: 8px }
+}
+@media (max-width: 780px), (pointer: coarse) {
+  .hiring .hr-hiring-board :is(.hr-board-card > footer > a, .hr-board-more, .hr-btn) { min-height: 44px }
+  .hiring .hr-board-card h4 { scroll-margin-bottom: calc(76px + env(safe-area-inset-bottom)) }
+}

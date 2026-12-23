@@ -1,65 +1,82 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useState, useEffect, useContext } from 'react';
+import { useParams, useLocation, Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { stableMatch, formatDate, formatSalary } from '../lib/utils';
+import { formatDate, formatSalary, formatType } from '../lib/utils';
+import { jobsUrl, knownPlace } from '../lib/places';
+import CityPicture from '../components/jobs/CityPicture';
+import SaveJob from '../components/jobs/SaveJob';
+import CompanyMark from '../components/jobs/CompanyMark';
+import ReportJob from '../components/jobs/ReportJob';
 import ApplyModal from '../components/applications/ApplyModal';
-import { getSavedProfile, matchSingleJob } from '../lib/aiMatchingApi';
+import { MatchingContext } from '../components/ai/matchingContext';
+import WhyMatched from '../components/ai/WhyMatched';
 import toast from 'react-hot-toast';
+import '../styles/job-detail.css';
 
-const TYPE_LABELS = {
-  'full-time': 'Full-time', 'part-time': 'Part-time',
-  'remote': 'Remote', 'internship': 'Internship', 'contract': 'Contract',
-};
+function Icon({ name }) {
+  return <span className="material-symbols-outlined" aria-hidden="true">{name}</span>;
+}
 
-function ScoreBadge({ score, large }) {
-  const cls = score >= 90 ? 'score-high' : score >= 75 ? 'score-mid' : score >= 60 ? 'score-low' : 'score-none';
-
-  if (large) {
-    return (
-      <div className={`inline-flex items-center gap-3 px-5 py-3 rounded-xl border ${cls}`}>
-        <div className="w-2 h-2 rounded-full" style={{ background: 'currentColor' }} />
-        <span className="font-mono font-bold leading-none" style={{ fontSize: '48px' }}>
-          {score}<span className="text-[20px] font-normal opacity-60">%</span>
-        </span>
-        <span className="text-body-sm opacity-80 font-medium">match</span>
-      </div>
-    );
+async function copyJobLink(id) {
+  try {
+    const url = new URL('/jobs/' + encodeURIComponent(id), window.location.origin);
+    await navigator.clipboard.writeText(url.href);
+    toast.success('Job link copied');
+  } catch {
+    toast.error('Copy the link from your address bar instead.');
   }
-  return (
-    <div className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full border ${cls}`}>
-      <div className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />
-      <span className="font-mono text-data-label">{score}%</span>
-    </div>
-  );
 }
 
-function TypeBadge({ type }) {
-  return (
-    <span className="px-2.5 py-1 text-[11px] font-mono font-semibold uppercase tracking-wider border border-border-default text-text-secondary rounded-full">
-      {TYPE_LABELS[type] || type}
-    </span>
-  );
-}
+function MoreOpenings({ currentId, backSearch }) {
+  const [openings, setOpenings] = useState([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const { jobs } = await api.jobs.list({ limit: 4 }, controller.signal);
+        if (!controller.signal.aborted) {
+          setOpenings(jobs.filter(item => item.id !== currentId).slice(0, 3));
+        }
+      } catch {
+        // Additional listings are optional. Keep the current application available.
+      }
+    }
+    load();
+    return () => controller.abort();
+  }, [currentId]);
 
-function SectionCard({ title, children }) {
+  if (!openings.length) return null;
   return (
-    <div className="bg-surface-card border border-border-default rounded-xl p-6">
-      <h3 className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-4">{title}</h3>
-      {children}
-    </div>
+    <section className="hx-more" aria-labelledby="other-openings">
+      <h2 id="other-openings">More open roles</h2>
+      <ul>
+        {openings.map(item => (
+          <li key={item.id}>
+            <Link to={'/jobs/' + item.id} state={{ results: backSearch }}>
+              <CompanyMark name={item.company} />
+              <span>
+                <strong>{item.title}</strong>
+                <span>{[item.company, item.location, formatType(item.type, item.location)].filter(Boolean).join(' · ')}</span>
+              </span>
+              <Icon name="north_east" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
 function SkeletonDetail() {
   return (
-    <div className="max-w-3xl mx-auto px-4 md:px-margin-page py-10 animate-pulse">
+    <div className="hx-wrap py-6 animate-pulse">
       <div className="h-4 bg-surface-container-high rounded w-40 mb-8" />
       <div className="flex items-center gap-4 mb-6">
-        <div className="w-11 h-11 rounded-lg bg-surface-container-high flex-shrink-0" />
+        <div className="size-11 rounded-lg bg-surface-container-high flex-shrink-0" />
         <div className="space-y-2 flex-1">
           <div className="h-3 bg-surface-container-high rounded w-28" />
-          <div className="h-7 bg-surface-container-high rounded w-72" />
+          <div className="h-7 bg-surface-container-high rounded max-w-72" />
         </div>
       </div>
       <div className="flex gap-3 mb-8">
@@ -77,271 +94,213 @@ function SkeletonDetail() {
 
 export default function JobDetail() {
   const { id } = useParams();
-  const { user, profile } = useAuth();
+  const [refresh, setRefresh] = useState(0);
+  // Re-read the public listing and application status without retaining a draft.
+  return <Listing key={id + ':' + refresh} id={id} reload={() => setRefresh(n => n + 1)} />;
+}
+
+function Listing({ id, reload }) {
+  const { profile } = useAuth();
+  const { state } = useLocation();
+  const backSearch = typeof state?.results === 'string' && state.results.startsWith('?') ? state.results : '';
+  const { skills } = useContext(MatchingContext);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const [error, setError] = useState(null);
   const [application, setApplication] = useState(null);
+  const [checkState, setCheckState] = useState('checking');
   const [modalOpen, setModalOpen] = useState(false);
-  const [aiMatch, setAiMatch] = useState(null);
-  const [aiLoading, setAiLoading] = useState(false);
+  const [staleAction, setStaleAction] = useState('');
+  const seeker = profile?.role === 'seeker';
+  const verifiedSeeker = seeker && profile.email_verified === true;
+  const hasRevision = Number.isSafeInteger(job?.revision) && job.revision > 0;
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      setLoading(true);
-      setNotFound(false);
-
-      let jobData;
       try {
-        ({ job: jobData } = await api.jobs.getOne(id));
-      } catch {
-        if (!cancelled) { setNotFound(true); setLoading(false); }
-        return;
+        const { job } = await api.jobs.getOne(id);
+        if (cancelled) return;
+        setJob(job);
+      } catch (err) {
+        if (!cancelled) setError(err);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      if (cancelled) return;
-      setJob(jobData);
-
-      if (user && profile?.role === 'seeker') {
-        const { application: appData } = await api.applications.check(id).catch(() => ({ application: null }));
-        if (!cancelled) setApplication(appData);
-
-        const savedProfile = getSavedProfile();
-        if (savedProfile && !cancelled) {
-          setAiLoading(true);
-          matchSingleJob(savedProfile, jobData)
-            .then((m) => { if (!cancelled) setAiMatch(m); })
-            .catch(() => {})
-            .finally(() => { if (!cancelled) setAiLoading(false); });
-        }
-      }
-      setLoading(false);
     }
     load();
     return () => { cancelled = true; };
-  }, [id, user?.id, profile?.role]);
+  }, [id]);
+
+  useEffect(() => {
+    if (!hasRevision || staleAction || !verifiedSeeker || checkState !== 'checking') return;
+    let cancelled = false;
+    api.applications.check(job.id)
+      .then(({ application }) => {
+        if (cancelled) return;
+        setApplication(application);
+        setCheckState('ready');
+      })
+      .catch(() => { if (!cancelled) setCheckState('failed'); });
+    return () => { cancelled = true; };
+  }, [job, hasRevision, staleAction, verifiedSeeker, checkState]);
 
   if (loading) return <SkeletonDetail />;
 
-  if (notFound) return (
-    <div className="max-w-3xl mx-auto px-4 md:px-margin-page py-20 text-center">
-      <span className="material-symbols-outlined text-[64px] text-border-strong block mb-4">search_off</span>
-      <h2 className="font-bold text-[22px] text-text-primary mb-2">Job not found</h2>
-      <p className="text-text-secondary mb-8">This role may have been removed or the link is incorrect.</p>
+  if (!job) return (
+    <div className="hx-wrap py-8">
+      <h1 className="font-bold text-[1.375rem] text-text-primary mb-2">
+        {error?.status === 404 ? 'Job unavailable' : 'We couldn’t load this job'}
+      </h1>
+      <p className="text-text-secondary mb-8" role="alert">{error?.message || 'Please try again.'}</p>
+      {error?.status !== 404 && <button type="button" className="hx-action mb-4" onClick={reload}>Try again</button>}
       <Link to="/jobs"
-        className="inline-flex items-center gap-2 h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all">
+        className="inline-flex items-center gap-2 h-10 px-5 bg-primary-container text-white font-semibold text-[.875rem] rounded-lg hover:opacity-90 active:scale-[0.98] transition-colors">
         Browse all roles
       </Link>
     </div>
   );
 
-  const salary = formatSalary(job.salary_min, job.salary_max);
-  const match = aiMatch?.matchScore ?? stableMatch(job.id);
-  const initial = job.company?.[0]?.toUpperCase() || '?';
+  if (staleAction || (verifiedSeeker && !hasRevision)) return (
+    <section className="hx-wrap py-8">
+      <h1 className="font-bold text-[1.375rem] text-text-primary mb-2">
+        {staleAction ? 'This listing has changed' : 'We couldn’t confirm this listing'}
+      </h1>
+      <p role="alert" className="text-text-secondary mb-4">
+        {staleAction && `Your ${staleAction} was not sent. We cleared the draft. `}
+        Review the updated job before starting again.
+      </p>
+      <button type="button" className="hx-action" onClick={reload}>Review updated job</button>
+    </section>
+  );
 
-  function ApplySection() {
-    if (profile?.role === 'recruiter' && profile?.id === job.recruiter_id) {
+  const required = [...new Set((job.skills_required ?? []).filter(skill => typeof skill === 'string' && skill.trim()))];
+  const salary = formatSalary(job.salary_min, job.salary_max);
+  const location = job.location?.trim();
+  const typeLabel = formatType(job.type, location);
+  const remote = knownPlace(location) === 'Remote';
+
+  function renderApplication() {
+    if (!profile) {
       return (
-        <div className="px-4 py-3 bg-surface-container-low rounded-lg text-center text-body-sm text-text-secondary">
-          You posted this role
-        </div>
+        <Link to="/login" state={{ from: `/jobs/${job.id}` }} className="hx-action">
+          Sign in to Apply <Icon name="arrow_forward" />
+        </Link>
       );
     }
-    if (profile?.role === 'recruiter') return null;
-    if (!user) {
+    if (!verifiedSeeker) {
       return (
-        <Link to="/login"
-          className="block text-center h-10 px-5 border border-border-default rounded-lg text-[14px] font-semibold text-text-primary hover:bg-surface-container-low transition-colors leading-[40px]">
-          Sign in to Apply
+        <Link to="/verify-email" state={{ from: `/jobs/${job.id}` }} className="hx-action">
+          Verify email to apply or report this job <Icon name="arrow_forward" />
         </Link>
+      );
+    }
+    if (checkState === 'checking') {
+      return <p role="status">Checking your application…</p>;
+    }
+    if (checkState === 'failed') {
+      return (
+        <>
+          <p role="alert" className="text-body-sm text-error">Could not check your application.</p>
+          <button type="button" className="hx-action" onClick={() => setCheckState('checking')}>
+            Check again
+          </button>
+        </>
       );
     }
     if (application) {
       return (
-        <div className="px-4 py-3 bg-score-high-bg border border-score-high-text/20 rounded-lg text-center">
+        <div className="px-4 py-3 bg-score-high-bg border border-score-high-text/20 rounded-lg">
           <div className="text-score-high-text font-semibold text-body-base mb-1">Application Submitted</div>
           <div className="text-text-secondary text-body-sm">{formatDate(application.applied_at)}</div>
         </div>
       );
     }
     return (
-      <button onClick={() => setModalOpen(true)}
-        className="w-full h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all">
-        Apply Now
+      <button type="button" onClick={() => setModalOpen(true)} className="hx-action">
+        Apply Now <Icon name="arrow_forward" />
       </button>
     );
   }
 
   return (
-    <>
-      <div className="max-w-3xl mx-auto px-4 md:px-margin-page py-8 md:py-10 pb-28 md:pb-10">
-        {/* Breadcrumb */}
-        <div className="flex items-center gap-2 mb-8 text-body-sm">
-          <Link to="/jobs" className="text-text-secondary hover:text-primary transition-colors">Jobs</Link>
-          <span className="material-symbols-outlined text-[14px] text-text-muted">chevron_right</span>
-          <span className="text-text-primary font-medium truncate">{job.title}</span>
+    <div className="hx-wrap hx-jobPage">
+      <article className="hx-detail">
+        <div className="hx-detailTools">
+          <Link to={{ pathname: '/jobs', search: backSearch }}><Icon name="arrow_back" />All jobs</Link>
+          <button type="button" onClick={() => copyJobLink(job.id)}><Icon name="link" />Copy link</button>
         </div>
-
-        {/* Header */}
-        <div className="flex items-start gap-4 mb-6">
-          <div className="w-11 h-11 flex items-center justify-center font-bold text-lg rounded-xl bg-accent-light text-primary border border-border-default flex-shrink-0">
-            {initial}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="text-body-sm text-text-secondary">{job.company}</span>
-              <span className="flex items-center gap-1 text-score-high-text text-[12px] font-medium">
-                <span className="material-symbols-outlined text-[14px]">verified</span>
-                Verified
-              </span>
+        <header className="hx-detailHead">
+          <div><CompanyMark name={job.company} />{job.company}</div>
+          <h1>{job.title}</h1>
+          <ul>
+            {location && <li><Icon name="location_on" />{location}</li>}
+            {typeLabel && <li><Icon name="work_outline" />{typeLabel}</li>}
+            {job.created_at && <li><Icon name="calendar_today" />Posted {formatDate(job.created_at)}</li>}
+          </ul>
+        </header>
+        <div className="hx-application">
+          <div className="hx-offer">
+            <div>
+              <h2>Monthly pay</h2>
+              <strong>{salary?.replace(' per month', '') || 'Not listed'}</strong>
             </div>
-            <h1 className="font-bold text-[28px] tracking-tight text-text-primary leading-tight">{job.title}</h1>
+            {(!profile || seeker) && renderApplication()}
+            {seeker && profile.id && <SaveJob key={profile.id + job.id} job={job} />}
+            {verifiedSeeker && skills && <WhyMatched skills={skills} jobId={job.id} />}
           </div>
-        </div>
-
-        {/* Meta row */}
-        <div className="flex items-center gap-4 flex-wrap mb-8 text-body-sm text-text-secondary">
-          <div className="flex items-center gap-1">
-            <span className="material-symbols-outlined text-[14px]">location_on</span>
-            {job.location}
-          </div>
-          <TypeBadge type={job.type} />
-          {salary && (
-            <div className="flex items-center gap-1 font-medium text-text-primary">
-              <span className="material-symbols-outlined text-[14px]">payments</span>
-              {salary}
-            </div>
+          {(!profile || seeker) && (
+            <aside aria-label="Applicant safety">
+              <h3><Icon name="shield" />Apply safely</h3>
+              <p>Never pay for a job or share identity documents, bank details or login codes when applying.</p>
+              {verifiedSeeker && <ReportJob job={job} onListingChanged={() => setStaleAction('report')} />}
+            </aside>
           )}
-          <span className="text-text-muted">Posted {formatDate(job.created_at)}</span>
+          {location && (
+            <Link className="hx-locationCover" to={jobsUrl('', location)}>
+              <CityPicture city={location} />
+              <span>{remote ? 'Remote jobs' : 'Jobs in ' + location}<Icon name="north_east" /></span>
+            </Link>
+          )}
         </div>
-
-        {/* Action bar card */}
-        <div className="bg-surface-card border border-border-default rounded-xl p-4 md:p-5 mb-8 flex flex-col gap-4">
-          <div className="flex items-center gap-4 flex-wrap">
-            <ScoreBadge score={match} large />
-            {aiLoading && (
-              <div className="flex items-center gap-2 text-body-sm text-text-secondary">
-                <div className="w-4 h-4 border-2 border-border-default border-t-primary rounded-full animate-spin" />
-                Calculating AI match…
-              </div>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex-1">
-              <ApplySection />
-            </div>
-            <button
-              className="h-10 px-3 border border-border-default rounded-lg text-text-secondary hover:text-primary hover:border-primary transition-colors flex-shrink-0"
-              title="Save for later">
-              <span className="material-symbols-outlined text-[18px]">bookmark</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Content sections */}
-        <div className="space-y-4">
-          <SectionCard title="About the role">
-            <p className="text-body-base text-text-primary leading-relaxed whitespace-pre-wrap">{job.description}</p>
-          </SectionCard>
-
+        <div className="hx-description">
+          <section>
+            <h2>About the role</h2>
+            <p>{job.description}</p>
+          </section>
           {job.requirements && (
-            <SectionCard title="Requirements">
-              <div className="text-body-base text-text-secondary leading-relaxed whitespace-pre-wrap">{job.requirements}</div>
-            </SectionCard>
+            <section>
+              <h2>Requirements</h2>
+              <p>{job.requirements}</p>
+            </section>
           )}
-
-          {job.skills_required?.length > 0 && (
-            <SectionCard title="Required Skills">
-              <div className="flex flex-wrap gap-2">
-                {job.skills_required.map(skill => (
-                  <span key={skill} className="px-3 py-1.5 bg-surface-container-low border border-border-default rounded-full font-mono text-[12px] text-text-primary">
-                    {skill}
-                  </span>
-                ))}
-              </div>
-            </SectionCard>
+          {required.length > 0 && (
+            <section>
+              <h2>Required skills</h2>
+              <ul>{required.map(skill => (
+                <li key={skill}><Link to={jobsUrl(skill, '')}>{skill}</Link></li>
+              ))}</ul>
+            </section>
           )}
-
-          {/* AI Match Analysis */}
-          {profile?.role === 'seeker' && aiMatch && (
-            <SectionCard title="AI Match Analysis">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                {aiMatch.strengths?.length > 0 && (
-                  <div>
-                    <div className="font-mono text-[11px] font-semibold text-score-high-text uppercase tracking-[0.08em] mb-3">Strengths</div>
-                    <ul className="space-y-2">
-                      {aiMatch.strengths.map((s, i) => (
-                        <li key={i} className="flex items-start gap-2 text-body-sm text-text-secondary">
-                          <span className="material-symbols-outlined text-score-high-text text-[16px] mt-0.5 flex-shrink-0">check_circle</span>
-                          {s}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-                {aiMatch.missingSkills?.length > 0 && (
-                  <div>
-                    <div className="font-mono text-[11px] font-semibold text-score-low-text uppercase tracking-[0.08em] mb-3">Gaps</div>
-                    <ul className="space-y-2">
-                      {aiMatch.missingSkills.map((s, i) => (
-                        <li key={i} className="flex items-start gap-2 text-body-sm text-text-secondary">
-                          <span className="material-symbols-outlined text-score-low-text text-[16px] mt-0.5 flex-shrink-0">info</span>
-                          {s}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-              {aiMatch.recommendation && (
-                <p className="mt-4 text-body-sm text-text-secondary italic leading-relaxed pl-3 border-l-2 border-primary-container">
-                  {aiMatch.recommendation}
-                </p>
-              )}
-            </SectionCard>
-          )}
-
-          {/* Job Details grid */}
-          <SectionCard title="Job Details">
-            <div className="grid grid-cols-2 gap-4 sm:gap-6">
-              {[
-                { label: 'Type', value: TYPE_LABELS[job.type] || job.type },
-                { label: 'Location', value: job.location },
-                { label: 'Posted', value: formatDate(job.created_at) },
-                ...(salary ? [{ label: 'Salary', value: salary }] : []),
-              ].map(({ label, value }) => (
-                <div key={label}>
-                  <div className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-1">{label}</div>
-                  <div className="text-body-base text-text-primary font-medium">{value}</div>
-                </div>
-              ))}
-            </div>
-          </SectionCard>
         </div>
-      </div>
+      </article>
+      <MoreOpenings currentId={job.id} backSearch={backSearch} />
 
-      {/* Mobile sticky apply bar */}
-      {!application && profile?.role !== 'recruiter' && user && (
-        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-surface-card border-t border-border-default px-6 py-4 z-30">
-          <button onClick={() => setModalOpen(true)}
-            className="w-full h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all">
-            Apply Now
-          </button>
-        </div>
-      )}
-
-      {modalOpen && (
+      {verifiedSeeker && modalOpen && (
         <ApplyModal
+          key={profile.id}
+          applicant={profile}
           job={job}
+          onListingChanged={() => setStaleAction('application')}
           onClose={() => setModalOpen(false)}
-          onSuccess={(app) => {
+          onSuccess={(app, alreadyOnFile) => {
             setApplication(app);
             setModalOpen(false);
-            toast.success('Application submitted!');
+            if (alreadyOnFile) toast('An application is on file. Check My Applications to see what was received.');
+            else toast.success('Application submitted!');
           }}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -1,101 +1,247 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useResendTimer } from '../lib/useResendTimer';
+import { useAuthRequest } from '../lib/useAuthRequest';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, Navigate } from 'react-router-dom';
+import { BriefcaseBusiness, UserRound } from 'lucide-react';
+import { AuthLayout, PasswordField, PasswordHint } from '../components/auth/AuthFrame';
+import { destination, verificationState } from '../lib/destination';
+import { request } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
-export default function Signup() {
-  const { signup } = useAuth();
-  const navigate = useNavigate();
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [role, setRole] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+const roles = { seeker: 'Job Seeker', recruiter: 'Recruiter' };
+const expiredMessage = 'This code has expired. Request a new one to finish creating your account.';
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (!role) { setError('Please select your role.'); return; }
-    setError(''); setLoading(true);
-    const res = await signup(email, password, fullName, role);
-    if (res.error) { setLoading(false); setError(res.error.message || 'Signup failed.'); return; }
-    await new Promise(r => setTimeout(r, 600));
-    setLoading(false);
-    navigate(role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard');
+export default function Signup() {
+  const { profile } = useAuth();
+  const { state } = useLocation();
+  // AuthProvider replaces the guest subtree on successful signup. Keep one
+  // redirect here so that a remount cannot override the onboarding route.
+  if (profile) {
+    const previous = verificationState(state?.from);
+    const next = profile.role === 'recruiter' ? '/recruiter/onboarding' : destination(profile, previous?.from);
+    return <Navigate to={next} state={previous} replace />;
+  }
+  if (import.meta.env.VITE_STAGING_ACCESS === 'true') {
+    return <Navigate to="/forgot-password" state={{ from: state?.from, setup: true }} replace />;
+  }
+  return <Registration from={state?.from} />;
+}
+
+function Registration({ from }) {
+  const { signup } = useAuth();
+  const beginRequest = useAuthRequest();
+  const previous = verificationState(from);
+  const [role, setRole] = useState(from === '/post-job' ? 'recruiter' : previous ? 'seeker' : '');
+  const [email, setEmail] = useState('');
+  const [challenge, setChallenge] = useState(null);
+  const [editing, setEditing] = useState(true);
+  const [remaining, startCooldown] = useResendTimer();
+  const [expired, setExpired] = useState(false);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [recovery, setRecovery] = useState(false);
+  const codeField = useRef(null);
+  const addressField = useRef(null);
+  const address = email.trim().toLowerCase();
+  const sameAddress = challenge?.email === address;
+  const canResume = sameAddress && challenge.role === role && !expired;
+  const loginState = from === '/post-job' ? { from } : previous;
+
+  useEffect(() => {
+    if (!challenge?.expiresAt || recovery) return;
+    const expiry = setTimeout(() => {
+      setExpired(true);
+      setError('');
+    }, Math.max(0, challenge.expiresAt - Date.now()));
+    return () => clearTimeout(expiry);
+  }, [challenge, recovery]);
+
+  useEffect(() => {
+    if (!challenge) return;
+    if (editing) addressField.current?.focus();
+    else codeField.current?.focus();
+  }, [editing, challenge]);
+
+  async function send(event) {
+    event.preventDefault();
+    if (!role || busy) return;
+    setError('');
+    setRecovery(false);
+    if (editing && canResume) {
+      setEditing(false);
+      return;
+    }
+    if (sameAddress && remaining) return;
+    setBusy('send');
+    try {
+      const result = await request('/api/auth/signup/request', {
+        method: 'POST', auth: false, body: { email: address, role },
+      });
+      if (!result.challengeId || !(result.expires_in > 0) || !(result.resend_after > 0)) {
+        throw Object.assign(new Error('Incomplete verification response.'), { outcomeUnknown: true });
+      }
+      const now = Date.now();
+      setChallenge({
+        email: address, role, challengeId: result.challengeId,
+        expiresAt: now + result.expires_in * 1000,
+      });
+      startCooldown(result.resend_after);
+      setExpired(false);
+      setEditing(false);
+    } catch (err) {
+      // Delivery runs after the server replaces the old code.
+      // A quota rejection rolls back the replacement.
+      if (err.status === 503 || err.outcomeUnknown) {
+        setChallenge({ email: address, role });
+        startCooldown(60);
+        setExpired(true);
+        setError('We could not confirm delivery. Request a new code when the one-minute wait ends.');
+      } else {
+        setError(err.message);
+      }
+    } finally {
+      setBusy('');
+    }
   }
 
-  const inputCls = "w-full h-input-height px-3 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all";
-  const labelCls = "block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-1.5";
+  async function create(event) {
+    event.preventDefault();
+    if (busy || recovery) return;
+    if (!canResume || Date.now() >= challenge.expiresAt) {
+      setExpired(true);
+      return;
+    }
+    const fields = new FormData(event.currentTarget);
+    const code = fields.get('code');
+    const fullName = fields.get('fullName').trim();
+    const password = fields.get('password');
+    if (!/^[0-9]{8}$/.test(code)) return setError('Enter the eight digits from your latest email.');
+    if (!fullName) return setError('Enter your full name.');
+    if ([...password.trim()].length < 15 || new TextEncoder().encode(password).length > 72) {
+      return setError('Use at least 15 characters excluding spaces at the start and end, and at most 72 UTF-8 bytes.');
+    }
+    setError('');
+    setBusy('create');
+    const signal = beginRequest();
+    const result = await signup({ email: challenge.email, role: challenge.role, challengeId: challenge.challengeId, code, fullName, password }, signal);
+    if (signal.aborted) return;
+    if (result.error) {
+      const err = result.error;
+      if (err.status === 409 || err.outcomeUnknown) {
+        setRecovery(true);
+        setExpired(true);
+        setError(err.status === 409
+          ? 'This email already has an account. Sign in or reset your password.'
+          : 'We lost the connection while creating your account. Try signing in before starting again.');
+      } else {
+        setError(err.message || 'Could not create your account. Please try again.');
+        codeField.current?.select();
+      }
+      setBusy('');
+    }
+  }
 
+  function edit() {
+    setEditing(true);
+    setRecovery(false);
+    setError('');
+  }
+
+  const wait = sameAddress && remaining > 0 && !canResume;
   return (
-    <div className="min-h-screen bg-page-bg flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-[420px]">
-        <div className="bg-surface-card border border-border-default rounded-2xl p-8 shadow-sm">
-          {/* Logo */}
-          <Link to="/" className="font-bold text-[18px] tracking-tight text-text-primary block mb-8">
-            HireOnyx
-          </Link>
-
-          <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">Create your account</h1>
-          <p className="text-body-sm text-text-secondary mb-7">Join thousands hiring and being hired on HireOnyx.</p>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div>
-              <label className={labelCls}>Full name</label>
-              <input type="text" value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Jane Smith" required className={inputCls} />
+    <AuthLayout labelledBy="entry-heading" contentClassName="auth-signup">
+      <header>
+        <p className="auth-progress">
+          <span aria-current={editing ? 'step' : undefined}>1. Account type</span>
+          <span aria-current={!editing ? 'step' : undefined}>2. Verify email</span>
+        </p>
+        <h1 id="entry-heading" className="auth-title">{editing ? 'Create your account' : 'Finish your account'}</h1>
+        {editing ? (
+          <p className="auth-description">We’ll email you a code before you set a password.</p>
+        ) : (
+          <div className="auth-description">
+            {!recovery && (expired
+              ? <p>Send a new code to <strong>{challenge.email}</strong> to continue.</p>
+              : <p role="status">Check your inbox at <strong>{challenge.email}</strong> for the latest eight-digit code.</p>)}
+            <div className="auth-line">
+              <span className="auth-muted">{roles[role]}</span>
+              <button type="button" className="auth-inline" disabled={!!busy} onClick={edit}>Change email or account type</button>
             </div>
-            <div>
-              <label className={labelCls}>Email address</label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required className={inputCls} />
-            </div>
-            <div>
-              <label className={labelCls}>Password</label>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Min. 6 characters" required className={inputCls} />
-            </div>
-
-            {/* Role selector */}
-            <div>
-              <label className={labelCls}>I am a</label>
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { value: 'seeker', icon: 'person_search', label: 'Job Seeker', desc: "I'm looking for a job" },
-                  { value: 'recruiter', icon: 'business_center', label: 'Recruiter', desc: 'I want to hire talent' },
-                ].map(opt => (
-                  <button key={opt.value} type="button" onClick={() => setRole(opt.value)}
-                    className={`p-4 rounded-xl text-left border-2 transition-all ${role === opt.value
-                      ? 'border-primary-container bg-accent-light'
-                      : 'border-border-default hover:border-primary-container/40 hover:bg-surface-container-low'}`}>
-                    <span className={`material-symbols-outlined text-[20px] mb-2 block ${role === opt.value ? 'text-primary-container' : 'text-text-muted'}`}>{opt.icon}</span>
-                    <div className={`font-semibold text-[13px] ${role === opt.value ? 'text-primary-container' : 'text-text-primary'}`}>{opt.label}</div>
-                    <div className="text-[12px] text-text-secondary mt-0.5">{opt.desc}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {error && (
-              <div className="px-3 py-2 bg-error/5 border border-error/20 rounded-lg">
-                <p className="text-body-sm text-error">{error}</p>
-              </div>
-            )}
-
-            <button type="submit" disabled={loading || !role}
-              className="w-full h-10 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-50 mt-1">
-              {loading ? 'Creating account…' : 'Create Account'}
-            </button>
-          </form>
-
-          <div className="flex items-center gap-3 my-6">
-            <div className="flex-1 h-px bg-border-default" />
-            <span className="font-mono text-[10px] text-text-muted uppercase tracking-widest">or</span>
-            <div className="flex-1 h-px bg-border-default" />
           </div>
-
-          <p className="text-center text-body-sm text-text-secondary">
-            Already have an account?{' '}
-            <Link to="/login" className="text-primary font-semibold hover:underline">Sign in</Link>
-          </p>
+        )}
+      </header>
+      {editing ? (
+        <form key="address" method="post" onSubmit={send} className="auth-form" aria-busy={!!busy}>
+          <fieldset className="auth-roles" disabled={!!busy} aria-describedby="role-guide">
+            <legend>Account type</legend>
+            <div>
+              {Object.entries(roles).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={role === value} onClick={() => { setRole(value); setError(''); }}>
+                  {value === 'recruiter' ? <BriefcaseBusiness aria-hidden="true" size={17} /> : <UserRound aria-hidden="true" size={17} />}
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="auth-hint" id="role-guide" aria-live="polite">
+              {role === 'recruiter'
+                ? 'Use your work email. An administrator reviews your company and each job before it appears in search.'
+                : role === 'seeker'
+                  ? 'Apply with a PDF Resume and track each application in your dashboard.'
+                  : 'Choose whether you want to apply for jobs or hire for a company.'}
+            </p>
+          </fieldset>
+          <div className="auth-field">
+            <label htmlFor="email">Email address</label>
+            <input id="email" type="email" autoComplete="username" ref={addressField} maxLength={254} value={email}
+              onChange={e => { setEmail(e.target.value); setError(''); }} placeholder={role === 'recruiter' ? 'you@company.com' : 'you@example.com'}
+              required readOnly={!!busy} className="auth-input" />
+          </div>
+          {error && <p role="alert" className="auth-error">{error}</p>}
+          <button type="submit" disabled={!!busy || !role || wait} className="auth-primary">
+            {busy ? 'Sending…' : canResume ? 'Continue with current code' : 'Send verification code'}
+            {wait && ` (${remaining}s)`}
+          </button>
+        </form>
+      ) : recovery ? (
+        <div className="auth-form">
+          <p role="alert" className="auth-error">{error}</p>
+          <Link className="auth-primary" state={loginState} to="/login">Sign in</Link>
+          <Link className="auth-secondary" state={loginState} to="/forgot-password">Reset password</Link>
         </div>
+      ) : (
+        <form key="details" method="post" onSubmit={create} className="auth-form" aria-busy={!!busy}>
+          <input hidden type="text" readOnly autoComplete="username" value={challenge.email} />
+          <div className="auth-field">
+            <div className="auth-line">
+              <label htmlFor="registration-code">Verification code</label>
+              <button className="auth-inline" type="button" disabled={!!busy || remaining > 0} onClick={send}>
+                {busy === 'send' ? 'Sending…' : 'Resend code'}{remaining > 0 && ` (${remaining}s)`}
+              </button>
+            </div>
+            <input key={challenge.challengeId} id="registration-code" name="code" ref={codeField} inputMode="numeric"
+              autoComplete="one-time-code" disabled={expired} required maxLength={8} pattern="[0-9]{8}" placeholder="8 digits" readOnly={!!busy}
+              aria-describedby="registration-code-hint" className="auth-input auth-code" />
+            <p id="registration-code-hint" className="auth-hint">Codes expire in ten minutes. Never share your code.</p>
+          </div>
+          <div className="auth-field">
+            <label htmlFor="name">Full name</label>
+            <input id="name" name="fullName" type="text" maxLength={100} autoComplete="name" readOnly={!!busy}
+              placeholder="Asha Patel" required className="auth-input" />
+          </div>
+          <PasswordField label="Password" id="password" name="password" autoComplete="new-password" readOnly={!!busy}
+            minLength={15} aria-describedby="password-hint" hint={<PasswordHint id="password-hint" />} />
+          {(error || expired) && <p role="alert" className="auth-error">{error || expiredMessage}</p>}
+          <button type="submit" disabled={!!busy || expired} className="auth-primary">
+            {busy === 'create' ? 'Creating account…' : 'Create Account'}
+          </button>
+        </form>
+      )}
+      <div className="auth-line auth-alternative">
+        {!recovery && <p>Already have an account? <Link state={loginState} to="/login" className="auth-link">Sign in</Link></p>}
+        <Link to="/privacy" target="_blank" rel="noopener noreferrer" className="auth-link">
+          How we use your data<span className="sr-only"> (opens in a new tab)</span>
+        </Link>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

@@ -1,191 +1,138 @@
-import { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useEffect, useId, useState, useRef } from 'react';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { useTheme } from '../../context/ThemeContext';
+import ThemeSwitch from './ThemeSwitch';
+import Brand from './Brand';
+import { returnPath, verificationState } from '../../lib/destination';
 
-function NavLink({ to, children, isActive }) {
+// Mantine NavLink's two fixed sections flank a flexible text column.
+export function WorkspaceLink({ to, icon, children, current, trailing }) {
+  const Entry = current === undefined ? NavLink : Link;
+  const selection = current === undefined ? { end: true } : { 'aria-current': current ? 'page' : undefined };
   return (
-    <Link
-      to={to}
-      className={`relative flex items-center h-nav-height text-body-base font-medium transition-colors duration-100 ${
-        isActive
-          ? 'text-primary'
-          : 'text-text-secondary hover:text-text-primary'
-      }`}
-    >
-      {children}
-      {isActive && (
-        <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary rounded-t-full" />
-      )}
-    </Link>
+    <Entry to={to} className="hx-workspace-link" {...selection}>
+      <span className="hx-nav-leading material-symbols-outlined" aria-hidden="true">{icon}</span>
+      <span className="hx-nav-body">{children}</span>
+      {trailing && <span className="hx-nav-trailing material-symbols-outlined" aria-hidden="true">{trailing}</span>}
+    </Entry>
+  );
+}
+
+// Headless UI Disclosure pattern. Keep normal link semantics and tab order.
+function MobileNavigation({ children }) {
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId();
+  const opener = useRef(null);
+  const container = useRef(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    function dismissOutside(event) {
+      if (!container.current?.contains(event.target)) setExpanded(false);
+    }
+    function escape(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setExpanded(false);
+      opener.current?.focus();
+    }
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('focusin', dismissOutside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('focusin', dismissOutside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [expanded]);
+
+  function toggle() {
+    setExpanded(open => !open);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) toggle();
+    }
+  }
+
+  return (
+    <div ref={container} className="hx-disclosure">
+      <button type="button" className="hx-iconButton hx-menu" ref={opener} aria-expanded={expanded}
+        aria-label={expanded ? 'Close menu' : 'Open menu'} aria-controls={expanded ? panelId : undefined}
+        onKeyDown={handleKeyDown} onKeyUp={event => { if (event.key === ' ') event.preventDefault(); }} onClick={toggle}>
+        <span className="material-symbols-outlined" aria-hidden="true">{expanded ? 'close' : 'menu'}</span>
+      </button>
+      {expanded && <nav id={panelId} aria-label="Mobile" className="hx-mobile">{children}</nav>}
+    </div>
   );
 }
 
 export default function Navbar() {
-  const { user, profile, logout } = useAuth();
-  const { dark, toggle } = useTheme();
+  const { profile, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const how = !profile && location.pathname === '/' && location.hash === '#how-it-works';
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
+  const jobState = verificationState(returnPath(location)) ?? verificationState(location.state?.from);
+  const recruiter = profile?.role === 'recruiter';
+  const seeker = profile?.role === 'seeker';
+  const verify = profile?.email_verified === false && !profile.is_reviewer;
+  const inside = recruiter && (location.pathname.startsWith('/recruiter/') || location.pathname === '/post-job');
 
-  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+  const section = location.pathname.split('/')[2];
+  const page = location.pathname === '/post-job' ? 'Post a job' :
+    ({ dashboard: 'Dashboard', onboarding: 'Companies', jobs: 'My jobs', candidates: 'Candidates', reports: 'Reports' })[section];
 
-  useEffect(() => {
-    const fn = () => setScrolled(window.scrollY > 4);
-    window.addEventListener('scroll', fn, { passive: true });
-    return () => window.removeEventListener('scroll', fn);
-  }, []);
-
-  const isActive = (p) => location.pathname === p || location.pathname.startsWith(p + '/');
-  const dashPath = profile?.role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard';
-
-  const initials = profile?.full_name
-    ? profile.full_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
-    : user?.email?.[0]?.toUpperCase() || '?';
-
-  /* Avatar colour — deterministic, looks good in both themes */
-  const avatarBg = 'bg-primary-container';
-  const avatarText = 'text-on-primary';
+  const links = (
+    <>
+      <div className="hx-links">
+        {inside ? <span className="hx-crumb"><span>Recruiter</span>
+          <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>{page}
+        </span> : <>
+          <Link to="/" aria-current={location.pathname === '/' && !how ? 'page' : undefined}>Explore</Link>
+          <NavLink to="/jobs">Find jobs</NavLink>
+        </>}
+        {!inside && <NavLink to="/locations">Locations</NavLink>}
+        {!profile && <Link to="/#how-it-works" aria-current={how ? 'location' : undefined}>How it works</Link>}
+        {seeker && <NavLink to="/dashboard">Applications</NavLink>}
+        {seeker && verify && <NavLink to="/verify-email">Verify email</NavLink>}
+        {recruiter && !inside && <NavLink to="/recruiter/dashboard">Dashboard</NavLink>}
+        {recruiter && !inside && <NavLink to={verify ? '/recruiter/onboarding' : '/post-job'}>{verify ? 'Verify account' : 'Post Job'}</NavLink>}
+        {profile?.is_reviewer && <NavLink to="/admin">Admin</NavLink>}
+      </div>
+      <div className="hx-tools">
+        {profile ? <>
+          {inside && <NavLink className="hx-return" to="/jobs">Find jobs<span aria-hidden="true" className="material-symbols-outlined">north_east</span></NavLink>}
+          <NavLink to="/account" title={profile.full_name || profile.email}>
+            <span className="hx-avatar" aria-hidden="true">{(profile.full_name || profile.email || '?').split(/\s+/).map(n => n[0]).join('').slice(0,2).toUpperCase()}</span>Account
+          </NavLink>
+          <button className="hx-signout" onClick={() => { logout(); navigate('/', { replace: true }); }}>Sign out</button>
+        </> : <>
+          <button onClick={() => navigate('/login', { state: jobState })}>Sign In</button>
+          {!staging && <Link to="/signup" state={jobState}>Create account</Link>}
+          <Link className="hx-action" to={staging ? '/login' : '/signup'} state={{ from: '/post-job' }}>Post a job
+            <span className="material-symbols-outlined" aria-hidden="true">north_east</span>
+          </Link>
+        </>}
+      </div>
+    </>
+  );
 
   return (
-    <>
-      <nav className={`h-nav-height sticky top-0 z-50 w-full transition-all duration-200 ${
-        scrolled
-          ? 'bg-surface-container-lowest border-b border-border-default shadow-sm'
-          : 'bg-surface-container-lowest border-b border-border-default'
-      }`}>
-        <div className="flex items-center justify-between h-full px-4 md:px-margin-page max-w-[1440px] mx-auto gap-4 md:gap-8">
-
-          {/* ── Logo ── */}
-          <Link to="/" className="flex-shrink-0 font-bold text-[17px] tracking-tight text-text-primary select-none">
-            HireOnyx
-          </Link>
-
-          {/* ── Desktop nav links ── */}
-          <div className="hidden md:flex items-center gap-6 h-nav-height flex-1">
-            <NavLink to="/jobs" isActive={isActive('/jobs')}>Jobs</NavLink>
-            {user && (
-              <NavLink to={dashPath} isActive={isActive(dashPath)}>
-                {profile?.role === 'recruiter' ? 'Dashboard' : 'Applications'}
-              </NavLink>
-            )}
-            {profile?.role === 'recruiter' && (
-              <NavLink to="/post-job" isActive={isActive('/post-job')}>Post Job</NavLink>
-            )}
-          </div>
-
-          {/* ── Right actions ── */}
-          <div className="hidden md:flex items-center gap-3">
-            {/* Theme toggle */}
-            <button
-              onClick={toggle}
-              title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-text-secondary hover:text-text-primary hover:bg-surface-container-high transition-colors"
-            >
-              <span className="material-symbols-outlined text-[18px]">
-                {dark ? 'light_mode' : 'dark_mode'}
-              </span>
-            </button>
-
-            {user ? (
-              <>
-                {/* Avatar */}
-                <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 ${avatarBg} ${avatarText}`}
-                  title={profile?.full_name || user.email}
-                >
-                  {initials}
-                </div>
-                {/* Name */}
-                <span className="text-body-sm text-text-secondary max-w-[120px] truncate">
-                  {profile?.full_name?.split(' ')[0] || user.email}
-                </span>
-                {/* Sign out */}
-                <button
-                  onClick={async () => { await logout(); navigate('/'); }}
-                  className="px-3 py-1.5 text-button-text text-text-secondary hover:text-text-primary hover:bg-surface-container-high rounded-lg transition-colors"
-                >
-                  Sign out
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={() => navigate('/login')}
-                  className="px-3 py-1.5 text-button-text text-text-secondary hover:text-text-primary hover:bg-surface-container-high rounded-lg transition-colors"
-                >
-                  Sign In
-                </button>
-                <button
-                  onClick={() => navigate('/signup')}
-                  className="px-4 py-1.5 text-button-text font-semibold bg-text-primary text-surface-container-lowest rounded-lg hover:opacity-90 active:scale-[0.98] transition-all"
-                >
-                  Post Job
-                </button>
-              </>
-            )}
-          </div>
-
-          {/* ── Mobile: theme + hamburger ── */}
-          <div className="flex md:hidden items-center gap-2">
-            <button
-              onClick={toggle}
-              className="w-8 h-8 flex items-center justify-center text-text-secondary"
-            >
-              <span className="material-symbols-outlined text-[18px]">
-                {dark ? 'light_mode' : 'dark_mode'}
-              </span>
-            </button>
-            <button
-              onClick={() => setMobileOpen(o => !o)}
-              className="w-8 h-8 flex items-center justify-center text-text-primary"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                {mobileOpen ? 'close' : 'menu'}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* ── Mobile drawer ── */}
-        {mobileOpen && (
-          <div className="md:hidden absolute top-nav-height left-0 right-0 bg-surface-container-lowest border-b border-border-default z-50 py-2 px-4 flex flex-col divide-y divide-border-default">
-            <div className="flex flex-col gap-0.5 py-2">
-              <Link to="/jobs" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-body-base font-medium text-text-primary hover:bg-surface-container-low">
-                <span className="material-symbols-outlined text-[18px]">work</span>Jobs
-              </Link>
-              {user && (
-                <Link to={dashPath} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-body-base font-medium text-text-primary hover:bg-surface-container-low">
-                  <span className="material-symbols-outlined text-[18px]">dashboard</span>
-                  {profile?.role === 'recruiter' ? 'Dashboard' : 'Applications'}
-                </Link>
-              )}
-              {profile?.role === 'recruiter' && (
-                <Link to="/post-job" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-body-base font-medium text-text-primary hover:bg-surface-container-low">
-                  <span className="material-symbols-outlined text-[18px]">add_circle</span>Post Job
-                </Link>
-              )}
-            </div>
-            <div className="py-3">
-              {user ? (
-                <div className="flex items-center justify-between px-3">
-                  <div className="flex items-center gap-2">
-                    <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold ${avatarBg} ${avatarText}`}>{initials}</div>
-                    <span className="text-body-sm text-text-secondary">{profile?.full_name || user.email}</span>
-                  </div>
-                  <button onClick={async () => { await logout(); navigate('/'); }} className="text-body-sm text-error font-medium">Sign out</button>
-                </div>
-              ) : (
-                <div className="flex gap-2 px-3">
-                  <Link to="/login" className="flex-1 text-center py-2 text-button-text text-text-primary border border-border-default rounded-lg">Sign In</Link>
-                  <Link to="/signup" className="flex-1 text-center py-2 text-button-text font-semibold bg-text-primary text-surface-container-lowest rounded-lg">Get Started</Link>
-                </div>
-              )}
-            </div>
-          </div>
+    <header className={'hx-header' + (location.pathname === '/' ? ' summit-header' : '') + (inside ? ' hx-workbar' : '')}>
+      <a href="#main" className="hx-skip">Skip to content</a>
+      <div className="hx-wrap hx-headerRow">
+        <Link className="hx-logo" to="/"><Brand /></Link>
+        {inside ? <span className="hx-context">Recruiter</span> : staging && (
+          <span className="hx-context"><Link to="/privacy" title="Use fictional details only">Staging</Link></span>
         )}
-      </nav>
-    </>
+        <nav aria-label="Main" className="hx-desktop">{links}</nav>
+        <ThemeSwitch className="hx-theme" />
+        <MobileNavigation key={location.key}>{links}</MobileNavigation>
+      </div>
+    </header>
   );
 }

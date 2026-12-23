@@ -1,0 +1,174 @@
+/* Use the same edge as the wordmark. Limit the line length of prose only. */
+.hx-jobPage {
+  --job-gap: clamp(20px, 2.6vw, 48px);
+  --job-pad: clamp(16px, 1.45vw, 24px);
+  padding-block: 8px 28px;
+  overflow-wrap: anywhere;
+}
+.hx-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 29%, 500px);
+  grid-template-rows: auto auto 1fr;
+  column-gap: var(--job-gap);
+  align-items: start;
+}
+.hx-detailTools, .hx-detailTools > *, .hx-detailHead > div, .hx-detailHead ul,
+.hx-detailHead li, .hx-application h3, .hx-locationCover > span:last-child, .hx-more a {
+  display: flex;
+  align-items: center;
+}
+.hx-detailTools {
+  grid-column: 1/-1;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 540;
+  color: var(--c-text-muted);
+}
+.hx-detailTools > * { gap: 7px; min-height: 40px; }
+.hx-detailTools .material-symbols-outlined { font-size: 20px; }
+.hx-detailTools > *:hover, .hx-description a:hover, .hx-more a:hover strong {
+  color: var(--c-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.hx-detailHead { padding-bottom: var(--job-pad); }
+.hx-detailHead > div { gap: 12px; font-size: 17px; font-weight: 600; letter-spacing: -.03em; }
+.hx-detailHead .hx-mark { width: 42px; height: 42px; }
+.hx-detailHead h1 {
+  font-size: clamp(30px, 2.65vw, 46px);
+  line-height: 1.23;
+  font-weight: 640;
+  letter-spacing: -.04em;
+  padding-bottom: .12em;
+  margin: 14px 0 8px;
+  text-wrap: balance;
+}
+.hx-detailHead ul { flex-wrap: wrap; gap: 8px 21px; }
+.hx-detailHead li { gap: 6px; font-size: 14px; color: var(--c-text-muted); }
+.hx-detailHead .material-symbols-outlined, .hx-application h3 .material-symbols-outlined { font-size: 18px; }
+.hx-description section {
+  display: grid;
+  grid-template-columns: clamp(145px, 12vw, 210px) minmax(0, 1fr);
+  gap: 8px 18px;
+  padding-block: var(--job-pad);
+  border-top: 1px solid var(--c-border);
+}
+.hx-description h2, .hx-more h2 {
+  font-size: clamp(18px, 1.3vw, 21px);
+  line-height: 1.35;
+  font-weight: 620;
+  letter-spacing: -.034em;
+}
+.hx-description p {
+  max-width: 88ch;
+  white-space: pre-wrap;
+  font-size: clamp(16px, .96vw, 18px);
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--c-text) 67%, var(--c-text-muted));
+}
+.hx-description ul { display: flex; gap: 7px; flex-wrap: wrap; }
+.hx-description a {
+  display: block;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.hx-application {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  border-radius: 12px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 2px 5px #15141406;
+}
+.hx-offer { display: grid; gap: 14px; padding: var(--job-pad); grid-template-columns: minmax(0, 1fr); }
+.hx-offer h2 { font-size: 14px; color: var(--c-text-muted); margin-bottom: 2px; }
+.hx-offer > div > strong { font-size: clamp(22px, 1.8vw, 29px); font-weight: 640; letter-spacing: -.045em; line-height: 1.25; }
+.hx-offer .hx-action { min-height: 46px; font-size: 15px; padding-block: 9px; text-align: center; }
+.hx-application > aside {
+  margin-inline: var(--job-pad);
+  padding-block: 15px var(--job-pad);
+  border-top: 1px solid var(--c-border);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--c-text-muted);
+}
+.hx-application > aside h3 { color: var(--c-text); font-size: 15px; font-weight: 600; gap: 6px; margin-bottom: 4px; }
+.hx-application > aside button { min-height: 42px; }
+.hx-locationCover {
+  order: -1;
+  position: relative;
+  display: flex;
+  align-items: end;
+  isolation: isolate;
+  overflow: hidden;
+  color: white;
+  background: #242827;
+  border-radius: 11px 11px 0 0;
+  min-height: clamp(118px, 9.5vw, 168px);
+  padding: 14px var(--job-pad);
+}
+.hx-locationCover .hx-picture {
+  position: absolute;
+  z-index: -2;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  aspect-ratio: 2;
+  min-height: 100%;
+  border-radius: 0;
+}
+.hx-locationCover::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(180deg, #14131005 15%, #141310cf);
+}
+.hx-locationCover > span:last-child { width: 100%; justify-content: space-between; gap: 12px; font-size: 18px; font-weight: 600; letter-spacing: -.03em; }
+.hx-locationCover:hover > span:last-child { text-decoration: underline; text-underline-offset: 4px; }
+.hx-locationCover .material-symbols-outlined, .hx-more .material-symbols-outlined { font-size: 20px; }
+.hx-more { margin-top: 18px; padding-top: var(--job-pad); border-top: 1px solid var(--c-border); }
+.hx-more ul { display: flex; margin-top: 14px; }
+.hx-more li { flex: 1; min-width: 0; max-width: 50%; }
+.hx-more li + li { border-left: 1px solid var(--c-border); padding-left: var(--job-pad); margin-left: var(--job-pad); }
+.hx-more a { gap: 12px; line-height: 1.4; }
+.hx-more strong { display: block; font-size: 16px; font-weight: 605; letter-spacing: -.03em; }
+.hx-more strong + span { display: block; font-size: 14px; color: var(--c-text-muted); margin-top: 3px; }
+.hx-more .material-symbols-outlined { margin-left: auto; }
+@media (max-width: 1099px) {
+  .hx-description section { grid-template-columns: minmax(0, 1fr); }
+  .hx-more .hx-mark { width: 36px; height: 36px; }
+  .hx-more a { gap: 9px; }
+}
+@media (max-width: 850px) {
+  .hx-detail { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .hx-application { display: contents; }
+  .hx-offer { grid-row: 3; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 10px; margin-bottom: 16px; }
+  .hx-application > aside { grid-row: 5; margin: 0; }
+  .hx-locationCover { grid-row: 6; order: 0; border-radius: 10px; }
+  .hx-more ul { display: block; margin-top: 4px; }
+  .hx-more li { max-width: none; padding-block: 13px; }
+  .hx-more li + li { border: 0; border-top: 1px solid var(--c-border); padding-left: 0; margin: 0; }
+  .hx-more a { gap: 12px; }
+}
+@media (max-width: 600px) {
+  .hx-jobPage { padding-block: 2px 10px; }
+  .hx-detailTools { margin-bottom: 6px; }
+  .hx-detailTools > * { min-height: 44px; }
+  .hx-detailHead > div { font-size: 15px; gap: 9px; }
+  .hx-detailHead .hx-mark { width: 34px; height: 34px; border-radius: 7px; }
+  .hx-detailHead h1 { font-size: clamp(24px, 6.9vw, 30px); margin-block: 11px; }
+  .hx-detailHead ul { gap: 6px 13px; }
+  .hx-detailHead li { gap: 4px; font-size: 13px; }
+  .hx-detailHead .material-symbols-outlined { font-size: 16px; }
+  .hx-offer { padding: 13px; gap: 10px; }
+  .hx-description p { font-size: 15px; }
+  .hx-description a { padding-block: 9px; }
+}

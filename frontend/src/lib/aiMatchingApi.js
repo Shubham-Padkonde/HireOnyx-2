@@ -1,110 +1,37 @@
-/**
- * aiMatchingApi.js
- * ----------------
- * Frontend service layer for all AI matching API calls.
- * Keeps the backend URL in one place and provides clean
- * functions for each endpoint.
- *
- * Uses localStorage to cache parsed resume profiles so the
- * user only needs to upload once per session.
- */
+import { request } from './api';
+import { fileError } from './matching';
 
-const BASE = import.meta.env.VITE_BACKEND_URL;
-const PROFILE_KEY = 'hireonyx_resume_profile';
-
-// ── Resume profile (localStorage) ─────────────────────────────────────────
-
-export function getSavedProfile() {
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+export async function parseResume(file, signal) {
+  const error = fileError(file);
+  if (error) throw new Error(error);
+  const body = new FormData();
+  body.append('resume', file, 'resume.pdf');
+  const { profile } = await request('/api/ai/parse-resume', { method: 'POST', body, signal });
+  if (!Array.isArray(profile?.skills)) throw new Error('Could not detect skills in this PDF.');
+  return { skills: profile.skills };
 }
 
-export function saveProfile(profile) {
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-}
-
-export function clearProfile() {
-  localStorage.removeItem(PROFILE_KEY);
-}
-
-// ── API: parse resume ──────────────────────────────────────────────────────
-/**
- * Upload a PDF File object, get back a structured candidate profile.
- * @param {File} file - PDF file from <input type="file">
- * @returns {Promise<object>} parsed profile
- */
-export async function parseResume(file) {
-  const formData = new FormData();
-  formData.append('resume', file);
-
-  const res = await fetch(`${BASE}/api/ai/parse-resume`, {
+// Only recognized skills and listing IDs leave the browser for scoring.
+// External matching is opt-in for a single role, never for a whole list.
+export async function matchJobs(skills, jobIds, signal) {
+  const { matches } = await request('/api/ai/match-jobs', {
     method: 'POST',
-    body: formData,
+    body: { profile: { skills }, jobIds, useAI: false },
+    signal,
   });
-
-  const json = await res.json();
-  if (!json.success) throw new Error(json.error || 'Failed to parse resume');
-  return json.profile;
+  return new Map(matches.map(match => [match.jobId, match]));
 }
 
-// ── API: match multiple jobs ───────────────────────────────────────────────
-/**
- * Match a candidate profile against an array of jobs.
- * @param {object} profile - Parsed resume profile
- * @param {Array}  jobs    - Array of job objects from Supabase
- * @returns {Promise<Array>} sorted match results
- */
-export async function matchJobs(profile, jobs) {
-  const res = await fetch(`${BASE}/api/ai/match-jobs`, {
+export async function matchSingleJob(skills, jobId, useAI, signal) {
+  const { match } = await request('/api/ai/match-single', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ profile, jobs }),
+    body: { profile: { skills }, jobId, useAI },
+    signal,
   });
-
-  const json = await res.json();
-  if (!json.success) throw new Error(json.error || 'Failed to match jobs');
-  return json.matches; // [{ jobId, matchScore, strengths, missingSkills, ... }]
+  return match;
 }
 
-// ── API: match single job ─────────────────────────────────────────────────
-/**
- * Get a detailed match analysis for one job.
- * @param {object} profile - Parsed resume profile
- * @param {object} job     - Single job object
- * @returns {Promise<object>} detailed match result
- */
-export async function matchSingleJob(profile, job) {
-  const res = await fetch(`${BASE}/api/ai/match-single`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ profile, job }),
-  });
-
-  const json = await res.json();
-  if (!json.success) throw new Error(json.error || 'Failed to analyze match');
-  return json.match;
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────
-
-/** Build a Map<jobId → matchResult> from the matches array */
-export function buildMatchMap(matches) {
-  return new Map(matches.map((m) => [m.jobId, m]));
-}
-
-/** Score colour — mirrors backend matchColor logic */
-export function matchColor(score) {
-  if (score >= 80) return '#00C2A8'; // teal
-  if (score >= 55) return '#4F8EF7'; // blue
-  return '#94A3B8';                  // muted
-}
-
-export function matchGlow(score) {
-  if (score >= 80) return '0 0 10px rgba(0,194,168,0.35)';
-  if (score >= 55) return '0 0 10px rgba(79,142,247,0.30)';
-  return 'none';
+export async function canUseAI(signal) {
+  const { aiEnabled } = await request('/api/ai/health', { signal });
+  return aiEnabled === true;
 }

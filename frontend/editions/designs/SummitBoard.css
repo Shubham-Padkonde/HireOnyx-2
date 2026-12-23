@@ -1,0 +1,65 @@
+.sm-board {
+  container: workspace / inline-size;
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sm-board-top { display: flex; gap: 10px; align-items: center; margin: 26px 0 16px }
+.sm-board-top h2 { margin-right: auto; font-size: 20px; letter-spacing: -.04em }
+.sm-board-top h2 span {
+  font-size: 13px;
+  background: var(--wash);
+  margin-left: 4px;
+  border-radius: 20px;
+  padding: 3px 8px;
+  vertical-align: 2px;
+}
+.sm-board-top label, .sm-board-top select {
+  min-width: 0;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 0 12px;
+  gap: 9px;
+}
+.sm-board-top input { min-width: 0; width: 100%; padding: 9px 0; background: none; border: 0 }
+.sm-board-top input::placeholder { color: var(--muted) }
+.sm-dark .sm-board .hr-hiring-board {
+  --card-surface: #15253a;
+  --card-text: #f4f7fd;
+  --card-muted: #bdccdf;
+  --card-line: #384d66;
+  --lane-base: #0b1829;
+  --board-shadow: #0003;
+}
+.sm-board .hr-board-card footer button.hr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--rim);
+  box-shadow: 0 2px var(--edge), inset 0 1px #fff2;
+  background: var(--face);
+  color: var(--ink);
+  border-radius: 9px;
+  min-height: 38px;
+  font-weight: 670;
+}
+.sm-board .hr-board-card footer button.hr-btn:hover { filter: brightness(1.08) }
+.sm-board .hr-board-card footer button.hr-btn:active { transform: translateY(2px); box-shadow: none }
+@container workspace (max-width: 630px) {
+  .sm-board-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin: 16px 0 12px }
+  .sm-board-top h2 { grid-column: 1/-1 }
+  .sm-board-top input { font-size: 16px }
+  .sm-board-top select { max-width: 132px }
+  .sm-board-top label { padding-inline: 8px; gap: 6px }
+  .sm-board .hr-board-card footer button.hr-btn { min-height: 44px }
+}
+@container workspace (max-width: 320px) {
+  .sm-board-top { grid-template-columns: minmax(0, 1fr) }
+  .sm-board-top select { width: 100%; max-width: none }
+}

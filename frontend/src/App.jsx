@@ -1,13 +1,24 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
-import { AuthProvider } from './context/AuthContext';
-import { ThemeProvider } from './context/ThemeContext';
+import { isStarting, subscribeToStartup } from './lib/renderWake';
+import { usePageTitle } from './lib/usePageTitle';
+import { useAuth } from './context/AuthContext';
+import AuthProvider from './context/AuthProvider';
+import MatchingProvider from './components/ai/MatchingProvider';
+import Onboarding from './pages/Onboarding';
+import ThemeProvider from './context/ThemeProvider';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import Navbar from './components/layout/Navbar';
 import ErrorBoundary from './components/ErrorBoundary';
 
+import Locations from './pages/Locations';
 import Home from './pages/Home';
+import Account from './pages/Account';
+import Privacy from './pages/Privacy';
 import Login from './pages/Login';
+import VerifyEmail from './pages/VerifyEmail';
+import ForgotPassword from './pages/ForgotPassword';
 import Signup from './pages/Signup';
 import Jobs from './pages/Jobs';
 import JobDetail from './pages/JobDetail';
@@ -21,104 +32,165 @@ import Candidates from './pages/recruiter/Candidates';
 import Reports from './pages/recruiter/Reports';
 
 import './styles/globals.css';
+import './styles/explore.css';
+import './styles/navigation.css';
+import './styles/action-controls.css';
+import './styles/appearance.css';
+import './styles/summit.css';
+
+const Admin = lazy(() => import('./pages/Admin'));
+
+function StartupNotice() {
+  const slow = useSyncExternalStore(subscribeToStartup, isStarting);
+  return slow ? (
+    <p className="hx-startup" role="status">
+      Connecting to HireOnyx… The first request after a break can take about a minute.
+    </p>
+  ) : null;
+}
+
+function AdminRoute() {
+  const { lockAdmin } = useAuth();
+  useEffect(() => () => lockAdmin(), [lockAdmin]);
+  return <Suspense fallback={<p role="status" className="p-6">Opening admin…</p>}><Admin /></Suspense>;
+}
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter useTransitions={false}>
       <ThemeProvider>
         <AuthProvider>
-          <ErrorBoundary>
-            <Navbar />
-            <main style={{ flex: 1 }}>
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/signup" element={<Signup />} />
-                <Route path="/jobs" element={<Jobs />} />
-                <Route path="/jobs/:id" element={<JobDetail />} />
-                <Route
-                  path="/post-job"
-                  element={
-                    <ProtectedRoute requiredRole="recruiter">
-                      <PostJob />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/dashboard"
-                  element={
-                    <ProtectedRoute requiredRole="seeker">
-                      <SeekerDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/recruiter/dashboard"
-                  element={
-                    <ProtectedRoute requiredRole="recruiter">
-                      <RecruiterDashboard />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/recruiter/jobs/:id/applicants"
-                  element={
-                    <ProtectedRoute requiredRole="recruiter">
-                      <ApplicantsList />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/recruiter/jobs"
-                  element={
-                    <ProtectedRoute requiredRole="recruiter">
-                      <ActiveJobs />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/recruiter/candidates"
-                  element={
-                    <ProtectedRoute requiredRole="recruiter">
-                      <Candidates />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/recruiter/reports"
-                  element={
-                    <ProtectedRoute requiredRole="recruiter">
-                      <Reports />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route path="*" element={<NotFound />} />
-              </Routes>
-            </main>
-            <Toaster
-              position="bottom-right"
-              toastOptions={{
-                style: {
-                  background: 'var(--c-surface)',
-                  color: 'var(--c-text)',
-                  border: '1px solid var(--c-border)',
-                  fontFamily: 'Inter, sans-serif',
-                  fontSize: '14px',
-                  borderRadius: '10px',
-                  boxShadow: '0 4px 24px rgba(0,0,0,0.08)',
-                },
-                success: {
-                  iconTheme: { primary: 'var(--c-score-high-text)', secondary: 'var(--c-score-high-bg)' },
-                },
-                error: {
-                  iconTheme: { primary: 'var(--c-error)', secondary: '#ffdad6' },
-                },
-                duration: 3500,
-              }}
-            />
-          </ErrorBoundary>
+          <SessionContent />
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>
+  );
+}
+
+const titles = {
+  '/': 'Jobs and internships', '/locations': 'Locations', '/jobs': 'Browse jobs', '/login': 'Sign in', '/signup': 'Create account',
+  '/verify-email': 'Verify email', '/forgot-password': 'Reset password',
+  '/account': 'Account security', '/privacy': 'How data is used', '/post-job': 'Submit a role', '/dashboard': 'My applications',
+  '/recruiter/dashboard': 'Recruiter dashboard', '/recruiter/candidates': 'Candidates',
+  '/recruiter/reports': 'Reports', '/recruiter/jobs': 'My jobs', '/recruiter/onboarding': 'Recruiter verification',
+};
+
+function SessionContent() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#how-it-works' || (pathname === '/privacy' && /^#topic-\d+$/.test(hash))) {
+      document.getElementById(hash.slice(1))?.scrollIntoView?.();
+    } else if (hash !== '#main') document.documentElement.scrollTop = 0;
+  }, [pathname, hash]);
+  const admin = /^\/admin(?:\/|$)/i.test(pathname);
+  const route = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  const pageTitle = titles[route]
+    || (matchPath('/recruiter/jobs/:id/applicants', route) && 'Job applicants')
+    || (matchPath('/jobs/:id', route) && 'Job details');
+  usePageTitle(admin ? 'Admin' : pageTitle || 'Page not found');
+  const { user } = useAuth();
+  return (
+    <ErrorBoundary key={user?.id || 'guest'}>
+      <MatchingProvider>
+        {!admin && <Navbar />}
+        <StartupNotice />
+        <main id="main" tabIndex={-1} style={{ flex: 1 }}>
+          <Routes>
+            <Route path="/review" element={<Navigate replace to="/admin" />} />
+            <Route path="/admin/*" element={<ProtectedRoute reviewer><AdminRoute /></ProtectedRoute>} />
+            <Route path="/recruiter/onboarding" element={<ProtectedRoute requiredRole="recruiter"><Onboarding /></ProtectedRoute>} />
+            <Route path="/" element={<Home />} />
+            <Route path="/locations" element={<Locations />} />
+            <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/verify-email" element={<ProtectedRoute requiredRole="seeker"><VerifyEmail /></ProtectedRoute>} />
+            <Route path="/signup" element={<Signup />} />
+            <Route path="/jobs" element={<Jobs />} />
+            <Route path="/jobs/:id" element={<JobDetail />} />
+            <Route
+              path="/post-job"
+              element={
+                <ProtectedRoute requiredRole="recruiter">
+                  <PostJob />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/dashboard"
+              element={
+                <ProtectedRoute requiredRole="seeker">
+                  <SeekerDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter/dashboard"
+              element={
+                <ProtectedRoute requiredRole="recruiter">
+                  <RecruiterDashboard />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter/jobs/:id/applicants"
+              element={
+                <ProtectedRoute requiredRole="recruiter">
+                  <ApplicantsList />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter/jobs"
+              element={
+                <ProtectedRoute requiredRole="recruiter">
+                  <ActiveJobs />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter/candidates"
+              element={
+                <ProtectedRoute requiredRole="recruiter">
+                  <Candidates />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/recruiter/reports"
+              element={
+                <ProtectedRoute requiredRole="recruiter">
+                  <Reports />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </main>
+        <Toaster
+          position="bottom-right"
+          containerClassName={pathname.startsWith('/recruiter/') ? 'recruiter-notices' : undefined}
+          toastOptions={{
+            style: {
+              background: 'var(--c-surface)',
+              color: 'var(--c-text)',
+              border: '1px solid var(--c-border)',
+              fontFamily: 'Inter, sans-serif',
+              fontSize: '14px',
+              borderRadius: '10px',
+              boxShadow: '0 4px 24px rgba(0,0,0,0.08)',
+            },
+            success: {
+              iconTheme: { primary: 'var(--c-score-high-text)', secondary: 'var(--c-score-high-bg)' },
+            },
+            error: {
+              iconTheme: { primary: 'var(--c-error)', secondary: '#ffdad6' },
+            },
+            duration: 3500,
+          }}
+        />
+      </MatchingProvider>
+    </ErrorBoundary>
   );
 }

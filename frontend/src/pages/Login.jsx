@@ -1,81 +1,74 @@
+import AuthFrame, { PasswordField } from '../components/auth/AuthFrame';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { useAuthRequest } from '../lib/useAuthRequest';
+import { destination, verificationState } from '../lib/destination';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
-  const { login } = useAuth();
+  const { login, profile, restoreFailed } = useAuth();
+  const beginRequest = useAuthRequest();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
+  const nextPath = account => destination(account, state?.from ?? (staging && account.is_reviewer ? '/admin' : undefined));
+
+  if (profile) return <Navigate to={nextPath(profile)} state={verificationState(state?.from)} replace />;
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (loading) return;
     setError(''); setLoading(true);
-    const res = await login(email, password);
-    setLoading(false);
-    if (res.error) { setError(res.error.message || 'Invalid credentials.'); return; }
-    navigate(res.profile?.role === 'recruiter' ? '/recruiter/dashboard' : '/dashboard');
+    const signal = beginRequest();
+    const res = await login(email, password, signal);
+    if (signal.aborted) return;
+    if (res.error) {
+      setLoading(false);
+      const message = res.error.message || 'Invalid credentials.';
+      setError(res.error.status === 401
+        ? message + ' After repeated attempts, wait up to five minutes or reset your password.'
+        : message);
+      return;
+    }
+    navigate(nextPath(res.profile), { replace: true, state: verificationState(state?.from) });
   }
 
-  const inputCls = "w-full h-input-height px-3 bg-surface-container-low border border-border-default rounded-lg text-body-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-primary-container focus:ring-2 focus:ring-primary-container/10 transition-all";
-
+  const admin = state?.from?.startsWith?.('/admin');
   return (
-    <div className="min-h-screen bg-page-bg flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-[400px]">
-        {/* Card */}
-        <div className="bg-surface-card border border-border-default rounded-2xl p-8 shadow-sm">
-          {/* Logo */}
-          <Link to="/" className="font-bold text-[18px] tracking-tight text-text-primary block mb-8">
-            HireOnyx
-          </Link>
-
-          <h1 className="font-bold text-[22px] text-text-primary mb-1 tracking-tight">Welcome back</h1>
-          <p className="text-body-sm text-text-secondary mb-7">Sign in to continue to HireOnyx.</p>
-
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div>
-              <label className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-1.5">
-                Email address
-              </label>
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)}
-                placeholder="you@example.com" required className={inputCls} />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em]">
-                  Password
-                </label>
-              </div>
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)}
-                placeholder="••••••••" required className={inputCls} />
-            </div>
-
-            {error && (
-              <div className="px-3 py-2 bg-error/5 border border-error/20 rounded-lg">
-                <p className="text-body-sm text-error">{error}</p>
-              </div>
-            )}
-
-            <button type="submit" disabled={loading}
-              className="w-full h-10 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-60 mt-1">
-              {loading ? 'Signing in…' : 'Sign in'}
-            </button>
-          </form>
-
-          <div className="flex items-center gap-3 my-6">
-            <div className="flex-1 h-px bg-border-default" />
-            <span className="font-mono text-[10px] text-text-muted uppercase tracking-widest">or</span>
-            <div className="flex-1 h-px bg-border-default" />
-          </div>
-
-          <p className="text-center text-body-sm text-text-secondary">
-            New here?{' '}
-            <Link to="/signup" className="text-primary font-semibold hover:underline">Create an account</Link>
-          </p>
+    <AuthFrame
+      title={admin ? 'Admin sign-in' : 'Welcome back'}
+      description={staging
+        ? (admin ? 'Use your Resend account email and your HireOnyx admin password.' : 'Use the sign-in address assigned to the role you want to test.')
+        : (admin ? 'Sign in with your reviewer account to continue.' : 'Sign in to your HireOnyx account.')}>
+      <form method="post" onSubmit={handleSubmit} className="auth-form">
+        {restoreFailed && <p role="status" className="auth-muted">
+          We couldn’t restore this session. Sign in again. If this happens on every refresh, check that your browser allows cookies for HireOnyx.
+        </p>}
+        <div className="auth-field">
+          <label htmlFor="email">Email address</label>
+          <input id="email" type="email" autoComplete="username" maxLength={254} value={email} readOnly={loading}
+            onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required className="auth-input" />
         </div>
-      </div>
-    </div>
+        <PasswordField id="password" label="Password" autoComplete="current-password"
+          value={password} readOnly={loading} onChange={e => setPassword(e.target.value)}
+          action={<Link to="/forgot-password" state={{ from: state?.from }} className="auth-inline">Forgot password?</Link>} />
+        {error && <p role="alert" className="auth-error">{error}</p>}
+        <button type="submit" className="auth-primary" disabled={loading}>
+          {loading ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+      <p className="auth-alternative">
+        {staging ? (
+          <>First visit? <Link state={{ from: state?.from, setup: true }} to="/forgot-password" className="auth-link">Set up password</Link></>
+        ) : (
+          <>New to HireOnyx? <Link state={state} to="/signup" className="auth-link">Create an account</Link></>
+        )}
+      </p>
+      <p className="auth-fineprint">Your session lasts up to one hour. You can refresh this tab without signing in again if cookies are enabled. Unsaved drafts will be lost.</p>
+    </AuthFrame>
   );
 }

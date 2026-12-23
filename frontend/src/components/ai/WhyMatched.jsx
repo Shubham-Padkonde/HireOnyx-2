@@ -1,102 +1,96 @@
-/**
- * WhyMatched.jsx
- * --------------
- * Expandable "Why matched" card displayed on Job Detail.
- * Shows strengths, missing skills, recommendation, and AI reasoning.
- *
- * Props:
- *   match   {object}  result from matchSingleJob()
- *   loading {boolean}
- */
-
-import { matchColor } from '../../lib/aiMatchingApi';
+import { useEffect, useRef, useState } from 'react';
+import { canUseAI, matchSingleJob } from '../../lib/aiMatchingApi';
 import MatchBadge from './MatchBadge';
+import '../../styles/application.css';
 
-export default function WhyMatched({ match, loading }) {
-  if (loading) {
-    return (
-      <div className="bg-surface-card border border-border-default rounded-xl p-6">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-5 h-5 border-2 border-border-default border-t-primary rounded-full animate-spin" />
-          <span className="text-body-sm text-text-secondary">Analyzing your match…</span>
-        </div>
-        <div className="space-y-2 animate-pulse">
-          {[80, 60, 70].map((w, i) => (
-            <div key={i} className="h-3 bg-surface-container-high rounded" style={{ width: `${w}%` }} />
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (!match) return null;
-
+function SkillList({ heading, skills }) {
+  if (!skills?.length) return null;
   return (
-    <div className="bg-surface-card border border-border-default rounded-xl p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-5">
-        <div>
-          <div className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-2">AI Match Analysis</div>
-          <div className="font-mono font-bold leading-none" style={{ fontSize: '40px', color: matchColor(match.matchScore) }}>
-            {match.matchScore}<span className="text-[20px] text-text-muted font-normal">%</span>
-          </div>
-        </div>
-        <MatchBadge score={match.matchScore} showRing size="lg" />
-      </div>
-
-      {/* Recommendation */}
-      {match.recommendation && (
-        <p className="text-body-sm text-text-secondary italic leading-relaxed mb-5 pl-3 border-l-2 border-primary-container">
-          {match.recommendation}
-        </p>
-      )}
-
-      {/* Two-column strengths / gaps */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-4">
-        {/* Strengths */}
-        {match.strengths?.length > 0 && (
-          <div>
-            <div className="font-mono text-[11px] font-semibold text-score-high-text uppercase tracking-[0.08em] mb-3">Strengths</div>
-            <div className="flex flex-col gap-2">
-              {match.strengths.map((s, i) => (
-                <div key={i} className="flex items-start gap-2">
-                  <span className="material-symbols-outlined text-score-high-text text-[16px] flex-shrink-0 mt-0.5">check_circle</span>
-                  <span className="text-body-sm text-text-secondary leading-relaxed">{s}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Missing skills */}
-        {match.missingSkills?.length > 0 && (
-          <div>
-            <div className="font-mono text-[11px] font-semibold text-score-low-text uppercase tracking-[0.08em] mb-3">Gaps</div>
-            <div className="flex flex-col gap-2">
-              {match.missingSkills.map((s, i) => (
-                <div key={i} className="flex items-start gap-2">
-                  <span className="material-symbols-outlined text-score-low-text text-[16px] flex-shrink-0 mt-0.5">info</span>
-                  <span className="text-body-sm text-text-secondary leading-relaxed">{s}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* AI reasoning */}
-      {match.reason && (
-        <div className="border-t border-border-default pt-4">
-          <div className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-2">Why this match</div>
-          <p className="text-body-sm text-text-secondary leading-relaxed">{match.reason}</p>
-        </div>
-      )}
-
-      {!match.aiAvailable && (
-        <div className="mt-3 font-mono text-[11px] text-text-muted">
-          * Based on keyword overlap only (AI analysis unavailable)
-        </div>
-      )}
+    <div>
+      <h3>{heading}</h3>
+      <ul className="ap-skills-list">
+        {skills.map(skill => <li key={skill}>{skill}</li>)}
+      </ul>
     </div>
   );
+}
+
+function Comparison({ skills, jobId }) {
+  const [match, setMatch] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [error, setError] = useState('');
+  const aiRequest = useRef(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    matchSingleJob(skills, jobId, false, signal)
+      .then(result => { if (!signal.aborted) setMatch(result); })
+      .catch(() => { if (!signal.aborted) setError('Could not compare skills for this role.'); })
+      .finally(() => { if (!signal.aborted) setLoading(false); });
+    canUseAI(signal).then(enabled => { if (!signal.aborted) setAiEnabled(enabled); }).catch(() => {});
+    return () => {
+      controller.abort();
+      aiRequest.current?.abort();
+    };
+  }, [skills, jobId]);
+
+  // Only a deliberate click may trigger an external request. Re-renders, retries
+  // and Strict Mode effect replays must never carry consent to another job.
+  async function requestAI() {
+    if (aiRequest.current) return;
+    const controller = new AbortController();
+    aiRequest.current = controller;
+    setRequested(true);
+    setLoading(true);
+    try {
+      const result = await matchSingleJob(skills, jobId, true, controller.signal);
+      if (controller.signal.aborted) return;
+      setMatch(result);
+      if (!result.aiAvailable) setError('AI unavailable. Showing keyword match only.');
+    } catch {
+      if (!controller.signal.aborted) setError('AI unavailable. Showing keyword match only.');
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  return (
+    <section className="ap-comparison" aria-live="polite" aria-label="How your skills compare">
+      <MatchBadge match={match} loading={loading} />
+      {error && <p>{error}</p>}
+      {match?.reason && <p>{match.reason}</p>}
+      {match?.matchScore != null && (
+        <>
+          <p>
+            {match.aiAvailable
+              ? `40% keyword overlap (${match.keywordScore}%) + 60% AI estimate (${match.aiScore}%), rounded.`
+              : 'This score is the percentage of required skills found in your PDF.'}
+            {' '}Only you can see your score.
+          </p>
+          <SkillList heading="Detected" skills={match.strengths} />
+          <SkillList heading="Not detected" skills={match.missingSkills} />
+          {aiEnabled && !requested && (
+            <div className="ap-consent">
+              <h3>Optional AI estimate</h3>
+              <p>
+                This sends recognized skill names from your profile and this listing to OpenRouter
+                and its model provider. AI estimates can be wrong.
+              </p>
+              <button type="button" disabled={loading} onClick={requestAI} className="ap-btn">
+                Share skills for this job only
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+// Discard responses and consent whenever the listing or the compared skills change.
+export default function WhyMatched({ skills, jobId }) {
+  return <Comparison key={JSON.stringify([jobId, skills])} skills={skills} jobId={jobId} />;
 }

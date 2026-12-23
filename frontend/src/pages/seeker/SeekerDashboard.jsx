@@ -1,219 +1,231 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
-import { daysAgo } from '../../lib/utils';
-import { getSavedProfile } from '../../lib/aiMatchingApi';
+import { daysAgo, formatDateTime, formatSalary } from '../../lib/utils';
+import StatusBadge from '../../components/applications/StatusBadge';
+import CompanyMark from '../../components/jobs/CompanyMark';
 import ResumeUpload from '../../components/ai/ResumeUpload';
 import Footer from '../../components/layout/Footer';
+import SubmissionDialog from './SubmissionDialog';
+import '../../styles/application.css';
 
-const stageConfig = {
-  applied:   { label: 'Applied',      dot: 'bg-text-muted',       text: 'text-text-secondary', bg: 'bg-surface-container-low',  border: 'border-border-default' },
-  reviewing: { label: 'In Review',    dot: 'bg-score-mid-text',   text: 'text-score-mid-text', bg: 'bg-score-mid-bg',           border: 'border-score-mid-text/30' },
-  selected:  { label: 'Interviewing', dot: 'bg-score-high-text',  text: 'text-score-high-text', bg: 'bg-score-high-bg',         border: 'border-score-high-text/30' },
-  rejected:  { label: 'Rejected',     dot: 'bg-error',            text: 'text-error',           bg: 'bg-error-container/30',    border: 'border-error/20' },
-};
+const stages = { applied: 'Applied', reviewing: 'In review', selected: 'Selected', rejected: 'Rejected' };
 
-function StagePill({ status }) {
-  const cfg = stageConfig[status] || stageConfig.applied;
+function focusNotice(node) {
+  node?.focus();
+}
+
+function BrowseJobs() {
   return (
-    <span className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-data-label font-semibold ${cfg.bg} ${cfg.text} border ${cfg.border}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
-    </span>
+    <Link to="/jobs" className="ap-btn ap-btn-primary">
+      Browse jobs <span aria-hidden="true" className="material-symbols-outlined">arrow_forward</span>
+    </Link>
   );
 }
 
-function SkeletonRow() {
+function EmptyInbox({ refresh }) {
   return (
-    <div className="flex items-center px-4 gap-3 min-h-[64px] py-3 border-b border-border-default last:border-0 animate-pulse md:grid md:grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] md:px-6 md:gap-4 md:min-h-0 md:h-row-height md:py-0">
-      <div className="flex-1 space-y-1.5 min-w-0">
-        <div className="h-3.5 bg-surface-container-high rounded w-40" />
-        <div className="h-2.5 bg-surface-container-high rounded w-24 md:hidden" />
+    <div className="ap-state">
+      <svg viewBox="0 0 140 104" width="140" height="104" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+        <path d="M15 87h110M28 87V57l13-13h58l13 13v30" fill="var(--c-s2)" />
+        <g transform="rotate(-12 67 55)">
+          <rect x="43" y="14" width="50" height="60" rx="4" fill="var(--c-surface)" />
+          <path d="M52 26h14" stroke="var(--signal)" strokeWidth="4" />
+          <path d="M52 35h32m-32 6h32m-32 6h18" />
+        </g>
+        <path d="M28 57h24l6 10h24l6-10h24v27q0 3-3 3H31q-3 0-3-3Z" fill="var(--c-surface)" />
+        <path d="M60 75h20v4H60Z" fill="var(--signal)" />
+        <path d="M99 15l5-6m1 13 9-2M27 32l-7-4" stroke="var(--signal)" strokeWidth="2.5" />
+      </svg>
+      <h2>No applications yet</h2>
+      <p>Track each application here and review a copy of what you sent.</p>
+      <div className="ap-empty-actions">
+        <BrowseJobs />
+        {refresh}
       </div>
-      <div className="hidden md:flex items-center gap-3">
-        <div className="w-7 h-7 rounded bg-surface-container-high flex-shrink-0" />
-        <div className="h-3 bg-surface-container-high rounded w-24" />
-      </div>
-      <div className="hidden md:block h-5 bg-surface-container-high rounded-full w-20" />
-      <div className="hidden md:block h-3 bg-surface-container-high rounded w-16 font-mono" />
-      <div className="h-5 bg-surface-container-high rounded-full w-20 flex-shrink-0" />
     </div>
   );
 }
 
-const AVATAR_COLORS = [
-  'bg-accent-light text-primary',
-  'bg-surface-container-high text-text-secondary',
-  'bg-score-mid-bg text-score-mid-text',
-  'bg-score-high-bg text-score-high-text',
-];
-
-export default function SeekerDashboard() {
-  const navigate = useNavigate();
-  const [apps, setApps] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [resumeProfile, setResumeProfile] = useState(() => getSavedProfile());
-
-  useEffect(() => {
-    api.applications.mine()
-      .then(({ applications }) => setApps(applications || []))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  const appliedCount = apps.filter(a => a.status === 'applied').length;
-  const reviewCount = apps.filter(a => a.status === 'reviewing').length;
-  const interviewCount = apps.filter(a => a.status === 'selected').length;
+function ApplicationRow({ application, onWithdraw }) {
+  const { jobs: job, applied_at: date, status, job_id: id } = application;
+  const company = job?.company || 'Company unavailable';
+  const title = job?.title || 'Role unavailable';
+  const pay = job?.available && formatSalary(job.salary_min, job.salary_max);
+  const Title = job?.available ? Link : 'span';
 
   return (
-    <div className="min-h-screen bg-page-bg">
-      <div className="max-w-[1280px] mx-auto px-4 md:px-margin-page pt-8 md:pt-10 pb-24 md:pb-20">
-
-        {/* Page header */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-8">
-          <div>
-            <h1 className="font-bold text-[26px] text-text-primary">My Applications</h1>
-            <div className="flex items-center gap-3 mt-2 text-body-sm text-text-secondary flex-wrap">
-              <span className="font-medium text-text-primary">{apps.length}</span>
-              <span className="text-text-muted">applied</span>
-              <span className="text-border-strong">·</span>
-              <span className="font-medium text-text-primary">{reviewCount}</span>
-              <span className="text-text-muted">in review</span>
-              <span className="text-border-strong">·</span>
-              <span className="font-medium text-text-primary">{interviewCount}</span>
-              <span className="text-text-muted">interviewing</span>
-            </div>
-          </div>
-          <Link to="/jobs"
-            className="flex items-center gap-1 text-body-sm font-medium text-primary hover:underline flex-shrink-0">
-            Browse Jobs
-            <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-          </Link>
+    <li className="ap-row">
+      <div className="ap-role">
+        <CompanyMark name={company} />
+        <div className="min-w-0">
+          <Title to={job?.available ? '/jobs/' + id : undefined} className="ap-title">{title}</Title>
+          <p>{company}{job?.location && <span className="ap-inline-place"> · {job.location}</span>}</p>
+          {pay && <p>{pay}</p>}
+          {!job?.available && <p>Listing unavailable</p>}
         </div>
+      </div>
+      <span className="ap-place">{job?.location || '—'}</span>
+      <StatusBadge status={status} />
+      <time dateTime={date} title={formatDateTime(date)}>
+        <span className="ap-date-label">Applied </span>{daysAgo(date)}
+      </time>
+      <SubmissionDialog application={application} onWithdraw={onWithdraw} />
+    </li>
+  );
+}
 
-        {/* AI Resume Section */}
-        <div className="mb-8">
-          {resumeProfile ? (
-            <div className="flex items-center gap-4 px-5 py-4 bg-score-high-bg border border-score-high-text/20 rounded-xl">
-              <div className="relative flex h-2.5 w-2.5 flex-shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-score-high-text opacity-75" />
-                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-score-high-text" />
-              </div>
-              <span className="material-symbols-outlined text-score-high-text text-[22px] flex-shrink-0">description</span>
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold text-body-base text-score-high-text">
-                  Resume active — {resumeProfile.skills?.length ?? 0} skills detected
-                </div>
-                <div className="text-body-sm text-text-secondary mt-0.5">
-                  AI match scores shown on all job listings. Re-upload anytime.
-                </div>
-              </div>
-              <Link to="/jobs"
-                className="flex items-center gap-1 text-body-sm font-medium text-primary hover:underline flex-shrink-0">
-                Browse matched jobs
-                <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-              </Link>
-            </div>
-          ) : (
-            <div className="bg-surface-card border border-border-default rounded-xl p-5">
-              <div className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.08em] mb-3">
-                AI Match — Upload Your Resume
-              </div>
-              <ResumeUpload compact onParsed={(p) => { setResumeProfile(p); }} />
-              <p className="text-body-sm text-text-muted mt-3">
-                Upload once to see AI match scores on every job listing. Stored locally, never shared.
-              </p>
-            </div>
+function Inbox({ applications, onWithdraw, loading, onRefresh }) {
+  const [query, setQuery] = useState('');
+  const [stage, setStage] = useState('');
+  const refresh = (
+    <button type="button" className="ap-btn ap-refresh" aria-label="Refresh" title="Refresh applications"
+      onClick={onRefresh} disabled={loading}>
+      <span aria-hidden="true" className="material-symbols-outlined">refresh</span>
+    </button>
+  );
+  if (!applications.length) return <EmptyInbox refresh={refresh} />;
+  const search = query.trim().toLowerCase();
+  const visible = applications.filter(({ status, jobs }) =>
+    (!stage || stage === status) &&
+    (!search || [jobs?.title, jobs?.company, jobs?.location].some(value => value?.toLowerCase().includes(search)))
+  );
+
+  return (
+    <>
+      <div className="ap-tools">
+        <label className="ap-search">
+          <span aria-hidden="true" className="material-symbols-outlined">search</span>
+          <input type="search" placeholder="Search" aria-label="Search by job, company or location"
+            maxLength={160} value={query} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <label className="ap-filter">
+          <select aria-label="Filter by status" value={stage} onChange={event => setStage(event.target.value)}>
+            <option value="">All statuses</option>
+            {Object.entries(stages).map(([key, name]) => (
+              <option key={key} value={key}>{name} ({applications.filter(item => item.status === key).length})</option>
+            ))}
+          </select>
+          <span aria-hidden="true" className="material-symbols-outlined">expand_more</span>
+        </label>
+        {refresh}
+      </div>
+      <p className="sr-only" role="status">{visible.length} results</p>
+      {visible.length > 0 ? (
+        <>
+          <div className="ap-row ap-head" aria-hidden="true">
+            <span>Role &amp; company</span>
+            <span className="ap-place">Location</span>
+            <span>Status</span>
+            <span>Applied</span>
+          </div>
+          <ul aria-label="Applications">
+            {visible.map(application => (
+              <ApplicationRow key={application.id} application={application} onWithdraw={onWithdraw} />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <div className="ap-state">
+          <h2>No matching applications</h2>
+          <button type="button" className="ap-btn" onClick={() => { setStage(''); setQuery(''); }}>Clear filters</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function SeekerDashboard() {
+  const { profile } = useAuth();
+  const [applications, setApplications] = useState(null);
+  const apps = applications ?? [];
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [withdrawn, setWithdrawn] = useState(null);
+  const withdrawnIds = useRef(new Set());
+
+  function handleWithdraw(id) {
+    // Ignore old snapshots returned by a refresh started before withdrawal.
+    withdrawnIds.current.add(id);
+    setApplications(current => current.filter(app => app.id !== id));
+    setWithdrawn(id);
+  }
+
+  function refresh() {
+    setError('');
+    setLoading(true);
+    setAttempt(n => n + 1);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    api.applications.mine()
+      .then(({ applications }) => {
+        if (!cancelled) setApplications(applications.filter(app => !withdrawnIds.current.has(app.id)));
+      })
+      .catch(err => { if (!cancelled) setError(err.message || 'Could not load applications.'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [attempt]);
+
+  const reviewCount = apps.filter(a => a.status === 'reviewing').length;
+  const selectedCount = apps.filter(a => a.status === 'selected').length;
+
+  return (
+    <div className="ap-page">
+      <div className="ap-dashboard hx-wrap">
+        <header className="ap-page-heading">
+          <h1>My Applications</h1>
+          {apps.length > 0 && (
+            <p className="ap-counts">
+              <span><strong>{apps.length}</strong> total</span>
+              <span><strong>{reviewCount}</strong> in review</span>
+              <span><strong>{selectedCount}</strong> selected</span>
+            </p>
           )}
-        </div>
-
-        {/* Applications Table */}
-        {loading ? (
-          <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
-            {/* Table header skeleton */}
-            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
-              {['ROLE', 'COMPANY', 'STAGE', 'APPLIED', ''].map((h, i) => (
-                <span key={i} className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.06em]">{h}</span>
-              ))}
-            </div>
-            {Array.from({ length: 4 }).map((_, i) => <SkeletonRow key={i} />)}
-          </div>
-        ) : apps.length === 0 ? (
-          <div className="bg-surface-card border border-border-default rounded-xl flex flex-col items-center justify-center py-20 gap-4">
-            <p className="text-body-base text-text-secondary">You haven't applied to anything yet.</p>
-            <p className="text-body-sm text-text-muted">Start exploring open roles and submit your first application.</p>
-            <Link to="/jobs"
-              className="h-10 px-5 bg-primary-container text-white font-semibold text-[14px] rounded-lg hover:opacity-90 active:scale-[0.98] transition-all inline-flex items-center gap-2">
-              Browse roles →
-            </Link>
-          </div>
-        ) : (
-          <div className="bg-surface-card border border-border-default rounded-xl overflow-hidden">
-            {/* Column headers */}
-            <div className="hidden md:grid grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] h-8 bg-surface-container-low border-b border-border-default px-6 gap-4 items-center">
-              {['ROLE', 'COMPANY', 'STAGE', 'APPLIED', ''].map((h, i) => (
-                <span key={i} className="font-mono text-[11px] font-semibold text-text-muted uppercase tracking-[0.06em]">{h}</span>
-              ))}
-            </div>
-
-            <div className="divide-y divide-border-default">
-              {apps.map(a => {
-                const initial = a.jobs?.company?.[0]?.toUpperCase() || '?';
-                const colorCls = AVATAR_COLORS[initial.charCodeAt(0) % AVATAR_COLORS.length];
-                return (
-                  <div key={a.id} onClick={() => navigate(`/jobs/${a.job_id}`)}
-                    className="flex items-center px-4 gap-3 min-h-[64px] py-3 hover:bg-surface-container-low transition-colors cursor-pointer group md:grid md:grid-cols-[minmax(0,2fr)_1.5fr_1fr_1fr_auto] md:px-6 md:gap-4 md:min-h-0 md:h-row-height md:py-0">
-                    {/* Role — flex-1 on mobile */}
-                    <div className="flex-1 min-w-0">
-                      <div className="font-medium text-[14px] text-text-primary group-hover:text-primary transition-colors truncate">
-                        {a.jobs?.title}
-                      </div>
-                      <div className="text-[12px] text-text-secondary truncate">
-                        {a.jobs?.company}{a.jobs?.location ? ` · ${a.jobs?.location}` : ''}
-                      </div>
-                    </div>
-                    {/* Company — desktop only */}
-                    <div className="hidden md:flex items-center gap-3">
-                      <div className={`w-7 h-7 flex items-center justify-center font-bold text-[11px] rounded border border-border-default flex-shrink-0 ${colorCls}`}>
-                        {initial}
-                      </div>
-                      <span className="text-body-sm text-text-secondary truncate">{a.jobs?.company}</span>
-                    </div>
-                    {/* Stage — always visible, flex-shrink-0 on mobile */}
-                    <div className="flex-shrink-0"><StagePill status={a.status} /></div>
-                    {/* Applied — desktop only */}
-                    <div className="hidden md:block font-mono text-[12px] text-text-muted">{daysAgo(a.applied_at)}</div>
-                    {/* Action — desktop only */}
-                    <div className="hidden md:block">
-                      <span className="text-body-sm font-medium text-primary flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        View <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          {apps.length > 0 && <BrowseJobs />}
+        </header>
+        {profile.email_verified !== true && (
+          <aside className="ap-verify">
+            <p>Confirm your email to compare skills, apply for jobs, report a listing and receive status updates.</p>
+            <Link to="/verify-email" className="ap-btn">Verify email</Link>
+          </aside>
         )}
+        <div className={profile.email_verified === true ? 'ap-layout' : undefined}>
+          <div className="min-w-0">
+            {withdrawn && (
+              <p key={withdrawn} role="status" tabIndex={-1} ref={focusNotice} className="ap-withdrawn">
+                Application withdrawn. Your submission has been deleted.
+              </p>
+            )}
+            <div className="ap-inbox">
+              {applications !== null ? (
+                <>
+                  <span className="sr-only" role="status">
+                    {loading ? 'Refreshing applications…' : attempt > 0 && !error ? 'Applications refreshed.' : ''}
+                  </span>
+                  {error && <p className="ap-refresh-error" role="alert">Showing previous results. {error}</p>}
+                  <Inbox applications={apps} onWithdraw={handleWithdraw} loading={loading} onRefresh={refresh} />
+                </>
+              ) : loading ? (
+                <div role="status">
+                  <span className="sr-only">Loading applications…</span>
+                  {[1, 2, 3, 4].map(i => <div key={i} className="ap-loading" />)}
+                </div>
+              ) : (
+                <div className="ap-state">
+                  <p role="alert">{error}</p>
+                  <button type="button" className="ap-btn" onClick={refresh}>Try again</button>
+                </div>
+              )}
+            </div>
+          </div>
+          {profile.email_verified === true && <ResumeUpload />}
+        </div>
       </div>
-
       <Footer />
-
-      {/* Mobile bottom tab bar */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-surface-container-lowest border-t border-border-default flex z-50">
-        {[
-          { icon: 'work', label: 'Jobs', to: '/jobs' },
-          { icon: 'mail', label: 'Messages', to: '/dashboard' },
-          { icon: 'analytics', label: 'Analytics', to: '/dashboard' },
-          { icon: 'account_circle', label: 'Profile', to: '/dashboard' },
-        ].map(tab => (
-          <Link key={tab.label} to={tab.to}
-            className="flex-1 flex flex-col items-center justify-center py-3 gap-0.5 text-text-secondary hover:text-primary transition-colors">
-            <span className="material-symbols-outlined text-[22px]">{tab.icon}</span>
-            <span className="text-[10px] font-medium">{tab.label}</span>
-          </Link>
-        ))}
-      </div>
     </div>
   );
 }
