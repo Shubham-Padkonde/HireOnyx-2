@@ -4,6 +4,8 @@ Registration, password changes and password recovery check the entire proposed p
 
 For screening, HireOnyx normalizes a copy using Unicode NFKC, trims the outer whitespace, then lowercases it. The original and normalized strings must each have at least 15 Unicode code points. The existing 72-byte UTF-8 limit still applies to the original. The original bytes go to bcrypt unchanged. A separate SHA-256 lookup checks the normalized copy in memory. No password or lookup hash goes to a service or log.
 
+The runtime loads the bundled and supplemental identifiers into a sorted binary list. It clears the temporary lookup buffer after each comparison, including a match. This does not erase the input string from JavaScript memory. Only the offline list builder writes hexadecimal identifiers. A database regression checks the bcrypt cost and verifies the original bytes after a password change.
+
 ## Coverage and limits
 
 The snapshot comes from [Django 6.0's common-password list](https://github.com/django/django/blob/36b5f39d9372147f0e758f590e35ee2b2bc317dd/django/contrib/auth/common-passwords.txt.gz). Django [credits Royce Williams](https://docs.djangoproject.com/en/6.0/topics/auth/passwords/#django.contrib.auth.password_validation.CommonPasswordValidator) for the list. Of 19,640 source entries, 19,592 are already excluded by the normalized length check. The bundled file holds the 48 remaining digests. This is a common-password baseline. It cannot detect every compromised password or guarantee a password is unique.

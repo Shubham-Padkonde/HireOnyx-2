@@ -2,6 +2,17 @@ const { seedCompany } = require('./onboarding-fixtures');
 const assert = require('node:assert/strict');
 const { integration, signup, request, pool } = require('./helpers');
 
+integration('job filters never accept account, contact or sign-in data as URL fields', async () => {
+  const seeker = await signup();
+  for (const path of ['/api/jobs', '/api/jobs/shortlist']) {
+    for (const key of ['email', 'password', 'token', 'seeker_id', 'userId', 'constructor']) {
+      const result = await request(path + '?location=Pune&' + key + '=private-example', { token: seeker.token });
+      assert.equal(result.status, 400, key);
+      assert.doesNotMatch(JSON.stringify(result.body), /private-example/);
+    }
+  }
+});
+
 integration('city badges and searches count exactly the same public jobs across aliases and review states', async () => {
   const path = '/api/jobs/locations';
   const empty = { Bengaluru: 0, Pune: 0, Mumbai: 0, Hyderabad: 0, Delhi: 0, Chennai: 0, Kolkata: 0, Remote: 0 };

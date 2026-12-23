@@ -44,6 +44,20 @@ test('a trusted local supplement extends the bundled list and malformed files fa
   assert.equal(loadPasswordScreening()(phrase), false);
 });
 
+test('unsorted and duplicate screening identifiers still match, including Unicode entries', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'screening-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'supplement');
+  const phrases = Array.from({ length: 80 }, (_, i) => 'fictional test phrase पुणे ' + i);
+  const keys = phrases.map(value => createHash('sha256').update(value).digest('hex'));
+  writeFileSync(file, [...keys, keys[0]].join('\n'));
+  const blocked = loadPasswordScreening(file);
+  for (const phrase of phrases) {
+    assert.equal(blocked(phrase), true);
+    assert.equal(blocked(phrase + '!'), false);
+  }
+});
+
 integration('sign-up, change and recovery reject common passwords without consuming a reset code', async t => {
   const rejected = response => {
     assert.equal(response.status, 400);
@@ -81,6 +95,9 @@ integration('screening preserves legacy sign-in and the exact bytes of accepted 
   const replacement = '  Fictional Phrase With Spaces  ';
   const changed = await post('password', { currentPassword: common, newPassword: replacement }, session.body.token);
   assert.equal(changed.status, 200);
+  const { rows: [account] } = await pool.query('SELECT password_hash FROM users WHERE id=$1', [user.profile.id]);
+  assert.ok(bcrypt.getRounds(account.password_hash) >= 12);
+  assert.ok(await bcrypt.compare(replacement, account.password_hash));
   assert.equal((await login(replacement.trim())).status, 401);
   assert.equal((await login(replacement)).status, 200);
 });

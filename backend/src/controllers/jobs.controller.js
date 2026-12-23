@@ -70,9 +70,15 @@ const publicFilters = {
 };
 const seekerFilters = { ...publicFilters, view: value => ['all', 'saved'].includes(value) };
 
-function validFilters(query, rules) {
-  return Object.entries(query).every(([name, value]) =>
-    typeof value === 'string' && Object.hasOwn(rules, name) && rules[name](value));
+// URLs describe the advertised position only. Build a fresh set of listing
+// filters, separate from the account ID supplied by the authenticated route.
+function parseFilters(input, rules) {
+  const filters = Object.create(null);
+  for (const [name, value] of Object.entries(input)) {
+    if (!Object.hasOwn(rules, name) || typeof value !== 'string' || !rules[name](value)) return null;
+    filters[name] = value;
+  }
+  return filters;
 }
 
 function listingValues(query, seekerId) {
@@ -88,8 +94,8 @@ function listingValues(query, seekerId) {
 }
 
 async function list(req, res, seekerId) {
-  const query = req.query;
-  if (!validFilters(query, seekerId ? seekerFilters : publicFilters)) {
+  const query = parseFilters(req.query, seekerId ? seekerFilters : publicFilters);
+  if (!query) {
     return failure(res, 400, 'Invalid job filters or page size.');
   }
   const { sort, view, match } = query;
