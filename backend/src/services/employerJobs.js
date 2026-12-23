@@ -55,7 +55,8 @@ const roles = [
 // Filter separately so native pagination and the candidate's saved total remain
 // stable. The web app constructs the link on a fixed host from two opaque parts.
 function employerJobs(query, locations, now = Date.now()) {
-  if (!(now >= start && now < expires) || query.minSalary || query.sort === 'salary') return [];
+  // Sorting must not remove roles. Exclude undisclosed pay only for a minimum.
+  if (!(now >= start && now < expires) || query.minSalary) return [];
   const search = (query.search || '').trim().toLowerCase();
   const words = query.match === 'all' ? search.split(/\s+/u) : [search];
   const types = query.types ? query.types.split(',') : [];

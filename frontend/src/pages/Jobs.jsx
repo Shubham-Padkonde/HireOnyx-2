@@ -239,7 +239,7 @@ export default function Jobs() {
           </p>
         ) : !total && savedOnly ? (
           <div className="hx-none"><h2>{hasCriteria ? 'No saved jobs match these filters.' : 'No saved jobs are open right now.'}</h2>
-            <p>{hasCriteria ? 'Remove a filter or try another keyword.' : 'Save open roles with the bookmark button to find them here.'}</p>
+            <p>{hasCriteria ? 'Remove a filter or try another keyword.' : response.employer_total ? 'Only jobs that accept applications on HireOnyx can be saved.' : 'Save open roles with the bookmark button to find them here.'}</p>
             <div>
               {hasCriteria && <button className="hx-action" onClick={resetFilters}>Clear filters</button>}
               <button className={hasCriteria ? 'hx-how' : 'hx-action'} onClick={() => setParams({}, {replace:true})}>Browse all jobs</button>

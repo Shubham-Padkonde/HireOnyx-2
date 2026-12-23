@@ -37,6 +37,6 @@ test('filter links by city aliases, role, keywords, employment type and known pa
   assert.equal(list({role:'data'})[0].company, 'AlphaSense India');
   assert.deepEqual(list({search:'%'}), []);
   assert.deepEqual(list({minSalary:'1'}), []);
-  assert.deepEqual(list({sort:'salary'}), []);
+  assert.deepEqual(list({sort:'salary'}), list());
   assert.deepEqual(list({types:'internship'}, ['pune']), []);
 });

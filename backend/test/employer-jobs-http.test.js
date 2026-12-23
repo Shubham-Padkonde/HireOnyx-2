@@ -33,4 +33,5 @@ integration('the optional directory respects native pagination, city totals, sav
   assert.equal(saved.employer_total, 9);
   assert.equal((await get(owner, '/jobs/mine')).jobs.length, 2);
   assert.equal((await get(null, '/jobs?minSalary=5000')).employer_total, 0);
+  assert.equal((await get(null, '/jobs?sort=salary')).employer_total, 9);
 });
