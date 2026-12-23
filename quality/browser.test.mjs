@@ -235,16 +235,22 @@ for (const [width, height, dark] of viewports) {
     if (process.env.QA_DARK === '1') {
       const primary = page.locator('.hx-search button[type="submit"]');
       const track = mode.locator('.theme-track');
+      // The release transition can outlive a change in the motion preference.
+      // Wait for each phase to settle before measuring the next position.
+      const settledPosition = async () => {
+        await primary.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+        return primary.boundingBox();
+      };
       for (const motion of ['no-preference', 'reduce']) {
         await page.emulateMedia({ reducedMotion: motion });
         await primary.hover();
-        const original = await primary.boundingBox();
+        const original = await settledPosition();
         await page.mouse.down();
-        await primary.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
-        const pressed = await primary.boundingBox();
+        const pressed = await settledPosition();
         assert.equal(pressed.y - original.y, motion === 'reduce' ? 0 : 3);
         await page.mouse.move(1, 1);
         await page.mouse.up();
+        assert.equal((await settledPosition()).y, original.y);
       }
       await page.emulateMedia({ forcedColors: 'active' });
       assert.notEqual(await track.evaluate(el => getComputedStyle(el).outlineStyle), 'none');

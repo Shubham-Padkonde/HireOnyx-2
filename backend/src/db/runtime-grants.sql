@@ -40,6 +40,13 @@
 BEGIN;
 DO $$
 BEGIN
+  -- Match the incremental saved-jobs upgrade. Grants are additive, so
+  -- granting only the two IDs below cannot remove an existing broad grant.
+  IF has_any_column_privilege('hireonyx_runtime', 'saved_jobs', 'UPDATE')
+     OR has_column_privilege('hireonyx_runtime', 'saved_jobs', 'created_at', 'INSERT')
+     OR has_table_privilege('hireonyx_runtime', 'saved_jobs', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'Check saved job runtime permissions';
+  END IF;
   IF has_schema_privilege('hireonyx_runtime', current_schema(), 'CREATE')
      OR has_any_column_privilege('hireonyx_runtime', 'reviewers', 'INSERT')
      OR has_column_privilege('hireonyx_runtime', 'reviewers', 'user_id', 'UPDATE')

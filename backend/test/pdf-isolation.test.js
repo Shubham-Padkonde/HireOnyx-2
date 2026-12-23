@@ -49,6 +49,10 @@ test('strict startup rejects missing tools, missing kernel policy or relaxed res
     return;
   }
   assert.throws(() => require(control), /isolation failed/);
+  // The launcher exits 78 when any write or network denial probe fails.
+  // Even an otherwise valid resource report must not admit that worker.
+  spawn.mock.mockImplementation(() => ({ status: 78, stdout: status }));
+  assert.throws(() => require(control), /isolation failed/);
   for (const stdout of ['', status.replace('Seccomp:  2', 'Seccomp:  0'),
     status.replace('NoNewPrivs:   1', 'NoNewPrivs:   0'),
     status.replace('64   64', '64   unlimited'), status.replaceAll('805306368', '805306369'),

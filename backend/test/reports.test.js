@@ -12,6 +12,7 @@ integration('Reports omit reporter identity, require independent decisions and n
   await get(reporter, '/review/reports', 403);
   for (const bad of [
     { category: 'unknown' }, { details: 'x'.repeat(1001) }, { details: 'contact@example.test' },
+    { details: 'a@b' }, { details: 'x'.repeat(998) + '@y' }, { details: '123 456 789' },
     { job_id: 'abc' }, { seeker_id: other.profile.id }, { status: 'dismissed' },
     ...[undefined, null, 0, -1, 1.5, 2147483648, '1', true].map(revision => ({ revision })),
   ]) await call(reporter, 'POST', '/reports', { job_id: id, revision: 1, category: 'other', ...bad }, 400);

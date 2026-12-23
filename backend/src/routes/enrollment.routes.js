@@ -37,9 +37,10 @@ module.exports = function enrollmentRoutes({ initial }) {
     // Check previous unlocks in a fresh snapshot after acquiring these locks.
     return (await withCodeAccount(
       `SELECT u.id,u.email,u.session_version FROM users u JOIN reviewers r ON r.user_id=u.id
+       JOIN profiles p ON p.id=u.id AND p.email=u.email AND p.role='seeker'
        WHERE u.id=$1 AND u.email=$2 AND u.session_version=$3 AND u.disabled_at IS NULL
        AND (NOT $4::boolean OR u.verified_email=u.email)
-       FOR UPDATE OF u FOR SHARE OF r`,
+       FOR UPDATE OF u FOR SHARE OF r, p`,
       [admin.id, admin.email, req.sessionVersion, initial],
       async (db, account) => await enrolled(db, account.id) ? closed : action(db, account, admin)
     )) ?? closed;

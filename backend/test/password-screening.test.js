@@ -6,7 +6,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const bcrypt = require('bcryptjs');
 const { integration, app, request, signup, signupProof, pool } = require('./helpers');
-const { passwordError } = require('../src/controllers/auth.controller');
+const { passwordError, rounds } = require('../src/controllers/auth.controller');
 const { loadPasswordScreening, normalizeForScreening } = require('../src/services/passwordScreening');
 const { requestReset } = require('../src/services/passwordRecovery');
 
@@ -74,7 +74,7 @@ integration('sign-up, change and recovery reject common passwords without consum
 integration('screening preserves legacy sign-in and the exact bytes of accepted new passwords', async () => {
   const user = await signup();
   await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2',
-    [await bcrypt.hash(common, 4), user.profile.id]);
+    [await bcrypt.hash(common, rounds), user.profile.id]);
   const login = password => post('login', { email: user.profile.email, password });
   const session = await login(common);
   assert.equal(session.status, 200);

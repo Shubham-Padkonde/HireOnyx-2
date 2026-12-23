@@ -10,8 +10,9 @@ exports.create = async (req, res) => {
   if (!Number.isInteger(revision) || revision < 1 || revision > 2147483647) {
     return failure(res, 400, 'Open the current job listing before submitting a report.');
   }
+  // One non-space character on each side of @ suffices for a partial match.
   if (!isText(details, 1000, { optional: true, multiline: true }) ||
-      /\S+@\S+|\d(?:[ ().+-]*\d){8}/u.test(details)) {
+      /\S@\S|\d(?:[ ().+-]*\d){8}/u.test(details)) {
     return failure(res, 400, 'Use up to 1,000 characters and remove contact details before reporting.');
   }
   try {

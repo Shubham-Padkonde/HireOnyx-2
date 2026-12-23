@@ -48,6 +48,15 @@ function credentials(next = password, confirm = next) {
   fill('Confirm new password', confirm);
 }
 
+function submitRecovery(action) {
+  fill('Email address', email);
+  if (action === 'Reset password') {
+    fireEvent.click(button('I already have a code'));
+    credentials();
+  }
+  fireEvent.click(button(action));
+}
+
 afterEach(() => {
   cleanup();
   clearToken();
@@ -198,4 +207,42 @@ test('a lost response allows checking an existing code or signing in without rep
   expect(screen.getByRole('alert').textContent).toMatch(/signing in with your new password/);
   expect(link('Back to sign in').getAttribute('href')).toBe('/login');
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test.each([
+  ['Send reset code', '/api/auth/forgot-password'],
+  ['Reset password', '/api/auth/reset-password'],
+])('leaving during %s aborts the request and ignores a late reply', async (action, path) => {
+  show();
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  submitRecovery(action);
+  const [url, options] = fetch.mock.calls[0];
+  expect(new URL(url).pathname).toBe(path);
+  expect(options.method).toBe('POST');
+  expect(options.signal.aborted).toBe(false);
+  fireEvent.click(link('Back to sign in'));
+  await screen.findByLabelText('Password');
+  expect(options.signal.aborted).toBe(true);
+  // The server may already have handled the POST. Never replay it on return.
+  await act(async () => pending.resolve(ok()));
+  expect(field('Password').value).toBe('');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+test.each(['Send reset code', 'Reset password'])('leaving before readiness prevents %s from being sent', async action => {
+  show();
+  vi.stubEnv('VITE_BACKEND_URL', 'https://recovery-' + (action === 'Reset password' ? 'reset' : 'code') + '.onrender.com');
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  submitRecovery(action);
+  const [url, options] = fetch.mock.calls[0];
+  expect(new URL(url).pathname).toBe('/api/health');
+  expect(options.body).toBeUndefined();
+  fireEvent.click(link('Back to sign in'));
+  await screen.findByLabelText('Password');
+  expect(options.signal.aborted).toBe(true);
+  await act(async () => pending.resolve(Response.json({ status: 'ok' })));
+  expect(fetch).toHaveBeenCalledOnce();
 });

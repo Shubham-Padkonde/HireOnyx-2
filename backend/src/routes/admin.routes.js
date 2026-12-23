@@ -1,7 +1,7 @@
 const { randomBytes } = require('node:crypto');
 const router = require('express').Router();
 const pool = require('../db/pool');
-const { authenticator, digest, requireAdmin } = require('../middleware/admin.middleware');
+const { authenticator, digest, reviewerGrant, requireAdmin } = require('../middleware/admin.middleware');
 const { onlyFields, failure } = require('../controllers/review.validation');
 
 const { stagingAdmin, isInvited } = require('../services/stagingAdmin');
@@ -35,12 +35,10 @@ router.post('/unlock', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const grant = await client.query(
-      `SELECT r.user_id FROM reviewers r JOIN users u ON u.id=r.user_id
-         WHERE r.user_id=$1 AND u.disabled_at IS NULL AND u.session_version=$2 FOR SHARE`,
-      [id, req.sessionVersion]
-    );
-    if (!grant.rowCount) {
+    const grant = await reviewerGrant(client, req, {
+      dedicated: !!invitation || designated, session: false, lock: true,
+    });
+    if (!grant) {
       await client.query('ROLLBACK');
       return failure(res, 403, 'Administrator access required.');
     }

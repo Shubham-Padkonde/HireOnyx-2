@@ -25,6 +25,28 @@ function authenticator(userId) {
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 
+// Recheck the production grant requirements inside the same transaction as
+// unlock or moderation. A change may have committed since requireAuth ran.
+// Only manually provisioned local reviewers may also be recruiters.
+async function reviewerGrant(client, req, { dedicated, session, lock }) {
+  const values = [req.user.id, req.sessionVersion, req.user.email, req.user.role,
+    process.env.NODE_ENV === 'production' || dedicated];
+  if (session) values.push(req.loginId, req.adminDigest);
+  const { rows: [grant] } = await client.query(
+    `SELECT r.user_id${session ? ', s.expires_at' : ''}
+       FROM reviewers r
+       JOIN users u ON u.id = r.user_id
+       JOIN profiles p ON p.id = u.id
+       ${session ? 'JOIN admin_sessions s ON s.user_id = r.user_id' : ''}
+      WHERE r.user_id = $1 AND u.session_version = $2 AND u.disabled_at IS NULL
+        AND u.email = $3 AND p.email = u.email AND p.role = $4
+        AND (NOT $5::boolean OR (p.role = 'seeker' AND u.verified_email = u.email))
+      ${session ? 'AND s.login_id = $6 AND s.token_digest = $7 AND s.expires_at > clock_timestamp()' : ''}
+      ${lock ? 'FOR SHARE' : ''}`, values
+  );
+  return grant;
+}
+
 async function checkReviewer(client, req, lock) {
   if (!req.user.is_reviewer || !req.adminDigest || !authenticator(req.user.id)) return false;
   const invitation = stagingAdmin();
@@ -32,16 +54,9 @@ async function checkReviewer(client, req, lock) {
   const initial = initialReviewer();
   if (initial?.id === req.user.id && (!req.user.email_verified || req.user.role !== 'seeker' ||
       (initial.email && initial.email !== req.user.email))) return false;
-  const { rows: [grant] } = await client.query(
-    `SELECT s.expires_at FROM reviewers r
-       JOIN admin_sessions s USING (user_id)
-       JOIN users u ON u.id = r.user_id
-      WHERE r.user_id = $1 AND s.login_id = $2 AND s.token_digest = $3
-        AND u.session_version = $4 AND u.disabled_at IS NULL
-        AND s.expires_at > clock_timestamp()
-      ${lock ? 'FOR SHARE OF r, s, u' : ''}`,
-    [req.user.id, req.loginId, req.adminDigest, req.sessionVersion]
-  );
+  const grant = await reviewerGrant(client, req, {
+    dedicated: !!invitation || initial?.id === req.user.id, session: true, lock,
+  });
   // A row lock may have waited past either deadline.
   const now = Date.now();
   return Boolean(grant && grant.expires_at.getTime() > now && req.expiresAt * 1000 > now);
@@ -58,4 +73,4 @@ async function requireAdmin(req, res, next) {
   return next();
 }
 
-module.exports = { authenticator, digest, lockReviewer, requireAdmin };
+module.exports = { authenticator, digest, reviewerGrant, lockReviewer, requireAdmin };

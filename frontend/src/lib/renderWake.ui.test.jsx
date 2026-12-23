@@ -106,6 +106,30 @@ test('health traffic is bounded and failed readiness does not send the sign-in f
   expect(fetch.mock.calls.every(([url]) => url === base + '/api/health')).toBe(true);
 });
 
+test('a login sent just before the readiness deadline has its own response window', async () => {
+  const wake = new AbortController();
+  const reply = new AbortController();
+  const nativeTimeout = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    if (ms === 120_000) return wake.signal;
+    if (ms === 30_000) return reply.signal;
+    return nativeTimeout(ms);
+  });
+  const body = Promise.withResolvers();
+  fetch.mockResolvedValueOnce(ready()).mockReturnValueOnce(body.promise);
+  const result = request('/api/auth/login', { method: 'POST', auth: false, body: {} });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch.mock.calls.map(([url]) => url.slice(base.length))).toEqual(['/api/health', '/api/auth/login']);
+  const login = fetch.mock.calls[1][1];
+  wake.abort();
+  expect(login.signal.aborted).toBe(false);
+  reply.abort();
+  expect(login.signal.aborted).toBe(true);
+  body.reject(new DOMException('Timed out', 'TimeoutError'));
+  await expect(result).rejects.toMatchObject({ outcomeUnknown: true, message: expect.stringContaining('timed out') });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 test('a warm API requires no extra check until a period of inactivity', async () => {
   fetch.mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok()).mockResolvedValueOnce(ready()).mockResolvedValueOnce(ok());
   await read();

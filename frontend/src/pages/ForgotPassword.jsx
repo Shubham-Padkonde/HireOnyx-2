@@ -1,4 +1,5 @@
 import { useResendTimer } from '../lib/useResendTimer';
+import { useAuthRequest } from '../lib/useAuthRequest';
 import { AuthLayout, PasswordField, PasswordHint } from '../components/auth/AuthFrame';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
@@ -12,6 +13,7 @@ const mailbox = value => value.trim().toLowerCase();
 
 export default function ForgotPassword() {
   const { profile } = useAuth();
+  const beginRequest = useAuthRequest();
   const { state } = useLocation();
   const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
   const setup = staging && state?.setup === true;
@@ -51,12 +53,17 @@ export default function ForgotPassword() {
     if (busy || remaining) return;
     setError('');
     setBusy('send');
+    const signal = beginRequest();
     try {
-      await request('/api/auth/forgot-password', { method: 'POST', auth: false, body: { email: email.trim() } });
+      await request('/api/auth/forgot-password', {
+        method: 'POST', auth: false, signal, body: { email: email.trim() },
+      });
+      if (signal.aborted) return;
       rememberRequest();
       if (codeInput.current) codeInput.current.value = '';
       setStep('reset');
     } catch (err) {
+      if (signal.aborted) return;
       if (err.outcomeUnknown) {
         rememberRequest();
         setStep('reset');
@@ -65,7 +72,7 @@ export default function ForgotPassword() {
       }
       setError(err.message || 'Unable to request a reset code. Please try again.');
     } finally {
-      setBusy('');
+      if (!signal.aborted) setBusy('');
     }
   }
 
@@ -95,15 +102,18 @@ export default function ForgotPassword() {
 
     setError('');
     setBusy('reset');
+    const signal = beginRequest();
     try {
       await request('/api/auth/reset-password', {
-        method: 'POST', auth: false, body: { email: email.trim(), code, newPassword },
+        method: 'POST', auth: false, signal, body: { email: email.trim(), code, newPassword },
       });
+      if (signal.aborted) return;
       setEmail('');
       deadlines.current.clear();
       startCooldown(0);
       setStep('complete');
     } catch (err) {
+      if (signal.aborted) return;
       if (err.outcomeUnknown) {
         setError('We couldn’t confirm the password change. Try signing in with your new password before requesting another code.');
         return;
@@ -111,7 +121,7 @@ export default function ForgotPassword() {
       setError(err.message || 'Unable to reset your password. Please try again.');
       codeInput.current?.select();
     } finally {
-      setBusy('');
+      if (!signal.aborted) setBusy('');
     }
   }
 

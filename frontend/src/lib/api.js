@@ -33,14 +33,21 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   const multipart = body instanceof FormData;
   if (body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
   const render = isRender(base);
-  const deadline = AbortSignal.timeout(timeout ?? (render ? 120_000 : 40_000));
+  let deadline = AbortSignal.timeout(timeout ?? (render ? 120_000 : 40_000));
   const active = signal ? AbortSignal.any([deadline, signal]) : deadline;
   let res, json, file, transportError, sent = false;
   const send = () => {
     // Allow the full cold-start budget before sending credentials, but bound
     // the login itself (including a stalled body after receiving the cookie).
-    const sending = path === '/api/auth/login'
-      ? AbortSignal.any([active, AbortSignal.timeout(30_000)]) : active;
+    let sending = active;
+    if (path === '/api/auth/login') {
+      active.throwIfAborted();
+      // A slow wake-up must not use up the response time for the single POST.
+      // Keep any explicit caller deadline and always respect navigation.
+      deadline = AbortSignal.timeout(30_000);
+      const parent = timeout === undefined ? signal : active;
+      sending = parent ? AbortSignal.any([parent, deadline]) : deadline;
+    }
     sent = true;
     return fetch(base + path, {
       method, headers, credentials: tab ? 'include' : 'omit', redirect: 'error', cache: 'no-store',

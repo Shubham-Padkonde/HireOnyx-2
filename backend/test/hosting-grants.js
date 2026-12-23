@@ -36,7 +36,8 @@ test('saved-job upgrade creates restricted storage, preserves saves on replay an
   });
 });
 
-test('readiness requires the saved-job grants independently and recovers after regrant', async () => {
+test('readiness checks missing and excess saved-job grants and recovers after correction', async () => {
+  const grants = readFileSync(join(__dirname, '../src/db/runtime-grants.sql'), 'utf8');
   await disposableDatabase({
     seed: async db => db,
     async verify(_root, owner) {
@@ -50,6 +51,25 @@ test('readiness requires the saved-job grants independently and recovers after r
           await owner.query('REVOKE ' + grant + ' ON saved_jobs FROM hireonyx_runtime');
           await assert.rejects(checkRuntime(pool), /restricted API login/, grant);
           await owner.query('GRANT ' + grant + ' ON saved_jobs TO hireonyx_runtime');
+          await checkRuntime(pool);
+        }
+        // Check the inherited role and the actual login. A direct table-wide
+        // INSERT also permits supplying the database-managed timestamp.
+        for (const [role, grant] of [
+          ['hireonyx_runtime', 'UPDATE (job_id)'],
+          ['hireonyx_runtime', 'INSERT (created_at)'],
+          ['hireonyx_runtime', 'TRUNCATE'],
+          ['hireonyx_api', 'INSERT'],
+          ['hireonyx_api', 'UPDATE'],
+        ]) {
+          const target = grant + ' ON saved_jobs';
+          await owner.query('GRANT ' + target + ' TO ' + role);
+          await assert.rejects(checkRuntime(pool), /restricted API login/, grant);
+          if (role === 'hireonyx_runtime') {
+            await assert.rejects(owner.query(grants), /Check saved job runtime permissions/, grant);
+            await owner.query('ROLLBACK');
+          }
+          await owner.query('REVOKE ' + target + ' FROM ' + role);
           await checkRuntime(pool);
         }
       } finally {

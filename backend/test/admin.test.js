@@ -102,3 +102,47 @@ integration('suspension revokes every company, listing and session and never sil
   const { body } = await request('/api/review/account-events', { token: reviewer.token });
   assert.deepEqual(body.events.map(event => event.action), ['enabled', 'disabled']);
 });
+
+integration('production requires a dedicated verified reviewer at unlock and at the decision lock', async t => {
+  const { lockReviewer, digest } = require('../src/middleware/admin.middleware');
+  const admin = await signup();
+  const id = admin.profile.id;
+  const auth = await provision(admin);
+  const previous = process.env.NODE_ENV;
+  t.after(() => { process.env.NODE_ENV = previous; });
+  process.env.NODE_ENV = 'production';
+
+  await pool.query('UPDATE users SET verified_email=NULL WHERE id=$1', [id]);
+  assert.equal((await unlock(admin, auth.generate())).status, 403);
+  await pool.query('UPDATE users SET verified_email=email WHERE id=$1', [id]);
+  const unlocked = await unlock(admin, auth.generate());
+  assert.equal(unlocked.status, 200);
+  const token = unlocked.body.adminToken;
+  assert.equal((await get(admin, token)).status, 200);
+
+  // Keep the request snapshot from before each change to exercise the
+  // second authorization check, not just the initial HTTP middleware.
+  const { rows: [session] } = await pool.query('SELECT login_id FROM admin_sessions WHERE user_id=$1', [id]);
+  const req = {
+    user: { ...admin.profile, is_reviewer: true }, adminDigest: digest(token),
+    loginId: session.login_id, sessionVersion: 0, expiresAt: Math.floor(Date.now() / 1000) + 600,
+  };
+  assert.equal(await lockReviewer(pool, req), true);
+  for (const update of [
+    'UPDATE users SET verified_email=NULL WHERE id=$1',
+    "UPDATE profiles SET role='recruiter' WHERE id=$1",
+    "UPDATE profiles SET email='changed@example.test' WHERE id=$1",
+  ]) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(update, [id]);
+      assert.equal(await lockReviewer(client, req), false);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  }
+  await pool.query("UPDATE profiles SET role='recruiter' WHERE id=$1", [id]);
+  assert.equal((await get(admin, token)).status, 403);
+});

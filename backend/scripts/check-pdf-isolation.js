@@ -18,7 +18,7 @@ async function verify() {
   for (const bytes of [output, scan]) {
     if ((bytes.toString('latin1').match(/\/Subtype \/Image\b/g) ?? []).length !== 5) throw new Error();
   }
-  console.log('Strict PDF isolation passed. Kernel limits, socket denial, text and five-page rendering verified.');
+  console.log('Strict PDF isolation passed. Kernel limits, socket and file mutation probes, text and five-page rendering verified.');
   console.log('Separate host checks still required for filesystem isolation, memory cgroups and network policy.');
 }
 verify().catch(() => {
