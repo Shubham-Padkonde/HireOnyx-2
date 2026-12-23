@@ -35,7 +35,7 @@ async function browserFixture(t) {
   // Chromium sees an HTTPS origin. Forward requests to loopback like a TLS
   // terminator. Keep genuine browser headers (especially Cookie and Origin).
   // No browser DNS, external requests, redirects or shared cookie jar.
-  return async () => {
+  return async ({ dropLoginBody = false } = {}) => {
     const context = await browser.newContext({ reducedMotion: 'reduce', serviceWorkers: 'block' });
     await context.route('**/*', async route => {
       const req = route.request();
@@ -53,7 +53,14 @@ async function browserFixture(t) {
       if (headers['set-cookie']) headers['set-cookie'] = headers['set-cookie'].join('\n');
       delete headers.connection;
       delete headers['transfer-encoding'];
-      return route.fulfill({ status: res.statusCode, headers, body: await buffer(res) });
+      let body = await buffer(res);
+      // Simulate a lost login body after Chromium receives the real cookie.
+      if (dropLoginBody && pathname === '/api/auth/login' && req.method() === 'POST' && res.statusCode === 200) {
+        dropLoginBody = false;
+        body = Buffer.alloc(0);
+        headers['content-length'] = '0';
+      }
+      return route.fulfill({ status: res.statusCode, headers, body });
     });
     return context;
   };
@@ -143,6 +150,17 @@ integration('Public sign-in survives real browser refresh and respects revocatio
       assert.equal(await page.evaluate(() => sessionStorage.getItem('hx-tab') === null), true);
     });
   }
+  await t.test('a lost successful login response body is recovered without replaying credentials', async t => {
+    const interrupted = () => newContext({ dropLoginBody: true });
+    const { authRequests, page, workspace } = await signIn(t, interrupted, 'seeker', '/dashboard');
+    assert.deepEqual(authRequests, ['/api/auth/login', '/api/auth/resume']);
+    await checkStorage(page);
+    await page.reload();
+    await workspace.waitFor();
+    assert.equal(page.url(), site + '/dashboard');
+    assert.deepEqual(authRequests, ['/api/auth/login', '/api/auth/resume', '/api/auth/resume']);
+    await checkStorage(page);
+  });
   await t.test('server revocation wins over the local session on refresh', async t => {
     const { account, page } = await signIn(t, newContext, 'seeker', '/dashboard');
     await pool.query('UPDATE users SET session_version=session_version+1 WHERE id=$1', [account.profile.id]);

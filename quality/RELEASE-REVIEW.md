@@ -9,6 +9,7 @@ This review covers the combined React and Express site. The tests use a disposab
 | User action | Expected outcome | Regression evidence |
 | --- | --- | --- |
 | Leave a pending sign-in to reset a password, or leave registration for sign-in | The response cannot sign the visitor in on the new screen. Canceling a request cannot undo a registration already committed on the server. | [Sign-in](../frontend/test/restore.ui.test.jsx) and [registration](../frontend/test/signup.ui.test.jsx) |
+| Lose a successful sign-in response after the server sets its cookie | Check only this attempt's session once. Never resend credentials. A failed check, different email or cancelled request leaves the visitor signed out. | [Interrupted response in Chromium](session.test.mjs) and [timeout and rejection cases](../frontend/test/restore.ui.test.jsx) |
 | Sign in from a filtered job list or return to a protected queue | Restore valid filters for that role. Drop unrelated fields and unsupported destinations. | [Routing](../frontend/test/navigation.test.js) and [navigation](../frontend/test/navigation.ui.test.jsx) |
 | Refresh with an active verification code or switch addresses during a reset | Continue verification in the restored session. Editing an address does not restart its delivery allowance. The server enforces the cooldown across page reloads. | [Verification](../frontend/test/verification.ui.test.jsx) and [reset](../frontend/test/recovery.ui.test.jsx) |
 | Decide from two open recruiter tabs | The first status change wins. A stale decision returns a conflict, refreshes the list and queues no additional email. The recruiter must reopen the record. | [Database and mail](../backend/test/notifications.test.js) and [dialog](../frontend/test/recruiter.ui.test.jsx) |
@@ -18,6 +19,12 @@ This review covers the combined React and Express site. The tests use a disposab
 The sign-in regression failed on the original implementation. A delayed response still populated the in-memory credential after the password recovery page appeared. The form now cancels in-flight work on unmount, and the provider checks cancellation before accepting the response. No password, verification code or bearer token is added to browser storage.
 
 The sign-out listener also attaches before the account controls become interactive. During local review an immediate sign-out after a second login could otherwise miss the broadcast. Server-side revocation remains authoritative.
+
+### Interrupted sign-in
+
+One public sign-in timed out. A subsequent sign-in succeeded. The available service logs did not establish a cause. The regression test simulates one recoverable case by dropping a real local login response body while preserving its cookie. It does not establish that the public timeout occurred at that point.
+
+Render readiness keeps its original cold-start allowance. Once the login is sent, the client limits the response wait to 30 seconds. If the result is uncertain, a single session check has a 12-second deadline and uses the new tab selector. An explicit rejection, including an unreadable HTTP error response, never initiates this check. Recovery requires a server-confirmed session for the same email. If the cookie never arrived, the user must initiate another sign-in. Signup, password changes, applications and verification codes are never replayed by this flow.
 
 ### Recruiter update contract
 

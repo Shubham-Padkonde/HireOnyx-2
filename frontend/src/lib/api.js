@@ -37,11 +37,15 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   const active = signal ? AbortSignal.any([deadline, signal]) : deadline;
   let res, json, file, transportError, sent = false;
   const send = () => {
+    // Allow the full cold-start budget before sending credentials, but bound
+    // the login itself (including a stalled body after receiving the cookie).
+    const sending = path === '/api/auth/login'
+      ? AbortSignal.any([active, AbortSignal.timeout(30_000)]) : active;
     sent = true;
     return fetch(base + path, {
       method, headers, credentials: tab ? 'include' : 'omit', redirect: 'error', cache: 'no-store',
       ...((path === '/api/auth/logout' || path === '/api/admin/lock') && { keepalive: true }),
-      signal: active,
+      signal: sending,
       ...(body !== undefined && { body: multipart ? body : JSON.stringify(body) }),
     });
   };
@@ -72,6 +76,8 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
       : 'Unable to reach HireOnyx. Please try again.', { cause: error });
     // The server may have completed a write even when its reply was lost.
     transportError.outcomeUnknown = method !== 'GET';
+    // Even a non-JSON rejection is definitive for login recovery.
+    if (path === '/api/auth/login' && res) transportError.status = res.status;
   }
   // Check identity and status even when an intermediary returned an empty or
   // unreadable body. A delayed response must never expire a different session.
@@ -99,11 +105,33 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   return json;
 }
 
+async function login(data, handle, signal) {
+  try {
+    return await request('/api/auth/login', { method: 'POST', body: data, auth: false, handle, signal });
+  } catch (error) {
+    if (signal?.aborted || !handle || !error.outcomeUnknown ||
+        (error.status !== undefined && error.status !== 200)) throw error;
+    // Only this attempt's fresh selector can find its HttpOnly cookie. Check
+    // once, without a password, bearer token, retry loop or extended expiry.
+    try {
+      const result = await request('/api/auth/resume', {
+        method: 'POST', auth: false, handle, signal, timeout: 12_000,
+      });
+      signal?.throwIfAborted();
+      if (result.sessionRestorable === true && typeof result.profile?.email === 'string' &&
+          result.profile.email.trim().toLowerCase() === data.email.trim().toLowerCase()) return result;
+    } catch {
+      signal?.throwIfAborted();
+    }
+    throw new Error('We couldn’t confirm this sign-in. Check your connection and sign in again.', { cause: error });
+  }
+}
+
 const idPath = id => encodeURIComponent(id);
 export const api = {
   auth: {
     signup: (data, handle, signal) => request('/api/auth/signup', { method: 'POST', body: data, auth: false, handle, signal }),
-    login: (data, handle, signal) => request('/api/auth/login', { method: 'POST', body: data, auth: false, handle, signal }),
+    login,
     resume: (handle, signal) => request('/api/auth/resume', { method: 'POST', auth: false, handle, signal }),
     me: () => request('/api/auth/me'),
     logout: () => request('/api/auth/logout', { method: 'POST', timeout: 5000 }),

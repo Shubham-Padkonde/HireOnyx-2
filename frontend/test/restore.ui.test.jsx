@@ -77,6 +77,67 @@ test('a completed login returns to the requested job search once', async () => {
   expect(getToken()).toBe('memory-only');
 });
 
+const resumeReply = (email = 'Example@example.test') => Response.json({
+  success: true, profile: { id: 'user', role: 'seeker', email },
+  token: 'confirmed', expiresIn: 35, sessionRestorable: true,
+});
+
+test('a stalled sign-in checks only its own session without replaying a password', async () => {
+  vi.stubEnv('VITE_BACKEND_URL', 'https://lost-login.onrender.com');
+  const controller = new AbortController();
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => ms === 30_000 ? controller.signal : timeout(ms));
+  fetch.mockResolvedValueOnce(Response.json({ status: 'ok' }))
+    .mockImplementationOnce((_, { signal }) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+    }))
+    .mockResolvedValueOnce(resumeReply());
+  signIn('/jobs?view=saved');
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  controller.abort(new DOMException('Request timed out', 'TimeoutError'));
+  await screen.findByText('/jobs?view=saved');
+  expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+    '/api/health', '/api/auth/login', '/api/auth/resume',
+  ]);
+  const [, original, check] = fetch.mock.calls.map(([, options]) => options);
+  expect(check.body).toBeUndefined();
+  expect(check.headers.Authorization).toBeUndefined();
+  expect(check.headers['X-HireOnyx-Session']).toBe(original.headers['X-HireOnyx-Session']);
+  expect(sessionStorage.getItem('hx-tab')).toBe(original.headers['X-HireOnyx-Session']);
+  expect(getToken()).toBe('confirmed');
+});
+
+test.each([401, 429, 503])('an unreadable login rejection (%s) never triggers recovery', async status => {
+  fetch.mockResolvedValueOnce(new Response(null, { status }));
+  signIn('/dashboard');
+  await screen.findByRole('alert');
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(getToken()).toBeNull();
+});
+
+test.each(['missing', 'different account', 'unavailable'])('an interrupted login stays signed out when recovery is %s', async reason => {
+  fetch.mockResolvedValueOnce(new Response(null))
+    .mockResolvedValueOnce(reason === 'different account' ? resumeReply('other@example.test') : reply(reason === 'missing' ? 401 : 503));
+  signIn('/dashboard');
+  expect((await screen.findByRole('alert')).textContent).toContain('sign in again');
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(getToken()).toBeNull();
+  expect(sessionStorage.getItem('hx-tab')).toBeNull();
+});
+
+test('leaving sign-in also cancels its read-only recovery check', async () => {
+  const pending = Promise.withResolvers();
+  fetch.mockRejectedValueOnce(new TypeError('connection lost')).mockReturnValueOnce(pending.promise);
+  signIn('/dashboard');
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByText('Forgot password?'));
+  await screen.findByText('/forgot-password');
+  await act(async () => pending.resolve(resumeReply()));
+  expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+  expect(getToken()).toBeNull();
+  expect(sessionStorage.getItem('hx-tab')).toBeNull();
+});
+
 test('login saves only the selector, resume waits before routing, logout clears the selector even offline', async () => {
   const pending = Promise.withResolvers();
   fetch.mockResolvedValueOnce(reply()).mockReturnValueOnce(pending.promise)
