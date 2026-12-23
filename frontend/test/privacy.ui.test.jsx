@@ -36,6 +36,14 @@ test('public privacy copy explains access, providers and deletion without invita
   }
 });
 
+test('public retention describes a count after the decision and preserves withdrawal', async () => {
+  const article = await openPrivacy(undefined);
+  expect(article.textContent).toContain('180 days have passed since the decision');
+  expect(article.textContent).toContain('This count does not delete your application or Resume');
+  expect(article.textContent).toContain('exclude active and reopened applications');
+  expect(article.textContent).toContain('withdraw your application even after a job closes');
+});
+
 test('invited staging warns about fictional data and describes owner-only mail and disabled external AI', async () => {
   const article = await openPrivacy('true');
   expect(article.textContent).toContain('Use fictional details only');

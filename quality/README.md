@@ -2,6 +2,20 @@
 
 Start with the [Summit backend and release checks](SUMMIT.md). See the [component review](component-review.md) for the source of each control, design checks and additional dark-mode test run.
 
+## Automated review for each pull request
+
+The existing frontend lint step runs [Mozilla’s no-unsanitized rules](https://github.com/mozilla/eslint-plugin-no-unsanitized) for browser JavaScript and JSX. The React policy also forbids direct raw HTML and iframe document attributes. The [policy test](../frontend/test/rendering-policy.test.js) parses four examples that should be rejected and one ordinary JSX text example that should pass. It never executes the examples. Check changes to shared render helpers and spread props separately.
+
+After installing the locked packages, run `npm run lint --prefix frontend`, `npm test --prefix frontend` and `npm run check:backend --prefix quality`. The PR workflow runs these and checks known advisories for the three project packages. For a separate [npm registry signature check](https://docs.npmjs.com/cli/commands/npm-audit/), run from the root with registry access.
+
+```sh
+npm audit signatures --prefix backend
+npm audit signatures --prefix frontend --include=dev
+npm audit signatures --prefix quality
+```
+
+Record the revision, packages checked and errors. Signatures verify registry provenance for the packages checked. They cannot validate business rules, provider configuration or the security of a package’s behavior. Treat an unavailable registry or an incomplete run as unresolved.
+
 ## What to look for
 
 We used the following guides to review the source and Chromium screenshots. Repeat these checks after layout changes. The React Doctor command below runs the automated design review separately.

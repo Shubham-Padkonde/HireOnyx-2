@@ -2,6 +2,7 @@
 // opening registration. Never send mail, query the bucket or start a worker.
 const { transport } = require('../services/mailer');
 const { operatorMailbox } = require('../services/operations');
+const { retentionPolicy } = require('../services/maintenance');
 
 const reserved = /(?:@|\.)(?:resend\.dev|test|invalid|localhost|example|example\.(?:org|net|com))$/i;
 
@@ -13,6 +14,7 @@ function checkPublicSettings(env) {
   if (env.REGISTRATION_REVIEWER_EMAIL !== undefined) {
     throw new Error('Remove the initial reviewer restriction before checking public registration.');
   }
+  retentionPolicy(env);
   const sender = transport(env)?.from;
   if (!sender || reserved.test(sender)) throw new Error('Configure a production email sender.');
   if (env.OPERATIONS_ALERT_TO !== undefined && reserved.test(operatorMailbox(env))) {

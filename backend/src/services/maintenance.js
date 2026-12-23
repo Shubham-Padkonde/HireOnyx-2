@@ -1,10 +1,23 @@
 const { checkOperations, operatorMailbox } = require('./operations');
-const { wakeNotifications } = require('./notifications');
 
 // No automatic deletion unless both an interval and an explicit mode are set.
 function retentionPolicy(env) {
   const value = env.APPLICATION_RETENTION_DAYS;
   const mode = env.APPLICATION_RETENTION_MODE;
+  // Keep the hosted policy in sync with the public notice. A stale environment
+  // value must never change report-only review into automatic deletion.
+  if (env.NODE_ENV === 'production') {
+    if (env.STAGING_TEST_USERS !== undefined) {
+      if (mode !== undefined || value !== undefined) {
+        throw new Error('Invited installations use manual withdrawal only.');
+      }
+      return null;
+    }
+    if ((mode === undefined && value === undefined) || (mode === 'report' && value === '180')) {
+      return { mode: 'report', days: 180 };
+    }
+    throw new Error('Public application retention requires a 180-day report without deletion.');
+  }
   if (mode === undefined && value === undefined) return null;
   if (!['report', 'purge'].includes(mode) || !/^[1-9]\d{1,3}$/.test(value) ||
       Number(value) < 30 || Number(value) > 3650) {
@@ -64,7 +77,7 @@ function maintenance(app, db, env, { now = Date.now, inspect = checkOperations, 
     }
     try {
       const result = await retainApplications(db, policy);
-      if (result?.removed) wakeNotifications(app);
+      if (result?.removed) require('./notifications').wakeNotifications(app);
       if (result) log.info('Application retention', result);
     } catch {
       log.error('Application retention check failed.');

@@ -40,7 +40,7 @@ const sections = [
   ['Retention',
     staging
       ? 'Staging uses manual deletion. You can withdraw your application even after a job closes.'
-      : 'You can withdraw your application even after a job closes. There is currently no scheduled deletion date for selected or rejected applications. Withdraw a submission to remove it from your account and end recruiter access.',
+      : 'We count selected or rejected applications for retention review once more than 180 days have passed since the decision. This count does not delete your application or Resume. We exclude active and reopened applications and decisions without a recorded date. You can withdraw your application even after a job closes.',
     'Signing out leaves your records in place. HireOnyx has no automatic deletion schedule for accounts, company evidence, reports or review records.'],
   ...(contact ? [['Support and privacy requests',
     <>For help with sign-in, access to your records, corrections or deletion requests, email{' '}

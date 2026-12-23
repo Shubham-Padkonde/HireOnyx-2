@@ -118,6 +118,7 @@ for (const [width, height, dark] of viewports) {
     // These synthetic responses exercise layout only. The PostgreSQL journey
     // separately tests authentication, decisions, uploads and authorization.
     let role;
+    let adminLocks = 0;
     let latest = [];
     let saved = false;
     const fixtures = {
@@ -144,6 +145,12 @@ for (const [width, height, dark] of viewports) {
         }
         if (role === 'admin' && req.method() === 'POST' && pathname === '/api/admin/unlock') {
           return reply({adminToken:'fixture-admin', expiresIn:600});
+        }
+        if (role === 'admin' && req.method() === 'POST' && pathname === '/api/admin/lock') {
+          assert.equal(req.headers().authorization, 'Bearer fixture');
+          assert.equal(req.headers()['x-admin-session'], 'fixture-admin');
+          adminLocks++;
+          return reply({});
         }
         if (role === 'seeker' && req.method() === 'GET') {
           if (pathname === '/api/applications/check/opening') return reply({ application: null });
@@ -353,6 +360,18 @@ for (const [width, height, dark] of viewports) {
       assert.equal(new URL(page.url()).pathname,path);
       assert.equal(await mode.getAttribute('aria-checked'), String(dark));
       await check(populated ? identity + '-active' : identity);
+      if (identity === 'admin') {
+        // Finish the lock before navigating to another identity. Chromium may
+        // otherwise dispatch the old page's pagehide request after the switch.
+        const previousLocks = adminLocks;
+        const [locked] = await Promise.all([
+          page.waitForResponse(site + '/api/admin/lock'),
+          button('Lock admin').click(),
+        ]);
+        assert.equal(locked.status(), 200);
+        await page.getByLabel('Authenticator code').waitFor();
+        assert.equal(adminLocks, previousLocks + 1);
+      }
       if (role === 'seeker' && populated) {
         await link('Browse jobs').click();
         await button('Save job · ' + listing.title).click();
@@ -416,6 +435,7 @@ for (const [width, height, dark] of viewports) {
       if (populated) Object.assign(fixtures, populatedDashboards());
       for (const [identity, path] of routes) await dashboard(identity, path, populated);
     }
+    assert.equal(adminLocks, 2);
     assert.deepEqual(errors,[]);
   });
 }

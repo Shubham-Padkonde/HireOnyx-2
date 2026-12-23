@@ -5,6 +5,30 @@ const { integration, signup, pool } = require('./helpers');
 const { seedCompany } = require('./onboarding-fixtures');
 const { maintenance, retainApplications, retentionPolicy } = require('../src/services/maintenance');
 
+test('hosted policy counts decisions older than 180 days and rejects destructive settings', async () => {
+  const publicEnv = { NODE_ENV: 'production' };
+  const report = { mode: 'report', days: 180 };
+  assert.deepEqual(retentionPolicy(publicEnv), report);
+  assert.deepEqual(retentionPolicy({ ...publicEnv, APPLICATION_RETENTION_MODE: 'report', APPLICATION_RETENTION_DAYS: '180' }), report);
+  const invited = { ...publicEnv, STAGING_TEST_USERS: '[]' };
+  assert.equal(retentionPolicy(invited), null);
+  for (const env of [publicEnv, invited]) {
+    for (const [mode, days] of [['purge','180'],['report','90'],['report',undefined],[undefined,'180']]) {
+      assert.throws(() => retentionPolicy({ ...env, APPLICATION_RETENTION_MODE: mode, APPLICATION_RETENTION_DAYS: days }));
+    }
+  }
+  let queries = 0;
+  const db = { async query(sql, args) {
+    queries++;
+    assert.match(sql, /^SELECT count/);
+    assert.doesNotMatch(sql, /\b(?:DELETE|UPDATE|INSERT)\b/i);
+    assert.deepEqual(args, [180]);
+    return { rows: [{ eligible: 3 }] };
+  } };
+  assert.deepEqual(await retainApplications(db, retentionPolicy(publicEnv)), { eligible: 3, removed: 0 });
+  assert.equal(queries, 1);
+});
+
 test('automatic deletion needs both an explicit mode and a bounded duration', () => {
   assert.equal(retentionPolicy({}), null);
   for (const [mode, days] of [['purge', '0'], ['purge', '29'], [undefined, '180'], ['report', '3651'], ['purge'], ['yes', '90']]) {

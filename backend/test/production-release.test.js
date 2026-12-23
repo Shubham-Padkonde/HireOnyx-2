@@ -13,6 +13,11 @@ const publicMail = {
   RESEND_API_KEY: 're_synthetic', RESEND_FROM: 'jobs@company.org',
 };
 
+test('the public release check blocks deletion settings before connecting to providers', () => {
+  assert.throws(() => checkPublicSettings({ ...publicMail, APPLICATION_RETENTION_MODE: 'purge',
+    APPLICATION_RETENTION_DAYS: '180' }), /180-day report/);
+});
+
 test('public release refuses staging flags, incomplete mail and reserved senders', () => {
   checkPublicSettings(publicMail);
   for (const invalid of [
