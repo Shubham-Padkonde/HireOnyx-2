@@ -1,4 +1,5 @@
 import { isRender, renderRequest } from './renderWake';
+import { tabHandle } from './sessionTab';
 
 // Keep bearer credentials in this tab's memory only. Remove the previous storage
 // key even when no one is logged in after the upgrade.
@@ -15,13 +16,16 @@ export const getToken = () => token;
 export const setToken = value => { if (value !== token) adminToken = null; token = value; };
 export const clearToken = () => { token = null; adminToken = null; };
 
-export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false } = {}) {
+export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false, handle } = {}) {
   const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
   if (!base) throw new Error('The API address has not been configured.');
   const headers = { Accept: pdf ? 'application/pdf, application/json' : 'application/json' };
   const credential = auth ? getToken() : null;
   if (auth && !credential) throw new Error('Please sign in first.');
   if (credential) headers.Authorization = 'Bearer ' + credential;
+  const ending = path === '/api/auth/logout' || path === '/api/auth/password';
+  const tab = ending ? tabHandle() : handle;
+  if (tab) headers['X-HireOnyx-Session'] = tab;
   const privileged = path.startsWith('/api/review/') || path === '/api/admin/lock';
   const elevation = privileged ? getAdminToken() : null;
   if (privileged && !elevation) throw new Error('Unlock admin access to continue.');
@@ -35,7 +39,8 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   const send = () => {
     sent = true;
     return fetch(base + path, {
-      method, headers, credentials: 'omit', redirect: 'error', cache: 'no-store',
+      method, headers, credentials: tab ? 'include' : 'omit', redirect: 'error', cache: 'no-store',
+      ...((path === '/api/auth/logout' || path === '/api/admin/lock') && { keepalive: true }),
       signal: active,
       ...(body !== undefined && { body: multipart ? body : JSON.stringify(body) }),
     });
@@ -45,6 +50,9 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     res = render && timeout === undefined
       ? await renderRequest(base, {
         read: method === 'GET' && !pdf, signal: active,
+        // This specific POST is a read-only check of an existing session.
+        // It neither rotates credentials nor extends the original deadline.
+        resume: path === '/api/auth/resume' && method === 'POST' && Boolean(tab) && body === undefined,
         stillCurrent: () => (!credential || credential === getToken()) && (!elevation || elevation === getAdminToken()),
       }, send)
       : await send();
@@ -94,8 +102,9 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
 const idPath = id => encodeURIComponent(id);
 export const api = {
   auth: {
-    signup: data => request('/api/auth/signup', { method: 'POST', body: data, auth: false }),
-    login: data => request('/api/auth/login', { method: 'POST', body: data, auth: false }),
+    signup: (data, handle) => request('/api/auth/signup', { method: 'POST', body: data, auth: false, handle }),
+    login: (data, handle) => request('/api/auth/login', { method: 'POST', body: data, auth: false, handle }),
+    resume: (handle, signal) => request('/api/auth/resume', { method: 'POST', auth: false, handle, signal }),
     me: () => request('/api/auth/me'),
     logout: () => request('/api/auth/logout', { method: 'POST', timeout: 5000 }),
   },

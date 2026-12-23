@@ -1,0 +1,143 @@
+import { StrictMode } from 'react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import AuthProvider from '../src/context/AuthProvider';
+import { useAuth } from '../src/context/AuthContext';
+import { clearToken, getAdminToken, getToken, request } from '../src/lib/api';
+
+const reply = (status = 200) => Response.json(status === 200
+  ? { success: true, profile: { id: 'user', role: 'seeker' }, token: 'memory-only', expiresIn: 51, sessionRestorable: true }
+  : { success: false, error: 'Unavailable' }, { status });
+const slot = '1'.repeat(64);
+
+function Example() {
+  const { login, logout, profile, restoreFailed } = useAuth();
+  return profile ? <button onClick={logout}>Sign out</button> : <>
+    {restoreFailed && <span>Session unavailable</span>}
+    <button onClick={() => login('a@example.test', 'sample')}>Sign in</button>
+  </>;
+}
+
+const view = () => render(<StrictMode><AuthProvider><Example /></AuthProvider></StrictMode>);
+
+beforeEach(() => {
+  vi.stubEnv('VITE_BACKEND_URL', 'https://careers.hireonyx.example');
+  vi.stubGlobal('isSecureContext', true);
+  vi.stubGlobal('fetch', vi.fn());
+});
+
+afterEach(() => {
+  cleanup();
+  clearToken();
+  sessionStorage.clear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+test('login saves only the selector, resume waits before routing, logout clears the selector even offline', async () => {
+  const pending = Promise.withResolvers();
+  fetch.mockResolvedValueOnce(reply()).mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(Response.json({ success: true })).mockRejectedValueOnce(new TypeError('offline'));
+  const original = view();
+  fireEvent.click(screen.getByText('Sign in'));
+  await screen.findByText('Sign out');
+  const handle = sessionStorage.getItem('hx-tab');
+  expect(handle).toMatch(/^[a-f0-9]{64}$/);
+  expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('memory-only');
+  expect(fetch.mock.calls[0][1].headers['X-HireOnyx-Session']).toBe(handle);
+  original.unmount();
+  clearToken();
+  view();
+  expect(screen.queryByRole('button')).toBeNull();
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(fetch.mock.calls[1][0]).toMatch(/\/auth\/resume$/);
+  expect(fetch.mock.calls[1][1]).toMatchObject({ method: 'POST', credentials: 'include',
+    headers: { 'X-HireOnyx-Session': handle } });
+  expect(fetch.mock.calls[1][1].headers.Authorization).toBeUndefined();
+  pending.resolve(reply());
+  await screen.findByText('Sign out');
+  expect(getAdminToken()).toBeNull();
+  await request('/api/auth/me');
+  expect(fetch.mock.calls[2][1].credentials).toBe('omit');
+  expect(fetch.mock.calls[2][1].headers['X-HireOnyx-Session']).toBeUndefined();
+  fireEvent.click(screen.getByText('Sign out'));
+  expect(sessionStorage.getItem('hx-tab')).toBeNull();
+  expect(fetch.mock.calls[3][1]).toMatchObject({ keepalive: true, headers: { 'X-HireOnyx-Session': handle } });
+  expect(getToken()).toBeNull();
+});
+
+test.each([401, 403])('an invalid session (%s) returns to guest access without a retry loop', async status => {
+  sessionStorage.setItem('hx-tab', slot);
+  fetch.mockResolvedValueOnce(reply(status));
+  view();
+  await screen.findByText('Sign in');
+  expect(screen.getByText('Session unavailable')).toBeTruthy();
+  expect(sessionStorage.getItem('hx-tab')).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a same-account sign-out clears the open view without resending logout or broadcasting credentials', async () => {
+  const channels = [];
+  vi.stubGlobal('BroadcastChannel', class {
+    constructor(name) {
+      this.name = name;
+      this.postMessage = vi.fn();
+      this.close = vi.fn();
+      channels.push(this);
+    }
+  });
+  sessionStorage.setItem('hx-tab', slot);
+  fetch.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply())
+    .mockResolvedValueOnce(Response.json({ success: true }));
+  view();
+  await screen.findByText('Sign out');
+  const channel = channels.at(-1);
+  expect(channel.name).toBe('hireonyx:signout:user');
+  act(() => channel.onmessage({ data: 'signed-out' }));
+  await screen.findByText('Sign in');
+  expect(getToken()).toBeNull();
+  expect(channel.close).toHaveBeenCalledOnce();
+  expect(channel.postMessage).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByText('Sign in'));
+  fireEvent.click(await screen.findByText('Sign out'));
+  expect(channels.at(-1).postMessage.mock.calls).toEqual([['signed-out']]);
+});
+
+test('a transient failure does not sign out or display protected content and a user can retry', async () => {
+  sessionStorage.setItem('hx-tab', slot);
+  fetch.mockResolvedValueOnce(reply(503)).mockResolvedValueOnce(reply());
+  view();
+  const retry = await screen.findByText('Try again');
+  expect(screen.queryByText(/^Sign (in|out)$/)).toBeNull();
+  expect(sessionStorage.getItem('hx-tab')).toBe(slot);
+  fireEvent.click(retry);
+  await screen.findByText('Sign out');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('history restoration checks the server again and never restores the frozen view', async () => {
+  sessionStorage.setItem('hx-tab', slot);
+  fetch.mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply(401));
+  view();
+  await screen.findByText('Sign out');
+  act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+  expect(getToken()).toBeNull();
+  expect(screen.queryByText('Sign out')).toBeNull();
+  act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await screen.findByText('Sign in');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('a delayed session check cannot revive a sign-in forgotten in this tab', async () => {
+  sessionStorage.setItem('hx-tab', slot);
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  view();
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  sessionStorage.removeItem('hx-tab');
+  pending.resolve(reply());
+  await screen.findByText('Sign in');
+  expect(getToken()).toBeNull();
+});

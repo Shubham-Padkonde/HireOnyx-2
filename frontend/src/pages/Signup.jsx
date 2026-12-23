@@ -1,3 +1,4 @@
+import { useResendTimer } from '../lib/useResendTimer';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, Navigate } from 'react-router-dom';
 import { BriefcaseBusiness, UserRound } from 'lucide-react';
@@ -32,7 +33,7 @@ function Registration({ from }) {
   const [email, setEmail] = useState('');
   const [challenge, setChallenge] = useState(null);
   const [editing, setEditing] = useState(true);
-  const [remaining, setRemaining] = useState(0);
+  const [remaining, startCooldown] = useResendTimer();
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -43,16 +44,6 @@ function Registration({ from }) {
   const sameAddress = challenge?.email === address;
   const canResume = sameAddress && challenge.role === role && !expired;
   const loginState = from === '/post-job' ? { from } : previous;
-
-  useEffect(() => {
-    if (!challenge || recovery) return;
-    const timer = setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((challenge.resendAt - Date.now()) / 1000));
-      setRemaining(seconds);
-      if (!seconds) clearInterval(timer);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [challenge, recovery]);
 
   useEffect(() => {
     if (!challenge?.expiresAt || recovery) return;
@@ -90,17 +81,17 @@ function Registration({ from }) {
       const now = Date.now();
       setChallenge({
         email: address, role, challengeId: result.challengeId,
-        expiresAt: now + result.expires_in * 1000, resendAt: now + result.resend_after * 1000,
+        expiresAt: now + result.expires_in * 1000,
       });
-      setRemaining(result.resend_after);
+      startCooldown(result.resend_after);
       setExpired(false);
       setEditing(false);
     } catch (err) {
       // Delivery runs after the server replaces the old code.
       // A quota rejection rolls back the replacement.
       if (err.status === 503 || err.outcomeUnknown) {
-        setChallenge({ email: address, role, resendAt: Date.now() + 60000 });
-        setRemaining(60);
+        setChallenge({ email: address, role });
+        startCooldown(60);
         setExpired(true);
         setError('We could not confirm delivery. Request a new code when the one-minute wait ends.');
       } else {

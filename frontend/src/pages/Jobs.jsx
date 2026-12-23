@@ -67,26 +67,26 @@ export default function Jobs() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       const options = { search: query, role, location, types, page, limit: PAGE_SIZE };
       if (candidate) options.view = savedOnly ? 'saved' : 'all';
       if (minSalary) options.minSalary = minSalary;
       if (sort === 'salary') options.sort = sort;
-      api.jobs.list(options, signal)
-        .then(({ jobs, total, open_total, saved_total }) => {
-          if (signal.aborted) return;
-          // The last item on this page may have closed since the previous request.
-          const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
-          if (page > last) {
-            const next = new URLSearchParams(params);
-            next.set('page', last);
-            setParams(next, { replace: true });
-          }
-          else setResponse({ key, jobs, total, open_total, saved_total });
-        })
-        .catch(err => {
-          if (!signal.aborted) setResponse({ key, error: err.message || 'Jobs unavailable.' });
-        });
+      try {
+        const { jobs, total, open_total, saved_total } = await api.jobs.list(options, signal);
+        if (signal.aborted) return;
+        // The last item on this page may have closed since the previous request.
+        const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        if (page > last) {
+          const correctedPage = new URLSearchParams(params);
+          correctedPage.set('page', last);
+          setParams(correctedPage, { replace: true });
+        } else {
+          setResponse({ key, jobs, total, open_total, saved_total });
+        }
+      } catch (err) {
+        if (!signal.aborted) setResponse({ key, error: err.message || 'Jobs unavailable.' });
+      }
     }, query ? 180 : 0);
     return () => {
       controller.abort();

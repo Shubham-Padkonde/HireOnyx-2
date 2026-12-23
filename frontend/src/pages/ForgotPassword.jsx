@@ -1,3 +1,4 @@
+import { useResendTimer } from '../lib/useResendTimer';
 import { AuthLayout, PasswordField, PasswordHint } from '../components/auth/AuthFrame';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
@@ -17,22 +18,11 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-  const [remaining, setRemaining] = useState(0);
-  const [resendAt, setResendAt] = useState(0);
+  const [remaining, startCooldown] = useResendTimer();
   const heading = useRef(null);
   const codeInput = useRef(null);
 
   useEffect(() => { heading.current?.focus(); }, [step]);
-
-  useEffect(() => {
-    if (!resendAt || step !== 'reset') return;
-    const timer = setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-      setRemaining(seconds);
-      if (!seconds) clearInterval(timer);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resendAt, step]);
 
   if (profile) return <Navigate to="/account" replace />;
 
@@ -42,8 +32,7 @@ export default function ForgotPassword() {
     setBusy('send');
     try {
       await request('/api/auth/forgot-password', { method: 'POST', auth: false, body: { email: email.trim() } });
-      setResendAt(Date.now() + 60000);
-      setRemaining(60);
+      startCooldown(60);
       if (codeInput.current) codeInput.current.value = '';
       setStep('reset');
     } catch (err) {
@@ -84,6 +73,7 @@ export default function ForgotPassword() {
         method: 'POST', auth: false, body: { email: email.trim(), code, newPassword },
       });
       setEmail('');
+      startCooldown(0);
       setStep('complete');
     } catch (err) {
       setError(err.message || 'Unable to reset your password. Please try again.');
@@ -96,8 +86,7 @@ export default function ForgotPassword() {
   function editEmail() {
     setStep('request');
     setError('');
-    setResendAt(0);
-    setRemaining(0);
+    startCooldown(0);
   }
 
   return (

@@ -1,3 +1,4 @@
+import { useResendTimer } from '../../lib/useResendTimer';
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../../context/AuthContext';
@@ -44,7 +45,7 @@ function EmailChallenge({ email, onPair, onRecheck }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [sent, setSent] = useState(false);
-  const [remaining, setRemaining] = useState(0);
+  const [remaining, startCooldown] = useResendTimer();
   const input = useRef(null);
   const active = useRef(null);
 
@@ -52,12 +53,6 @@ function EmailChallenge({ email, onPair, onRecheck }) {
   useEffect(() => {
     if (sent && !busy) input.current?.focus();
   }, [sent, busy]);
-  useEffect(() => {
-    if (!remaining) return;
-    const timer = setTimeout(() => setRemaining(remaining - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [remaining]);
-
   async function submit(event) {
     event.preventDefault();
     const confirm = sent && event.nativeEvent.submitter?.value !== 'resend';
@@ -73,7 +68,7 @@ function EmailChallenge({ email, onPair, onRecheck }) {
         const result = await request(endpoint() + '/request', { method: 'POST', signal });
         if (signal.aborted) return;
         setSent(true);
-        setRemaining(result.resend_after);
+        startCooldown(result.resend_after);
         return;
       }
       const result = await request(endpoint() + '/confirm', { method: 'POST', body: { code }, signal });

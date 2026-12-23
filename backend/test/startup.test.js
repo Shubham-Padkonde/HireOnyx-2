@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
-const { once } = require('node:events');
+const { EventEmitter, once } = require('node:events');
 const http = require('node:http');
 const { json } = require('node:stream/consumers');
 
@@ -13,7 +13,7 @@ const { waitForRuntime } = require('../src/db/check-hosting');
 const pool = require('../src/db/pool');
 const granted = { rows: [{ ready: true }] };
 
-function launch(t, query) {
+function launch(t, query, frontend) {
   const env = process.env;
   t.after(() => { process.env = env; });
   process.env = {
@@ -25,16 +25,54 @@ function launch(t, query) {
   const checks = t.mock.method(pool, 'query', query);
   const stop = t.mock.fn();
   const workers = t.mock.method(require('../src/services/notifications'), 'startNotifications', () => stop);
-  const app = createApp();
+  const app = createApp({ frontend });
   const listen = app.listen.bind(app);
   const binding = t.mock.method(app, 'listen', () => listen(0, '127.0.0.1'));
-  const ready = start(app);
+  const signals = new EventEmitter();
+  const ready = start(app, signals);
   const server = binding.mock.calls[0].result;
   t.after(() => {
     if (server.listening) server.close();
   });
-  return { server, ready, workers, checks, stop };
+  return { server, ready, workers, checks, stop, app, signals };
 }
+
+test('a shutdown during cold startup cannot reopen the service or start queue workers', async t => {
+  const check = Promise.withResolvers();
+  const { server, ready, workers, app, signals } = launch(t, () => check.promise);
+  await once(server, 'listening');
+  const closed = once(server, 'close');
+  signals.emit('SIGTERM');
+  await closed;
+  check.resolve(granted);
+  await ready;
+  assert.equal(server.listening, false);
+  assert.equal(app.locals.ready, false);
+  assert.equal(workers.mock.callCount(), 0);
+  assert.equal(signals.listenerCount('SIGTERM'), 0);
+});
+
+test('a Render shutdown stops new work, finishes a pending response and detaches exactly once', async t => {
+  const pending = Promise.withResolvers();
+  const { server, ready, stop, app, signals } = launch(t, async () => granted, (req, res) => pending.resolve(res));
+  await ready;
+  const request = http.get({ host: '127.0.0.1', port: server.address().port, path: '/', agent: false });
+  const reply = once(request, 'response');
+  const res = await pending.promise;
+  const closed = once(server, 'close');
+  signals.emit('SIGTERM');
+  signals.emit('SIGTERM');
+  assert.equal(app.locals.ready, false);
+  assert.equal(server.listening, false);
+  assert.equal(stop.mock.callCount(), 1);
+  res.json({ complete: true });
+  const [response] = await reply;
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(await json(response), { complete: true });
+  await closed;
+  assert.equal(stop.mock.callCount(), 1);
+  assert.equal(signals.listenerCount('SIGTERM'), 0);
+});
 
 test('cold startup binds early but refuses health, reads and writes until the grant check passes', async t => {
   const { promise, resolve } = Promise.withResolvers();

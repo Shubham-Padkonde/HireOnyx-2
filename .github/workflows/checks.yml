@@ -48,7 +48,7 @@ jobs:
           npm run build:public --prefix frontend
           node -e "require('./backend/serve-public').publicFrontend({ NODE_ENV: 'production', FRONTEND_URL: process.env.FRONTEND_URL })"
         env:
-          FRONTEND_URL: https://careers.company.org
+          FRONTEND_URL: https://careers.hireonyx.example
           VITE_SUPPORT_EMAIL: support@company.org
       - name: Check mobile, tablet and desktop layouts on isolated fixtures
         env:
@@ -60,6 +60,11 @@ jobs:
           npm test --prefix quality
           QA_DARK=1 npm test --prefix quality
           QA_EDGE=1 npm test --prefix quality
+      - name: Refresh all three roles against the local HTTPS service and PostgreSQL
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          TEST_DATABASE_URL: postgresql://postgres:isolated-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/hireonyx_test
+        run: node --test quality/session.test.mjs
       - name: Verify the isolated staging build without deployment
         run: npm run build:staging --prefix frontend
         env:

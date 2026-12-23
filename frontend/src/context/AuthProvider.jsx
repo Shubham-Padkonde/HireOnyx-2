@@ -2,23 +2,70 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import { api, setToken, clearToken, getAdminToken, setAdminToken, request } from '../lib/api';
+import { newTabHandle, rememberTab, tabHandle } from '../lib/sessionTab';
+import AuthFrame from '../components/auth/AuthFrame';
 import { AuthContext } from './AuthContext';
+
+function sessionFrom({ profile, token, expiresIn }) {
+  if (!profile?.id || typeof token !== 'string' || !token ||
+      !Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > 3600) {
+    throw new Error('Could not verify your session.');
+  }
+  setToken(token);
+  return { profile, expiresAt: Date.now() + expiresIn * 1000 };
+}
 
 export default function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
+  const [restoring, setRestoring] = useState(tabHandle);
+  const [retry, setRetry] = useState(false);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const signOutChannel = useRef(null);
   const [adminUntil, setAdminUntil] = useState(0);
   const [suspended, setSuspended] = useState(false);
   const attempt = useRef(0);
   const adminAttempt = useRef(0);
 
-  function reset() {
+  function reset(forget = true) {
     attempt.current++;
     adminAttempt.current++;
+    if (forget) rememberTab(null);
+    setRestoring(null);
+    setRetry(false);
     clearToken();
     setAdminUntil(0);
     setSession(null);
     toast.remove();
   }
+
+  // Decide who is signed in before mounting the router's redirects or any
+  // private view. A timeout must not silently turn a signed-in user into a guest.
+  useEffect(() => {
+    if (!restoring || retry || suspended) return;
+    const controller = new AbortController();
+    const current = ++attempt.current;
+    async function resume() {
+      try {
+        const data = await api.auth.resume(restoring, controller.signal);
+        if (controller.signal.aborted || current !== attempt.current) return;
+        if (tabHandle() !== restoring) {
+          setRestoring(tabHandle());
+          return;
+        }
+        setSession(sessionFrom(data));
+        setRestoring(null);
+      } catch (error) {
+        if (controller.signal.aborted || current !== attempt.current) return;
+        if (error.status === 401 || error.status === 403) {
+          reset();
+          setRestoreFailed(true);
+        } else setRetry(true);
+      }
+    }
+    // Strict Mode immediately cleans up its first mount. Do not send twice.
+    queueMicrotask(() => { if (!controller.signal.aborted) void resume(); });
+    return () => controller.abort();
+  }, [restoring, retry, suspended]);
 
   const lockAdmin = useCallback(() => {
     adminAttempt.current++;
@@ -72,12 +119,15 @@ export default function AuthProvider({ children }) {
       // A browser can freeze the entire document, including open dialogs,
       // draft PDFs and credentials. Clear the view before it takes a snapshot.
       flushSync(() => {
-        reset();
+        reset(false);
         setSuspended(true);
       });
     }
     function returning(event) {
-      if (event.persisted) setSuspended(false);
+      if (event.persisted) {
+        setRestoring(tabHandle());
+        setSuspended(false);
+      }
     }
     window.addEventListener('pagehide', leaving);
     window.addEventListener('pageshow', returning);
@@ -106,13 +156,50 @@ export default function AuthProvider({ children }) {
     };
   }, [session]);
 
-  async function authenticate(pending) {
+  // Only a sign-out signal travels between open tabs for this account. The
+  // server's session version remains authoritative across browsers/devices.
+  const accountId = session?.profile.id;
+  useEffect(() => {
+    if (!accountId || !window.BroadcastChannel) return;
+    let channel;
+    try {
+      channel = new window.BroadcastChannel('hireonyx:signout:' + accountId);
+    } catch {
+      return; // Storage policies may disable cross-tab messaging.
+    }
+    signOutChannel.current = channel;
+    channel.onmessage = event => {
+      if (event.data === 'signed-out' && channel === signOutChannel.current) reset();
+    };
+    return () => {
+      signOutChannel.current = null;
+      channel.close();
+    };
+  }, [accountId]);
+
+  function clearAccount() {
+    try {
+      signOutChannel.current?.postMessage('signed-out');
+    } catch {
+      // Local sign-out must work even if other tabs cannot be notified.
+    }
+    reset();
+  }
+
+  async function authenticate(send, details) {
     const current = ++attempt.current;
     try {
-      const { token, profile, expiresIn } = await pending;
+      const handle = window.isSecureContext ? newTabHandle() : null;
+      const data = await send(details, handle);
       if (current !== attempt.current) throw new Error('Sign-in superseded.');
-      setToken(token);
-      setSession({ profile, expiresAt: Date.now() + expiresIn * 1000 });
+      const signedIn = sessionFrom(data);
+      setRestoreFailed(false);
+      const stored = rememberTab(data.sessionRestorable ? handle : null);
+      if (handle && (!stored || data.sessionRestorable === false)) {
+        toast('Signed in for this page only. Refreshing will require another sign-in.');
+      }
+      setSession(signedIn);
+      const { profile } = signedIn;
       return { profile, user: profile };
     } catch (error) {
       return { error };
@@ -127,21 +214,35 @@ export default function AuthProvider({ children }) {
 
   function logout() {
     const revocation = api.auth.logout();
-    reset();
+    clearAccount();
     revocation.catch(error => {
       if (error.name !== 'AbortError') toast.error('Signed out here. Server sign-out could not be confirmed.');
     });
   }
 
+  if (suspended) return null;
+  if (restoring) {
+    if (!retry) return <main className="min-h-[70dvh] grid place-items-center" aria-busy="true">
+      <p role="status">Checking your session… This can take a minute after a break.</p>
+    </main>;
+    return <main>
+      <AuthFrame title="Couldn’t check your session" description="Check your connection and try again. You can also forget this tab’s sign-in and continue.">
+        <div className="auth-form">
+          <button type="button" className="auth-primary" onClick={() => setRetry(false)}>Try again</button>
+          <button type="button" className="auth-link" onClick={() => reset()}>Forget sign-in on this tab</button>
+        </div>
+      </AuthFrame>
+    </main>;
+  }
   const profile = session?.profile || null;
   return (
     <AuthContext.Provider value={{
-      user: profile, profile, loading: false, logout, refreshProfile, clearSession: reset,
+      user: profile, profile, loading: false, logout, refreshProfile, clearSession: clearAccount, restoreFailed,
       adminActive: Boolean(adminUntil), unlockAdmin, lockAdmin,
-      login: (email, password) => authenticate(api.auth.login({ email, password })),
-      signup: details => authenticate(api.auth.signup(details)),
+      login: (email, password) => authenticate(api.auth.login, { email, password }),
+      signup: details => authenticate(api.auth.signup, details),
     }}>
-      {!suspended && children}
+      {children}
     </AuthContext.Provider>
   );
 }

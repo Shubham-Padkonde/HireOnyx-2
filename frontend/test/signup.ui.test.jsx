@@ -79,7 +79,7 @@ test('resend replaces the challenge, preserves profile fields and requires a new
   expect(input('Verification code').value).toBe('');
   expect(input('Password').value).toBe(password);
   fill('Verification code', '00012345');
-  fetch.mockResolvedValueOnce(reply({ token: 'session', expiresIn: 3600, profile: { role: 'seeker', email_verified: true } }));
+  fetch.mockResolvedValueOnce(reply({ token: 'session', expiresIn: 3600, profile: { id: 'fixture-user', role: 'seeker', email_verified: true } }));
   await click('Create Account');
   expect(screen.getByText('My applications')).toBeTruthy();
   const [url, options] = fetch.mock.calls[2];
@@ -104,7 +104,7 @@ test('editing clears secrets and keeps the role and email bound to the right cod
   fetch.mockResolvedValueOnce(sent(replacement));
   await click('Send verification code');
   details();
-  fetch.mockResolvedValueOnce(reply({ token: 'session', expiresIn: 3600, profile: { role: 'recruiter', email_verified: true } }));
+  fetch.mockResolvedValueOnce(reply({ token: 'session', expiresIn: 3600, profile: { id: 'fixture-user', role: 'recruiter', email_verified: true } }));
   await click('Create Account');
   expect(screen.getByText('Company access')).toBeTruthy();
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toMatchObject({
@@ -186,7 +186,7 @@ test('a quota rejection on resend keeps the previous challenge usable', async ()
   expect(screen.getByRole('alert').textContent).toMatch(/Daily limit/);
   expect(input('Verification code').value).toBe('01234567');
   expect(input('Verification code').disabled).toBe(false);
-  fetch.mockResolvedValueOnce(reply({ token: 'session', expiresIn: 3600, profile: { role: 'seeker', email_verified: true } }));
+  fetch.mockResolvedValueOnce(reply({ token: 'session', expiresIn: 3600, profile: { id: 'fixture-user', role: 'seeker', email_verified: true } }));
   await click('Create Account');
   expect(screen.getByText('My applications')).toBeTruthy();
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toMatchObject({ challengeId, code: '01234567' });

@@ -5,7 +5,7 @@ import { destination, verificationState } from '../lib/destination';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
-  const { login, profile } = useAuth();
+  const { login, profile, restoreFailed } = useAuth();
   const navigate = useNavigate();
   const { state } = useLocation();
   const [email, setEmail] = useState('');
@@ -40,6 +40,9 @@ export default function Login() {
         ? (admin ? 'Use your Resend account email and your HireOnyx admin password.' : 'Use the sign-in address assigned to the role you want to test.')
         : (admin ? 'Sign in with your reviewer account to continue.' : 'Sign in to your HireOnyx account.')}>
       <form method="post" onSubmit={handleSubmit} className="auth-form">
+        {restoreFailed && <p role="status" className="auth-muted">
+          We couldn’t restore this session. Sign in again. If this happens on every refresh, check that your browser allows cookies for HireOnyx.
+        </p>}
         <div className="auth-field">
           <label htmlFor="email">Email address</label>
           <input id="email" type="email" autoComplete="username" maxLength={254} value={email}
@@ -60,7 +63,7 @@ export default function Login() {
           <>New to HireOnyx? <Link state={state} to="/signup" className="auth-link">Create an account</Link></>
         )}
       </p>
-      <p className="auth-fineprint">Your session lasts up to one hour. Refreshing or leaving HireOnyx in this tab clears your sign-in and unsaved drafts.</p>
+      <p className="auth-fineprint">Your session lasts up to one hour. You can refresh this tab without signing in again if cookies are enabled. Unsaved drafts will be lost.</p>
     </AuthFrame>
   );
 }

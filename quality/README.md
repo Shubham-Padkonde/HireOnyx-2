@@ -36,7 +36,7 @@ Use Node 24 and a local Chrome or Chromium installation. Run from the repository
 npm ci --prefix frontend
 npm ci --prefix quality --ignore-scripts
 npm test --prefix frontend
-FRONTEND_URL=https://careers.company.org VITE_SUPPORT_EMAIL=support@company.org npm run build:public --prefix frontend
+FRONTEND_URL=https://careers.hireonyx.example VITE_SUPPORT_EMAIL=support@company.org npm run build:public --prefix frontend
 npm test --prefix quality
 ```
 
@@ -56,6 +56,16 @@ QA_EDGE=1 npm test --prefix quality
 ```
 
 The first command adds dark phone and desktop views. The second covers 320, 390, 992 and 1180 px with long job titles, company names and locations. Check the location pin, pay, action buttons and title descenders for clipping. On phones, open Manage with the keyboard, close it with Escape and check that focus returns to the opener. Open the optional Resume comparison and verify that the PDF guidance stays available.
+
+### Verify hard refresh and logout in Chromium
+
+Run this after building the public fixture above, before replacing it with the invited build. Install the locked backend dependencies. Set `TEST_DATABASE_URL` to a disposable local PostgreSQL database whose name ends in `_test`.
+
+```sh
+node --test quality/session.test.mjs
+```
+
+[The session test](session.test.mjs) uses a reserved HTTPS origin in Chromium. Playwright forwards each browser request to the real app on loopback and returns its headers and response, without external DNS or mail. Sign-ins use synthetic accounts in a temporary database schema. Check that each dashboard survives reload, an unrelated tab stays signed out, the reviewer must unlock again after refreshing, and signing out or revoking access prevents restoration. This test does not establish third-party cookie support for cross-site deployments.
 
 ### Check the invited build
 

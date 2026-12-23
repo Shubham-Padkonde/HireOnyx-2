@@ -90,6 +90,23 @@ test('restricted owner setup uses its own endpoint and issuer after server appro
   expect(JSON.stringify(request.mock.calls)).not.toContain(seed);
 });
 
+test('resend uses elapsed time after returning to the tab and never sends automatically', async () => {
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  await start();
+  clock.mockReturnValue(now + 59_999);
+  fireEvent(document, new Event('visibilitychange'));
+  expect(button('Resend code (1s)').disabled).toBe(true);
+  clock.mockReturnValue(now + 60_000);
+  fireEvent(document, new Event('visibilitychange'));
+  expect(button('Resend code').disabled).toBe(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  request.mockResolvedValueOnce({ resend_after: 30 });
+  await act(async () => { fireEvent.click(button('Resend code')); });
+  expect(button('Resend code (30s)').disabled).toBe(true);
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
 test('an enrolled reviewer gets only the usual unlock prompt', async () => {
   request.mockResolvedValueOnce({ needsEnrollment: false });
   render(page());

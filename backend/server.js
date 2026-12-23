@@ -8,6 +8,7 @@ const { requireAdmin } = require('./src/middleware/admin.middleware');
 const { wakeOnTraffic } = require('./src/services/notifications');
 const { apiLimit } = require('./src/middleware/limits');
 const { apiContract, methods } = require('./src/middleware/apiContract');
+const { browserRoutes, header: sessionHeader } = require('./src/middleware/browserSession');
 const { hostname, transport } = require('./src/services/mailer');
 
 function frontendOrigin(value, httpsOnly) {
@@ -71,7 +72,9 @@ function createApp({ frontend } = {}) {
     if (origin && !origins.has(origin)) return res.status(403).json({ success: false, error: 'Origin not allowed.' });
     return next();
   });
-  app.use(cors({ origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] }));
+  const common = { origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] };
+  const browser = { ...common, methods: ['POST'], credentials: true, allowedHeaders: [...common.allowedHeaders, sessionHeader] };
+  app.use(cors((req, done) => done(null, browserRoutes.test(req.path) && origins.has(req.get('origin')) ? browser : common)));
   // A listening port lets the host find us while PostgreSQL wakes. Nothing
   // (including health, queue wakeups and uploads) may pass before preflight.
   app.locals.ready = !production;
@@ -111,19 +114,49 @@ function createApp({ frontend } = {}) {
   return app;
 }
 
-async function start(app = createApp()) {
+async function start(app = createApp(), signals = process) {
   const server = app.listen(process.env.PORT || 5000);
   server.requestTimeout = 30_000;
   server.headersTimeout = 15_000;
+  let stopping = false;
+  let stopWorker;
+  let drainTimer;
+  function stopBackgroundWork() {
+    stopWorker?.();
+    stopWorker = undefined;
+  }
+  function shutdown() {
+    if (stopping) return;
+    stopping = true;
+    app.locals.ready = false;
+    stopBackgroundWork();
+    // Stop accepting connections, but let requests already in progress finish.
+    // Leave time before Render's default 30s termination deadline. In-flight
+    // mail and maintenance can still use the pool, which closes idle clients.
+    server.close();
+    drainTimer = setTimeout(() => {
+      console.warn('HTTP shutdown deadline reached. Closing outstanding connections.');
+      server.closeAllConnections();
+    }, 25_000).unref();
+  }
   try {
     await once(server, 'listening');
+    signals.on('SIGTERM', shutdown);
+    server.once('close', () => {
+      signals.off('SIGTERM', shutdown);
+      clearTimeout(drainTimer);
+      stopBackgroundWork();
+      app.locals.ready = false;
+    });
     if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').waitForRuntime();
+    if (stopping || !server.listening) return server;
     const { startNotifications } = require('./src/services/notifications');
-    server.once('close', startNotifications(app));
+    stopWorker = startNotifications(app);
     app.locals.ready = true;
     console.log('HireOnyx API ready.');
     return server;
   } catch (error) {
+    if (stopping) return server;
     server.close();
     server.closeAllConnections();
     throw error;

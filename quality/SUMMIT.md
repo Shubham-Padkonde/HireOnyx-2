@@ -48,8 +48,9 @@ npm test --prefix frontend
 export PATH="$(pg_config --bindir):$PATH"
 RESTORE_FORMAT=custom node --test --test-concurrency=1 backend/test/db-quality.js backend/test/hosting-grants.js backend/test/restore.js backend/test/load.js backend/test/registration.js
 RESTORE_FORMAT=cold node --test backend/test/restore.js
-FRONTEND_URL=https://careers.company.org VITE_SUPPORT_EMAIL=support@company.org npm run build:public --prefix frontend
-node -e "require('./backend/serve-public').publicFrontend({NODE_ENV:'production', FRONTEND_URL:'https://careers.company.org'})"
+FRONTEND_URL=https://careers.hireonyx.example VITE_SUPPORT_EMAIL=support@company.org npm run build:public --prefix frontend
+node -e "require('./backend/serve-public').publicFrontend({NODE_ENV:'production', FRONTEND_URL:'https://careers.hireonyx.example'})"
+node --test quality/session.test.mjs
 npm test --prefix quality
 QA_DARK=1 npm test --prefix quality
 ```

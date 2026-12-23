@@ -51,7 +51,7 @@ const sections = [
       {' '}Write from your account address if you can. We may need to verify your identity before making changes.</>,
     'Describe the issue briefly. Do not include passwords, verification codes, identity documents or Resume files.']] : []),
   ['Browser sessions',
-    'A session lasts up to one hour. Reloading or leaving the site clears your sign-in and unsaved drafts in that tab. Signing out asks the server to revoke all your sessions. HireOnyx saves your light or dark theme preference in browser storage.'],
+    'A secure, HttpOnly cookie and a random reference in this tab let HireOnyx check your sign-in after a refresh. Reloading does not extend the one-hour session. It clears unsaved drafts and locks the admin panel. Signing out asks the server to revoke all your sessions. HireOnyx saves your light or dark theme preference in browser storage.'],
 ];
 
 export default function Privacy() {

@@ -17,7 +17,8 @@ const headers = Object.fromEntries(policy.headers.map(({ key, value }) => [key, 
 const revision = process.env.STAGING_COMMIT;
 const cors = {
   'Access-Control-Allow-Origin': site, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-  'Access-Control-Allow-Headers': 'content-type,authorization,x-admin-session',
+  'Access-Control-Allow-Headers': 'content-type,authorization,x-admin-session,x-hireonyx-session',
+  'Access-Control-Allow-Credentials': 'true',
 };
 const dashboards = {
   '/api/applications/mine': { applications: [] },

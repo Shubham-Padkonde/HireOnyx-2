@@ -1,4 +1,17 @@
-# Moving the public service to a Linux VM
+# Operating HireOnyx on Render
+
+Keep the combined app and API on the existing Render service. The refresh fix needs no database migration, new domain or new provider. PostgreSQL and encrypted Resume objects remain in Neon. Keep secrets in the service environment and retain the existing encryption key. Never put user data on the instance filesystem.
+
+## Release checks
+
+1. Run the [public build and preflight](LAUNCH.md#single-service-public-beta). Verify strict PDF isolation and the restore drill. Match the commit to the PR checks. Record the previous healthy release before changing the service.
+2. Use `/api/health` as the Render health path. The server binds early and stays unready until the database grant check passes. The endpoint does not poll Neon. It detects process readiness, not a later database or email outage.
+3. On a replacement, the old process stops taking requests and scheduling background work on SIGTERM. It allows up to 25 seconds for active HTTP connections to drain before closing them. Already-started background work can finish using the pool during the host grace period. A forced shutdown can interrupt a request. Verify its result before retrying a write.
+4. Check the release in Render Events, fresh health JSON, the login page, an actual job search and [same-tab session recovery](quality/SESSION.md). Confirm sign-out and a fresh administrator challenge. If the release fails, roll back to the previous known-good build and repeat the probes. Keep the database and storage in place.
+
+Render Free can sleep, run out of shared hours or suspend service. Keep the existing GitHub and Render alerts. Avoid periodic wake-up traffic. After inactivity the client waits for readiness before a session check. That check can retry once after a temporary gateway failure. Login, application, upload and review writes are never replayed automatically. See [Render's free limits](https://render.com/docs/free) and [shutdown behavior](https://render.com/docs/deploys#graceful-shutdown).
+
+## Optional future migration to a Linux VM
 
 **Proposal · 23 December 2026.** No VM has been provisioned or tested. Keep the Render beta and invited staging routes unchanged while evaluating a host. The combined service serves the UI and API at one HTTPS origin. Neon and Resend can stay in place.
 

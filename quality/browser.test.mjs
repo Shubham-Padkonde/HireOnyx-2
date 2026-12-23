@@ -1,5 +1,5 @@
 // Test the compiled SPA in an isolated browser. No live DNS, API, signup or mail.
-// Run after building with the fictitious https://careers.company.org origin.
+// Run after building with the reserved https://careers.hireonyx.example origin.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 import axe from 'axe-core';
 
 const dist = join(import.meta.dirname, '../frontend/dist');
-const site = 'https://careers.company.org';
+const site = 'https://careers.hireonyx.example';
 const chrome = process.env.CHROME_PATH ||
   ['/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const edge = process.env.QA_EDGE === '1';

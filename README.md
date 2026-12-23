@@ -48,7 +48,7 @@ npm run dev --prefix backend
 npm run dev --prefix frontend
 ```
 
-Open [localhost:5173](http://localhost:5173). The backend listens on port 5000 by default. The API uses a one-hour bearer session in tab memory. Refreshing or navigating away clears this tab’s sign-in and unsaved drafts. Use **Sign out** before leaving a shared device. Successful sign-out and password changes revoke all active logins for that account. Use **Account** to change a password with the current password. New passwords need at least 15 characters and at most 72 UTF-8 bytes. Choose a unique password. New passwords are checked locally for normalized length, account names, repetition and a maintained common-password baseline. Sign-in allows ten attempts per account in five minutes across API processes. A successful login, password change or completed reset clears the count.
+Open [localhost:5173](http://localhost:5173). The backend listens on port 5000 by default. Sign-in lasts at most one hour. A refresh restores the original session after a server check, clears unsaved drafts and locks any open reviewer tools. See [session checks](quality/SESSION.md) for cookie requirements and failure cases. Use **Sign out** before leaving a shared device. Successful sign-out and password changes revoke all active logins for that account. Use **Account** to change a password with the current password. New passwords need at least 15 characters and at most 72 UTF-8 bytes. Choose a unique password. New passwords are checked locally for normalized length, account names, repetition and a maintained common-password baseline. Sign-in allows ten attempts per account in five minutes across API processes. A successful login, password change or completed reset clears the count.
 
 ## Free staging
 

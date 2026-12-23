@@ -99,7 +99,8 @@ async function waitForServer(base, signal) {
   }
 }
 
-export async function renderRequest(base, { read, signal, stillCurrent }, send) {
+export async function renderRequest(base, { read, resume = false, signal, stillCurrent }, send) {
+  const canRetry = read || resume;
   let visible = false;
   const notice = setTimeout(() => { visible = true; changeCount(1); }, 3000);
   const readyAt = lastReady.get(base);
@@ -111,8 +112,9 @@ export async function renderRequest(base, { read, signal, stillCurrent }, send) 
   window.addEventListener('pagehide', cancel, { once: true });
   const waitSignal = AbortSignal.any([signal, leaving.signal]);
   try {
-    // A first public read can double as the readiness check. A write or
-    // download must wait for a healthy service and is sent at most once.
+    // A first public read can double as the readiness check. Even though
+    // resume is read-only, wait for readiness before sending its cookie.
+    // Writes and downloads are sent at most once.
     if (pending.has(base) || (!read && cold)) await waitForServer(base, waitSignal);
     for (let attempt = 0; ; attempt++) {
       waitSignal.throwIfAborted();
@@ -124,14 +126,14 @@ export async function renderRequest(base, { read, signal, stillCurrent }, send) 
         response = await send();
       } catch (error) {
         lastReady.delete(base);
-        if (!read || attempt || signal.aborted || navigator.onLine === false || error.name === 'AbortError') throw error;
+        if (!canRetry || attempt || signal.aborted || navigator.onLine === false || error.name === 'AbortError') throw error;
       }
       if (response && !transient(response)) {
         if (response.ok) lastReady.set(base, Date.now());
         return response;
       }
       lastReady.delete(base);
-      if (!read || attempt) return response;
+      if (!canRetry || attempt) return response;
       await response?.body?.cancel();
       await waitForServer(base, waitSignal);
     }

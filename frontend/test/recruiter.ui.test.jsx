@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { api, request } from '../src/lib/api';
@@ -84,6 +84,35 @@ test('applicant view works for a paused job and loads private documents only whe
   expect(api.applications.updateStatus).toHaveBeenCalledWith(app.id, 'reviewing');
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByText('Fictional document.')).toBeNull());
+  expect(screen.getByText('Reviewing')).toBeTruthy();
+});
+
+test('a pending status change cannot be dismissed and submitted again', async () => {
+  const user = userEvent.setup();
+  const app = {
+    id: 'application', job_title: job.title, status: 'applied',
+    profiles: { full_name: 'Example Applicant', email: 'applicant@example.test' },
+  };
+  const pending = Promise.withResolvers();
+  api.jobs.applicants.mockResolvedValue({ job, applicants: [app] });
+  api.applications.getOne.mockResolvedValue({ application: app });
+  api.applications.updateStatus.mockReturnValue(pending.promise);
+  render(<MemoryRouter><Candidates jobId={job.id} /></MemoryRouter>);
+  await user.click(await screen.findByRole('button', { name: /View application/ }));
+  await user.click(await screen.findByRole('button', { name: 'Mark reviewing' }));
+  expect(screen.getByRole('status').textContent).toContain('Saving application status');
+  const close = screen.getByRole('button', { name: 'Close application' });
+  expect(close.disabled).toBe(true);
+  await user.click(close);
+  await user.keyboard('{Escape}');
+  fireEvent.pointerDown(document.body);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Reject' }));
+  expect(api.applications.updateStatus).toHaveBeenCalledTimes(1);
+  await act(async () => pending.resolve({ application: { ...app, status: 'reviewing' } }));
+  expect(close.disabled).toBe(false);
+  await user.click(close);
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByText('Reviewing')).toBeTruthy();
 });
 

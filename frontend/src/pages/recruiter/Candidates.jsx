@@ -20,7 +20,13 @@ function ApplicationDetails({ id, onUpdate, reloadList, restoreFocus }) {
   const app = data?.application;
   const status = newStatus ?? app?.status;
 
+  function guardDismiss(event) {
+    // Reopening during a pending change would show the old status and re-enable decisions.
+    if (saving) event.preventDefault();
+  }
+
   async function updateStatus(next) {
+    if (saving) return;
     setSaving(true);
     try {
       const { application } = await api.applications.updateStatus(id, next);
@@ -39,7 +45,8 @@ function ApplicationDetails({ id, onUpdate, reloadList, restoreFocus }) {
   return (
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 bg-black/40 z-[60]" />
-      <Dialog.Content className="hr-inspector" onCloseAutoFocus={restoreFocus}>
+      <Dialog.Content className="hr-inspector" onCloseAutoFocus={restoreFocus}
+        onEscapeKeyDown={guardDismiss} onInteractOutside={guardDismiss}>
         <div className="p-5 border-b border-border-default flex items-start justify-between gap-3">
           <div>
             <Dialog.Title className="text-headline-sm font-semibold text-text-primary">{app?.profiles?.full_name || 'Application'}</Dialog.Title>
@@ -47,7 +54,7 @@ function ApplicationDetails({ id, onUpdate, reloadList, restoreFocus }) {
               {app ? `${app.job_title} · Applied ${formatDate(app.applied_at)}` : 'Application details'}
             </Dialog.Description>
           </div>
-          <Dialog.Close aria-label="Close application" className="hr-btn hr-icon hr-small">
+          <Dialog.Close disabled={saving} aria-label="Close application" className="hr-btn hr-icon hr-small">
             <span className="material-symbols-outlined" aria-hidden="true">close</span>
           </Dialog.Close>
         </div>
@@ -76,7 +83,8 @@ function ApplicationDetails({ id, onUpdate, reloadList, restoreFocus }) {
                   </button>
                 )}
               </div>
-              <p>Changes are visible to the candidate.</p>
+              {saving ? <p role="status">Saving application status… Please wait.</p>
+                : <p>Changes are visible to the candidate.</p>}
               <div className="hr-actions">
                 <button onClick={() => updateStatus('reviewing')} disabled={saving || status === 'reviewing'} className="hr-btn">
                   Mark reviewing

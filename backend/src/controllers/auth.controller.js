@@ -1,7 +1,7 @@
 const bcrypt = require('bcryptjs');
 const { randomBytes } = require('node:crypto');
 const pool = require('../db/pool');
-const { issueToken, tokenLifetimeSeconds } = require('../middleware/auth.middleware');
+const { startSession, clearBrowserSession } = require('../middleware/auth.middleware');
 
 const { isText, onlyFields, isUuid } = require('./review.validation');
 const { signupSettings, requestSignupCode, checkCode, createVerifiedAccount } = require('../services/signupCodes');
@@ -39,12 +39,6 @@ function passwordError(value, email) {
 
 exports.passwordError = passwordError;
 exports.rounds = rounds;
-
-function session(res, profile, version) {
-  return res.json({
-    success: true, profile, token: issueToken(profile.id, version), expiresIn: tokenLifetimeSeconds,
-  });
-}
 
 function signupInput(req, res, fields) {
   if (process.env.STAGING_TEST_USERS !== undefined) {
@@ -99,7 +93,7 @@ exports.signup = async (req, res) => {
   const result = await createVerifiedAccount(proof, email, hash, fullName, role);
   if (!result) return invalid();
   if (!result.profile) return fail(res, 409, 'This email already has an account. Sign in or reset your password.');
-  return session(res, result.profile, 0);
+  return startSession(req, res, result.profile, 0);
 };
 
 exports.login = async (req, res) => {
@@ -139,7 +133,7 @@ exports.login = async (req, res) => {
     [account.id, account.session_version, email, account.password_hash, lookup.role ?? null]
   );
   if (!profile) return denied();
-  return session(res, profile, account.session_version);
+  return startSession(req, res, profile, account.session_version);
 };
 
 exports.me = (req, res) => res.json({ success: true, profile: req.user });
@@ -172,6 +166,7 @@ exports.changePassword = async (req, res) => {
     [hash, req.user.id, req.sessionVersion, account.password_hash]
   );
   if (!rowCount) return changed();
+  clearBrowserSession(req);
   return res.json({ success: true });
 };
 
@@ -180,5 +175,6 @@ exports.logout = async (req, res) => {
     'UPDATE users SET session_version = session_version + 1 WHERE id = $1 AND session_version = $2',
     [req.user.id, req.sessionVersion]
   );
+  clearBrowserSession(req);
   return res.json({ success: true });
 };

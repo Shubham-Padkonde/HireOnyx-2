@@ -115,4 +115,4 @@ async function cleanupNext(app) {
   return true;
 }
 
-module.exports = { withResumeObject, readObject, cleanupNext, StorageUnavailable, STORAGE_BUDGET };
+module.exports = { withResumeObject, readObject, cleanupNext, StorageUnavailable };

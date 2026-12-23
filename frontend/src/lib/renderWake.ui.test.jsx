@@ -147,3 +147,30 @@ test('a sign-out after inactivity is immediate and never waits for health', asyn
   await request('/api/auth/logout', { method: 'POST', timeout: 5000 });
   expect(fetch.mock.calls.map(call => call[0])).toEqual([base + '/api/auth/logout']);
 });
+
+test('resume waits for readiness and recovers once if Render replaces an instance mid-check', async () => {
+  const handle = '7'.repeat(64);
+  fetch.mockResolvedValueOnce(ready()).mockResolvedValueOnce(gateway(503))
+    .mockResolvedValueOnce(ready()).mockResolvedValueOnce(ok());
+  await request('/api/auth/resume', { method: 'POST', handle, auth: false });
+  expect(fetch.mock.calls.map(([url]) => url.slice(base.length))).toEqual([
+    '/api/health', '/api/auth/resume', '/api/health', '/api/auth/resume',
+  ]);
+  for (const [, options] of fetch.mock.calls) {
+    if (options.method === 'POST') {
+      expect(options.credentials).toBe('include');
+      expect(options.headers['X-HireOnyx-Session']).toBe(handle);
+      expect(options.body).toBeUndefined();
+    } else {
+      expect(options.credentials).toBe('omit');
+      expect(options.headers['X-HireOnyx-Session']).toBeUndefined();
+    }
+  }
+});
+
+test.each([401, 403, 429])('resume never retries a refusal (%i)', async status => {
+  fetch.mockResolvedValueOnce(ready()).mockResolvedValueOnce(json({ success: false }, status));
+  await expect(request('/api/auth/resume', { method: 'POST', handle: '8'.repeat(64), auth: false }))
+    .rejects.toHaveProperty('status', status);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

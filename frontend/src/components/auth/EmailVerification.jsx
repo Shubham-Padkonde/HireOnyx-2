@@ -1,5 +1,6 @@
+import { useResendTimer } from '../../lib/useResendTimer';
 import '../../styles/auth.css';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { request } from '../../lib/api';
 
@@ -8,20 +9,9 @@ export default function EmailVerification({ verified, reload, heading }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState('');
   const [needsRefresh, setNeedsRefresh] = useState(false);
-  const [remaining, setRemaining] = useState(0);
+  const [remaining, startCooldown] = useResendTimer();
   const [sent, setSent] = useState(false);
-  const [resendAt, setResendAt] = useState(0);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!resendAt) return;
-    const timer = setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-      setRemaining(seconds);
-      if (!seconds) clearInterval(timer);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [resendAt]);
 
   function showError(err) {
     if (err.status === 409) {
@@ -40,8 +30,7 @@ export default function EmailVerification({ verified, reload, heading }) {
     try {
       const result = await request('/api/email/request', { method: 'POST' });
       setCode('');
-      setRemaining(result.resend_after);
-      setResendAt(Date.now() + result.resend_after * 1000);
+      startCooldown(result.resend_after);
       setSent(true);
     } catch (err) {
       showError(err);
