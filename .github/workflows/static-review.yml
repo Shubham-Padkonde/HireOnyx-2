@@ -30,12 +30,10 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-          setup-python-dependencies: false
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           upload: never
           upload-database: false
-          add-snippets: false
           output: ${{ runner.temp }}/hireonyx-review
       - name: Require a complete report and review any findings
         run: node quality/check-scan.mjs "$RUNNER_TEMP/hireonyx-review"

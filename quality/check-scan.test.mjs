@@ -39,3 +39,18 @@ test('findings fail the gate without echoing messages, paths or unsafe identifie
   assert.match(report.stdout, /js\/example 1/);
   assert.doesNotMatch(report.stdout + report.stderr, /private/);
 });
+
+test('grouping routes findings for review without disclosing paths or exempting fixtures', t => {
+  const item = uri => ({ ruleId: 'js/example', locations: [{ physicalLocation: {
+    artifactLocation: { uri }, region: { startLine: 9876 },
+  } }] });
+  const results = ['backend/test/private.js', 'backend/test/internal.js',
+    'backend/src/controllers/jobs.controller.js', '::warning::sensitive'].map(item);
+  const report = review(t, { ...clean, results });
+  assert.equal(report.status, 1);
+  assert.match(report.stdout, /test fixtures \/ js\/example 2/);
+  assert.match(report.stdout, /job listings \/ js\/example 1/);
+  assert.match(report.stdout, /unclassified \/ js\/example 1/);
+  assert.doesNotMatch(report.stdout + report.stderr, /private|internal|sensitive|9876|\.js|::warning::/);
+  assert.equal(review(t, { ...clean, results: results.slice(0, 1) }).status, 1);
+});
