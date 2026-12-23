@@ -122,7 +122,7 @@ export default function Reports() {
                 <h3><bdi>{job.title}</bdi></h3><p><bdi>{job.company}</bdi></p>
               </div>
               <div className="hr-rank">
-                <strong>{job.appCount}</strong><span>applications</span>
+                <strong>{job.appCount}</strong><span>{job.appCount === 1 ? 'application' : 'applications'}</span>
                 <div className="hr-track"><div style={{ width: 100 * job.appCount / (topJobs[0].appCount || 1) + '%' }} /></div>
               </div>
               <span className="hr-status" data-status={listingStatus(job)}>{listingStatus(job)}</span>

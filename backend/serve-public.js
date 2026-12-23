@@ -163,6 +163,8 @@ if (require.main === module) {
         await pool.end();
       }
     } else {
+      // Keep external opportunities out of invited staging and reviewer setup.
+      if (bootstrap === undefined) app.locals.employerJobs = require('./src/services/employerJobs').employerJobs;
       await start(app);
     }
   })().catch(() => {

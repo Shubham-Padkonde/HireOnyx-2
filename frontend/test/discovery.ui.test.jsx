@@ -218,3 +218,30 @@ it('returns focus to job search after clearing an empty result', async () => {
   expect(document.activeElement).toBe(screen.getByRole('searchbox'));
   expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ location: '', types: '', page: 1 });
 });
+
+const outside = {
+  company: 'Example Studio', board: 'example', posting: '1234', reviewed: '2026-12-23',
+  title: 'Studio Designer', location: 'Mumbai', detail: 'Hybrid', summary: 'Design a product.',
+};
+
+it.each(['/', '/jobs'])('shows employer-only results without a false empty state on %s', async path => {
+  api.jobs.list.mockResolvedValueOnce({ jobs: [], total: 0, employer_jobs: [outside], employer_total: 1 });
+  visit(path);
+  const link = await screen.findByRole('link', { name: /Studio Designer at Example Studio/ });
+  expect(link.getAttribute('href')).toBe('https://job-boards.greenhouse.io/example/jobs/1234');
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(link.getAttribute('referrerpolicy')).toBe('no-referrer');
+  expect(screen.queryByText(/No open roles yet|No open listings yet|No roles match/)).toBeNull();
+  expect(within(link.closest('article')).queryByRole('button')).toBeNull();
+  if (path === '/jobs') expect(screen.getByText('1 role found')).toBeTruthy();
+});
+
+it('keeps internal navigation and contact with employers separate when links and reviewed jobs coexist', async () => {
+  api.jobs.list.mockResolvedValueOnce({ jobs: [job], total: 1, employer_jobs: [outside], employer_total: 1 });
+  visit('/jobs');
+  await screen.findByText('2 roles found');
+  expect(screen.getByRole('link', { name: /Design Engineer/ }).getAttribute('href')).toBe('/jobs/opening');
+  expect(screen.getByRole('link', { name: /Studio Designer/ }).getAttribute('href')).toContain('/example/jobs/1234');
+  expect(api.jobs.getOne).not.toHaveBeenCalled();
+});

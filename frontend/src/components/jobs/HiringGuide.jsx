@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import './HiringGuide.css';
 
 const chapters = [
-  ['How jobs get listed', 'Recruiters confirm their work email. We check their authority to hire for the company and review each job before publishing it.'],
-  ['Compare your skills', 'Sign in as a candidate and choose a PDF on the jobs page. You can see which skills on your Resume match each open role. Only you see the comparison.'],
-  ['Track your application', 'Open My applications to see the latest status and the Resume you sent. Recruiters can select or decline an application without first marking it as under review.'],
+  ['How jobs get listed', 'Recruiters confirm their work email. We check their authority to hire for the company and review each job before publishing it. External listings link directly to employer career pages.'],
+  ['Compare your skills', 'Sign in as a candidate and choose a PDF on the jobs page. You can see which skills on your Resume match roles that accept applications on HireOnyx. Only you see the comparison.'],
+  ['Track your application', 'Open My applications to see the status and Resume for applications sent through HireOnyx. Recruiters can select or decline an application without first marking it as under review.'],
 ];
 
 function BookPrint({ chapter }) {

@@ -120,6 +120,7 @@ for (const [width, height, dark] of viewports) {
     let role;
     let adminLocks = 0;
     let latest = [];
+    let external = [];
     let saved = false;
     const fixtures = {
       '/api/applications/mine': {applications:[]},
@@ -174,7 +175,8 @@ for (const [width, height, dark] of viewports) {
       }
       if (pathname === '/api/jobs') {
         const jobs = searchParams.get('location') === 'Bengaluru' ? [listing] : latest;
-        return route.fulfill({json:{success:true, jobs, total:jobs.length}});
+        return route.fulfill({json:{success:true, jobs, total:jobs.length,
+          employer_jobs:external, employer_total:external.length}});
       }
       if (pathname === '/api/jobs/opening') return route.fulfill({json:{success:true, job:listing}});
       if (pathname === '/api/jobs/locations') {
@@ -224,6 +226,25 @@ for (const [width, height, dark] of viewports) {
     await page.addScriptTag({content:axe.source});
     await page.getByText(/No open listings yet/).waitFor();
     await check('home');
+    external = [{
+      company:'Example Studio', board:'example', posting:'12345', location:'Bengaluru',
+      title:'Research Engineering Intern, AI Evaluations', detail:'Internship · On-site',
+      summary:'Prepare datasets and measure results across languages.', reviewed:'2026-12-23',
+    }];
+    for (const path of ['/', '/jobs']) {
+      await page.goto(site + path);
+      await page.addScriptTag({content:axe.source});
+      const outbound = page.getByRole('link',{name:/Apply on employer site/});
+      await outbound.waitFor();
+      assert.equal(await outbound.getAttribute('href'), 'https://job-boards.greenhouse.io/example/jobs/12345');
+      assert.equal(await outbound.getAttribute('rel'), 'noopener noreferrer');
+      assert.equal(await page.getByText(/No open listings yet|No open roles yet/).count(), 0);
+      await check(path === '/' ? 'employer-home' : 'employer-jobs', outbound);
+    }
+    external = [];
+    await page.goto(site);
+    await page.addScriptTag({content:axe.source});
+    await page.getByText(/No open listings yet/).waitFor();
     if (edge) {
       const search = page.getByRole('search', {name:'Search jobs'});
       await search.getByRole('searchbox').focus();

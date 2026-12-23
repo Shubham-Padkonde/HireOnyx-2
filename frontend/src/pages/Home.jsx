@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { cities, jobsUrl } from '../lib/places';
 import Footer from '../components/layout/Footer';
 import JobCard from '../components/jobs/JobCard';
+import EmployerJobs from '../components/jobs/EmployerJobs';
 import PlaceLink from '../components/jobs/PlaceLink';
 import HiringGuide from '../components/jobs/HiringGuide';
 
@@ -79,13 +80,15 @@ function Destinations() {
 }
 
 function Openings({ candidate }) {
-  const [jobs, setJobs] = useState(null);
+  const [result, setResult] = useState(null);
+  const jobs = result?.jobs;
+  const employerJobs = result?.employer_jobs;
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     api.jobs.list({ limit: 6, ...(candidate ? { view: 'all' } : {}) }, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setJobs(result.jobs); })
+      .then(result => { if (!controller.signal.aborted) setResult(result); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [attempt, candidate]);
@@ -93,20 +96,21 @@ function Openings({ candidate }) {
   return (
     <section className="hx-open" aria-labelledby="latest-title">
       <div className="hx-sectionHead">
-        <h2 id="latest-title">Latest jobs</h2>
+        <h2 id="latest-title">{!jobs?.length && employerJobs?.length ? 'Featured jobs' : 'Latest jobs'}</h2>
         {failed ? (
           <p role="alert">Jobs could not be loaded.{' '}
             <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Try again</button>
           </p>
-        ) : !jobs?.length && (
+        ) : !jobs?.length && !employerJobs?.length && (
           <p role="status">{jobs ? 'No open listings yet. New jobs appear after review.' : 'Loading jobs…'}</p>
         )}
         {candidate && <Link to="/jobs?view=saved">Saved jobs</Link>}
         <Link to="/jobs">All jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
       </div>
-      <div className="summit-grid">
-        {jobs?.map(job => <JobCard key={job.id} job={job} />)}
-      </div>
+      {!!jobs?.length && <div className="summit-grid">
+        {jobs.map(job => <JobCard key={job.id} job={job} />)}
+      </div>}
+      <EmployerJobs jobs={employerJobs} />
     </section>
   );
 }

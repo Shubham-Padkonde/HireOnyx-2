@@ -243,3 +243,18 @@ html body .hr-actions .hr-btn.hr-primary { border-radius: 42px; min-height: 42px
   .summit-card { transition:transform .2s, border-color .2s }
   .summit-card:hover { transform:translateY(-2px) }
 }
+
+/* Direct employer links share the listing grid but have no native actions. */
+.employer-jobs { min-width:0; margin-top:6px }
+.summit-grid + .employer-jobs { margin-top:26px }
+.employer-jobs > header { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 14px; justify-content:space-between }
+.employer-jobs h2 { font-size:18px; font-weight:680; line-height:1.35; letter-spacing:-.025em }
+.employer-jobs > header span, .employer-jobs p { font-size:14px; line-height:1.5; color:var(--c-text-muted) }
+.employer-jobs > p { margin:4px 0 16px }
+.employer-card .summit-place { margin-bottom:8px }
+.employer-card p { margin-bottom:18px }
+.employer-card footer { font-size:14px }
+.employer-card h3 { margin-top:17px }
+.employer-card h3 a { color:inherit }
+.employer-card .hx-listing:focus-visible { outline:none }
+.employer-card .hx-listing:focus-visible::after { outline:3px solid var(--signal-text); outline-offset:2px }

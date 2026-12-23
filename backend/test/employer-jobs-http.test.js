@@ -1,0 +1,36 @@
+const assert = require('node:assert/strict');
+const { app, integration, signup } = require('./helpers');
+const { get, fixture } = require('./report-fixtures');
+const { employerJobs } = require('../src/services/employerJobs');
+
+integration('the optional directory respects native pagination, city totals, saved lists and recruiter ownership', async t => {
+  const { owner } = await fixture(2);
+  const candidate = await signup();
+  const baseline = (await get(null, '/jobs/locations')).counts;
+  assert.equal((await get(null, '/jobs')).employer_jobs, undefined);
+  const runtime = app().locals;
+  t.after(() => { delete runtime.employerJobs; });
+  runtime.employerJobs = (query, locations) => employerJobs(query, locations, Date.parse('2026-12-23T12:00:00Z'));
+  const first = await get(null, '/jobs?limit=1');
+  assert.equal(first.employer_total, 9);
+  assert.equal(first.employer_jobs.length, 1);
+  assert.equal(first.jobs.length, 1);
+  assert.equal(first.total, 2);
+  assert.deepEqual((await get(null, '/jobs?limit=1&page=2')).employer_jobs, []);
+  const locations = (await get(null, '/jobs/locations')).counts;
+  assert.equal(locations.Bengaluru, baseline.Bengaluru + 3);
+  assert.equal(locations.Remote, baseline.Remote + 1);
+  const matches = await get(null, '/jobs?location=bangalore&types=internship');
+  assert.equal(matches.total, 0);
+  assert.equal(matches.employer_jobs.length, 3);
+  const filtered = await get(candidate, '/jobs/shortlist?view=all&location=Remote');
+  assert.equal(filtered.open_total, 2);
+  assert.equal(filtered.employer_total, 1);
+  assert.equal(filtered.employer_jobs.length, 1);
+  const saved = await get(candidate, '/jobs/shortlist?view=saved');
+  assert.equal(saved.saved_total, 0);
+  assert.deepEqual(saved.employer_jobs, []);
+  assert.equal(saved.employer_total, 9);
+  assert.equal((await get(owner, '/jobs/mine')).jobs.length, 2);
+  assert.equal((await get(null, '/jobs?minSalary=5000')).employer_total, 0);
+});

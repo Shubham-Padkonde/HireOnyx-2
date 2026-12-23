@@ -8,6 +8,7 @@ import { PAGE_SIZE } from '../lib/matching';
 import { MatchingContext } from '../components/ai/matchingContext';
 import JobFilters from '../components/jobs/JobFilters';
 import JobCard from '../components/jobs/JobCard';
+import EmployerJobs from '../components/jobs/EmployerJobs';
 import ResumeUpload from '../components/ai/ResumeUpload';
 
 import { knownPlace } from '../lib/places';
@@ -73,16 +74,16 @@ export default function Jobs() {
       if (minSalary) options.minSalary = minSalary;
       if (sort === 'salary') options.sort = sort;
       try {
-        const { jobs, total, open_total, saved_total } = await api.jobs.list(options, signal);
+        const result = await api.jobs.list(options, signal);
         if (signal.aborted) return;
         // The last item on this page may have closed since the previous request.
-        const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
+        const last = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
         if (page > last) {
           const correctedPage = new URLSearchParams(params);
           correctedPage.set('page', last);
           setParams(correctedPage, { replace: true });
         } else {
-          setResponse({ key, jobs, total, open_total, saved_total });
+          setResponse({ ...result, key });
         }
       } catch (err) {
         if (!signal.aborted) setResponse({ key, error: err.message || 'Jobs unavailable.' });
@@ -96,6 +97,9 @@ export default function Jobs() {
 
   const loading = response?.key !== key;
   const { jobs: paginated = [], total = 0, error } = loading ? {} : response;
+  const employerJobs = !loading && !savedOnly && page === 1 ? response.employer_jobs : null;
+  const employerOnly = !total && Boolean(employerJobs?.length);
+  const combined = total + (savedOnly || loading ? 0 : response.employer_total || 0);
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const visibleIds = paginated.map(job => job.id).join(',');
 
@@ -178,14 +182,14 @@ export default function Jobs() {
       <section className="hx-results">
         {candidate && <div className="summit-tabs" role="group" aria-label="Job list">
           <button type="button" aria-pressed={!savedOnly} onClick={() => update(filters, search, 1, false)}>
-            Open roles <span>{!loading && response.open_total}</span>
+            Open roles <span>{!loading && !error && (response.open_total ?? total) + (response.employer_total || 0)}</span>
           </button>
           <button type="button" aria-pressed={savedOnly} onClick={() => update(filters, search, 1, true)}>
             Saved <span>{!loading && response.saved_total}</span>
           </button>
         </div>}
         <div className="hx-resultsCount">
-          <p role="status">{error ? 'Jobs unavailable' : loading ? 'Loading…' : `${total} role${total !== 1 ? 's' : ''} found`}</p>
+          <p role="status">{error ? 'Jobs unavailable' : loading ? 'Loading…' : `${combined} role${combined !== 1 ? 's' : ''} found`}</p>
           <Dialog.Root>
             <Dialog.Trigger className="hx-mobileFilter">
               <span className="material-symbols-outlined" aria-hidden="true">tune</span>
@@ -212,13 +216,13 @@ export default function Jobs() {
           ))}
         </div>}
 
-        {seeker && !verified && (
+        {seeker && !verified && !employerOnly && (
           <p className="text-body-base text-text-secondary bg-accent-light p-4 rounded-xl">
             <Link to="/verify-email" state={{ from: '/jobs' }} className="text-primary font-semibold underline">Verify your email</Link>
             {' '}to compare your skills, apply or report a job. You can still browse all open roles.
           </p>
         )}
-        {verified && (
+        {verified && !employerOnly && (
           <>
             <ResumeUpload compact onClear={() => setMatches(null)} />
             {currentMatches && !currentMatches.scores && (
@@ -241,7 +245,7 @@ export default function Jobs() {
               <button className={hasCriteria ? 'hx-how' : 'hx-action'} onClick={() => setParams({}, {replace:true})}>Browse all jobs</button>
             </div>
           </div>
-        ) : !total && !hasCriteria ? (
+        ) : employerOnly ? null : !total && !hasCriteria ? (
           <div className="hx-none hx-firstListing">
             <span className="material-symbols-outlined" aria-hidden="true">work_outline</span>
             <h2>No open roles yet</h2>
@@ -286,6 +290,7 @@ export default function Jobs() {
             )}
           </>
         )}
+        <EmployerJobs jobs={employerJobs} />
       </section>
     </div>
   );

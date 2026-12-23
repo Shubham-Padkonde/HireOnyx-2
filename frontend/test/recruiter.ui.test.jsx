@@ -207,3 +207,14 @@ test('rechecks access on PDF download and reports loss of access without exposin
   expect((await screen.findByRole('alert')).textContent).toBe('Application unavailable.');
   expect(document.querySelector('a[href^="blob:"]')).toBeNull();
 });
+
+test.each([1, 2])('reports show the right unit for %d submissions', async count => {
+  api.jobs.mine.mockResolvedValue({ jobs: [{ ...job, company_verified: true, review_status: 'approved' }] });
+  const applications = Array.from({ length: count }, () => ({
+    job_id: job.id, applied_at: '2026-12-23T00:00:00Z', status: 'reviewing',
+  }));
+  api.applications.summary.mockResolvedValue({ applications });
+  render(<MemoryRouter><Reports /></MemoryRouter>);
+  const row = (await screen.findByRole('heading', {name: job.title})).closest('a');
+  expect(row.querySelector('.hr-rank span').textContent).toBe(count === 1 ? 'application' : 'applications');
+});

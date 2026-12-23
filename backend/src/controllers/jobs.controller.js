@@ -46,7 +46,11 @@ exports.locations = async (req, res) => {
     'SELECT ' + fields.join(', ') + ' FROM public_jobs',
     featured.map(locationTerms),
   );
-  res.json({ success: true, counts: Object.fromEntries(featured.map((name, i) => [name, totals['c' + i]])) });
+  const counts = Object.fromEntries(featured.map((name, i) => [name, totals['c' + i]]));
+  for (const job of req.app.locals.employerJobs?.({}, null) || []) {
+    if (Object.hasOwn(counts, job.location)) counts[job.location]++;
+  }
+  res.json({ success: true, counts });
 };
 
 exports.list = (req, res) => list(req, res, null);
@@ -136,6 +140,14 @@ async function list(req, res, seekerId) {
             coalesce(json_agg(page ORDER BY ${order}), '[]') AS jobs FROM page`,
     listingValues(query, seekerId)
   );
+  // Only the public launcher supplies a reviewed, read-only directory.
+  // Keep it out of the native result set and out of saved applications.
+  if (req.app.locals.employerJobs) {
+    const external = req.app.locals.employerJobs(query, locationTerms(query.location || ''));
+    result.employer_total = external.length;
+    result.employer_jobs = view === 'saved' || Number(query.page || 1) !== 1
+      ? [] : external.slice(0, Number(query.limit || 10));
+  }
   res.json({ success: true, ...result });
 }
 
