@@ -17,8 +17,9 @@ function EmployerCard({ job }) {
       <div>
         <h3>
           <a className="hx-listing" href={'https://job-boards.greenhouse.io/' + board + '/jobs/' + posting}
-            target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-            {title}<span className="sr-only"> at {company} · Apply on employer site (opens in a new tab)</span>
+            target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+            aria-label={title + ' at ' + company + ' · Apply on employer site (opens in a new tab)'}>
+            {title}
           </a>
         </h3>
         <div className="summit-place"><MapPin aria-hidden="true" size={15} />{location}</div>
