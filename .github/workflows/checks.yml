@@ -32,6 +32,8 @@ jobs:
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
+      - name: Check recovery logic with fake Neon responses and no credentials
+        run: python3 -B -m unittest discover -s operations/recovery
       - run: npm ci --prefix backend
       - name: Verify Linux PDF worker limits on fictional documents
         run: PDF_ISOLATION=strict node backend/scripts/check-pdf-isolation.js
@@ -62,6 +64,12 @@ jobs:
         run: npm run build:staging --prefix frontend
         env:
           VITE_BACKEND_URL: https://fictional-review.onrender.com
+          STAGING_COMMIT: ${{ github.sha }}
+      - name: Check invited sign-in and startup recovery in isolated Chromium
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          STAGING_COMMIT: ${{ github.sha }}
+        run: node --test quality/staging.test.mjs
       - name: Check database, HTTP and full application workflow
         env:
           TEST_DATABASE_URL: postgresql://postgres:isolated-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/hireonyx_test

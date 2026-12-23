@@ -57,6 +57,21 @@ QA_EDGE=1 npm test --prefix quality
 
 The first command adds dark phone and desktop views. The second covers 320, 390, 992 and 1180 px with long job titles, company names and locations. Check the location pin, pay, action buttons and title descenders for clipping. On phones, open Manage with the keyboard, close it with Escape and check that focus returns to the opener. Open the optional Resume comparison and verify that the PDF guidance stays available.
 
+### Check the invited build
+
+After the public browser checks, build the invited client separately. This replaces `frontend/dist` with a local test bundle. Do not deploy it. Use the same Node, Chrome and package installations as above. Set `CHROME_PATH` if necessary.
+
+```sh
+export STAGING_COMMIT="$(git rev-parse HEAD)"
+VITE_BACKEND_URL=https://fictional-review.onrender.com npm run build:staging --prefix frontend
+node --test quality/staging.test.mjs
+unset STAGING_COMMIT
+```
+
+The [invited tests](staging.test.mjs) check the build label, indexing restrictions and API policy. Chromium loads the generated files with the staging response headers, blocks service workers and intercepts requests locally. The API name above is a fixture. No hosted service, credentials or email are required.
+
+The 360 px dark and 1,440 px light runs cover invited setup and recovery screens, all three sign-ins, admin unlock and lock, keyboard-accessible control names, page width and selected axe rules. A second pass simulates an HTTP 502 followed by an HTTP 503 at startup. It checks that the connection notice appears and clears, readiness recovers before the first sign-in and each role sends exactly one sign-in request. The separate database journey and a hosted rehearsal are still needed to verify real API behavior and deployment settings.
+
 ## Review the source
 
 Run [React Doctor](https://github.com/millionco/react-doctor/blob/6477745de287cea9bae6aecf6d8847d280ba5ee3/skills/react-doctor/SKILL.md) separately from the browser tests. Its design command checks React source for issues in layout, typography, interaction, motion and accessibility.

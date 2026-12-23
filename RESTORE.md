@@ -1,5 +1,7 @@
 # Recovery rehearsal
 
+For automated 72-hour recovery points, see [the private scheduler and recovery procedure](operations/recovery/README.md). For the hosting evaluation see [moving to a Linux VM](HOSTING.md).
+
 Run [the standalone test](backend/test/restore.js) from the repository root with Node 24, installed backend dependencies and PostgreSQL server tools on the same machine. Use a non-root operating system account, a free loopback port 56546 and a private temporary directory. Put binaries from one PostgreSQL installation on `PATH`. No HireOnyx account, provider key or connection string is needed.
 
 ```sh

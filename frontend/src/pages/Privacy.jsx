@@ -31,6 +31,9 @@ const sections = [
   ['Applications',
     'You and the recruiter who posted the job can download your Resume. The recruiter needs current company and job approval to access your application. They can see your name, email address and optional cover letter and update your status. Older submissions may show previously submitted text.',
     'To remove a submission, open My Applications, choose View submission and select Withdraw application. Confirming permanently removes the application, cover letter and stored notification records. It ends access to the Resume and queues the private PDF for deletion. We retry if storage is unavailable. Backups, recruiter downloads and emails already sent may remain.'],
+  ['Recovery copies',
+    'We schedule a daily recovery copy of the database and private files in Neon. These copies can include account details, applications and encrypted Resume files. Each scheduled copy is set to expire after 72 hours.',
+    'Withdrawing an application ends access through HireOnyx immediately. An earlier copy may still contain it until that copy expires. Recruiters cannot browse recovery copies.'],
   ['Application emails',
     staging
       ? 'Application receipts and status updates go to the staging owner’s inbox. They can include the submission date and decision status. They exclude Resumes and cover letters. Check My Applications for the latest status.'

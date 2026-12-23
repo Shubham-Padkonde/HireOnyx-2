@@ -36,6 +36,15 @@ test('public privacy copy explains access, providers and deletion without invita
   }
 });
 
+test.each(['true', undefined])('explains recovery copies separately from live withdrawal (%s)', async staging => {
+  const article = await openPrivacy(staging);
+  const section = within(article).getByRole('heading', { name: 'Recovery copies' }).closest('section');
+  expect(section.textContent).toContain('daily recovery copy');
+  expect(section.textContent).toContain('encrypted Resume files');
+  expect(section.textContent).toContain('expire after 72 hours');
+  expect(section.textContent).toContain('ends access through HireOnyx immediately');
+});
+
 test('public retention describes a count after the decision and preserves withdrawal', async () => {
   const article = await openPrivacy(undefined);
   expect(article.textContent).toContain('180 days have passed since the decision');
