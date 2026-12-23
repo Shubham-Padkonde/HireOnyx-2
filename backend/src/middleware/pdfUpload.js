@@ -48,6 +48,7 @@ function pdfUpload(handler, fields = 0) {
     } catch (error) {
       if (controller.signal.aborted) return;
       if (!(error instanceof ResumeError)) throw error;
+      if (error.code === 'isolation') return failure(res, 503, error.message);
       return failure(res, error.code === 'busy' ? 429 : 422, error.message);
     } finally {
       res.off('close', cancel);

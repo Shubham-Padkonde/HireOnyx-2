@@ -8,6 +8,8 @@ Leave paid add-ons, external AI, overages and always-on services disabled. These
 
 ## Public release checks
 
+The repository includes a [reviewer and data access check](ASSURANCE.md), a [strict PDF worker test](PDF-ISOLATION.md) and a [historical archive procedure](RESTORE.md). Run these against the release environment separately from the ordinary build tests. Never place a production key, user data or a database snapshot on GitHub.
+
 Merging code can trigger a host deployment. Check the production branch settings first and keep traffic closed until you have verified both services. Preserve the previous frontend, API revision and database backup for rollback.
 
 1. Provision an independent production database and private bucket. Use the current schema and restricted grants in section 3. Leave the staging database intact. Never promote a staging snapshot or copy invitations, demo listings, application files or authentication secrets into production. For an existing service, rehearse a separate migration of authorized records and their matching file keys.
@@ -33,6 +35,12 @@ Merging code can trigger a host deployment. Check the production branch settings
 5. Confirm a privacy contact, retention schedule, deletion and recovery procedures, operational alerts and incident ownership. Verify independent restore, PDF isolation and expected capacity. Leave external AI off until provider privacy and spending settings are approved. If a check fails, keep traffic closed and restore the previous compatible services. Never run a destructive database rollback automatically.
 
 ### Single-service public beta
+
+The public launcher enforces the strict Linux worker profile before accepting a document. Use a non-root service account. Run the [no-credentials isolation test](PDF-ISOLATION.md) in the same runtime first. A missing runtime dependency or denied kernel operation stops this profile. Do not roll back to a less restrictive document worker to unblock a launch. A successful test on the GitHub runner does not establish hosting isolation.
+
+Use the [Node version pinned in the repository](.node-version) for the API and release tests. A [Render NODE_VERSION setting](https://render.com/docs/node-version) takes precedence. Check the effective version in the build log and keep the pin current through reviewed updates.
+
+Configure the monitored `OPERATIONS_ALERT_TO` mailbox on the backend before removing the reviewer-only restriction. Keep private alert details out of the public contact address. The service checks that its existing operator destination is usable with the configured sender. It does not send a test email. Verify actual incident notification delivery separately.
 
 For a deployment that hosts both the production UI and API on a single HTTPS origin, use the repository root and Node 24. This is an alternative to the separate frontend host and API pin in steps 2 and 4 above. The public build pins the API to the exact service origin and the server requires a matching build. It rejects staging settings and never serves the repository. The default API-only entry point is unchanged.
 
@@ -274,7 +282,7 @@ Compare tracked bytes with the private bucket dashboard. Investigate discrepanci
 ## 6. Approve the release
 
 - [ ] Place the API behind HTTPS. Block caching of private responses. Enforce shared request limits across replicas, upload timeouts and body limits allowing a 5 MiB file plus bounded multipart overhead. The API permits one PDF upload or parsing operation and two downloads at once. Test a five-page scan under the actual memory limit. Keep authorization headers, codes, application bodies and PDF bytes out of proxy and application logs.
-- [ ] Run PDF processing with OS-level CPU, memory, file and network restrictions. The current forked processes have deadlines, limited filesystem access and a bounded JS heap. The native graphics library still needs resource isolation. Validate the hosting environment or move rendering to a dedicated isolated service. Review [OWASP's upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
+- [ ] Verify [strict PDF processing](PDF-ISOLATION.md) on the running host. Confirm a hard physical memory limit and protected host files, worker separation and network policy. CPU, address space, descriptor and socket checks alone cannot establish those properties. Review [OWASP's upload guidance](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
 - [ ] Set alerts for unusual downloads, access denials, privileged actions, failed mail, resource usage and database growth. Review dependencies and arrange an independent security assessment before collecting applicant data.
 - [ ] Replace fictional-data and demo notices with accurate operator contact information, processing and retention terms, deletion and backup procedures, and an incident response process. Public review counts selected and rejected applications after 180 days. Automatic purge is blocked. Verify [report mode](OPERATIONS.md#production-mode-monitoring-and-retention) first. Decide how to provide an accessible alternative to image-only documents. Staff the recruiter, listing and safety queues.
 - [ ] In staging, verify the [complete workflow](README.md#demonstrate-the-workflow) on an actual phone and desktop. Include one searchable PDF, one scan, a non-PDF rejection, applicant download, recruiter download, denial for another recruiter, revocation, withdrawal and restore testing. Do not rely on the health endpoint alone.

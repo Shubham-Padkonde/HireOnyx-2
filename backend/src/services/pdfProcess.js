@@ -1,6 +1,6 @@
 const { fork } = require('node:child_process');
 const { dirname, join, sep } = require('node:path');
-const { workerOptions, watchMemory } = require('./pdfWorkerLimits');
+const { workerOptions, watchMemory, strict } = require('./pdfWorkerLimits');
 const renderer = dirname(require.resolve('pdfjs-dist/package.json'));
 const canvas = dirname(require.resolve('@napi-rs/canvas'));
 // Resolve only the canvas bindings installed for this host. The loader also
@@ -36,6 +36,7 @@ const errors = {
   dimensions: 'Use standard page dimensions for your PDF.',
   renderSize: 'The rendered PDF is too large. Reduce the image sizes and try again.',
   busy: 'PDF processing is busy. Please try again shortly.',
+  isolation: 'PDF processing is temporarily unavailable. Please try again later.',
   blank: 'Choose a PDF with visible content.',
 };
 
@@ -49,7 +50,8 @@ class ResumeError extends Error {
 
 // Only known entry scripts and rendering dependencies can be read. Keep API
 // secrets out of the worker, including on the optional skill matching path.
-// Native canvas memory and network access also need OS limits in production.
+// The strict Linux launcher additionally constrains native allocations and
+// socket operations. Host-level memory and egress policy remain separate.
 async function processPdf(buffer, signal, mode) {
   const render = mode === 'render';
   if ((!render && mode !== 'skills') || signal?.aborted || !Buffer.isBuffer(buffer) ||
@@ -67,23 +69,29 @@ async function processPdf(buffer, signal, mode) {
   try {
     return await new Promise((resolve, reject) => {
       const seconds = render ? 12 : 6;
-      const child = fork(worker, [render ? renderer : mode, ...bootstrap], {
-        env: { DISABLE_SYSTEM_FONTS_LOAD: '1' },
-        ...workerOptions(['--max-old-space-size=128', '--disallow-code-generation-from-strings',
-          '--no-global-search-paths',
-          ...(process.allowedNodeEnvironmentFlags.has('--disable-sigusr1') ? ['--disable-sigusr1'] : []),
-          '--permission', '--allow-addons', ...[...bootstrap, ...runtime].map(path => '--allow-fs-read=' + path)], seconds),
-        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-        serialization: 'advanced',
-        timeout: seconds * 1000,
-        killSignal: 'SIGKILL',
-        signal,
-      });
-      let response, failed = false;
-      child.once('message', data => { response = data; });
+      const options = workerOptions(['--max-old-space-size=128', '--disallow-code-generation-from-strings',
+        '--no-global-search-paths',
+        ...(process.allowedNodeEnvironmentFlags.has('--disable-sigusr1') ? ['--disable-sigusr1'] : []),
+        '--permission', '--allow-addons', ...[...bootstrap, ...runtime].map(path => '--allow-fs-read=' + path)], seconds);
+      let child;
+      try {
+        child = fork(worker, [render ? renderer : mode, ...bootstrap], {
+          env: { DISABLE_SYSTEM_FONTS_LOAD: '1' },
+          ...options,
+          stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+          serialization: 'advanced',
+          timeout: seconds * 1000,
+          killSignal: 'SIGKILL',
+          signal,
+        });
+      } catch (error) {
+        throw strict ? new ResumeError('isolation') : error;
+      }
+      let response, failed = false, admitted = !strict;
       // Retain the slot until the process has exited, even after a client abort.
       child.on('error', () => { failed = true; });
       child.once('close', code => {
+        if (!admitted && !signal?.aborted) return reject(new ResumeError('isolation'));
         const value = render ? response?.pages : response?.text;
         if (failed || signal?.aborted || code !== 0 || !value ||
             (!render && (typeof value !== 'string' || value.length > 30_000))) {
@@ -95,11 +103,20 @@ async function processPdf(buffer, signal, mode) {
         child.kill('SIGKILL');
       };
       watchMemory(child, stop);
-      try {
-        child.send(buffer, error => { if (error) stop(); });
-      } catch {
-        stop();
+      function transmit() {
+        child.once('message', data => { response = data; });
+        try {
+          child.send(buffer, error => { if (error) stop(); });
+        } catch {
+          stop();
+        }
       }
+      if (!strict) transmit();
+      else child.once('message', ready => {
+        if (ready !== 'pdf-isolated-v1' || failed || signal?.aborted) return stop();
+        admitted = true;
+        transmit();
+      });
     });
   } finally {
     running--;

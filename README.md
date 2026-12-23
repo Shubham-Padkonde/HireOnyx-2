@@ -6,6 +6,10 @@ HireOnyx is a hiring platform built with React 19, Express 5 and PostgreSQL. A r
 
 [Operations and retention](OPERATIONS.md) · [Recovery and load testing](RESTORE.md) · [Password screening](backend/PASSWORD_SCREENING.md)
 
+[PDF worker requirements](PDF-ISOLATION.md) · [Reviewer and privacy tests](ASSURANCE.md)
+
+The public single-service entry point runs document processing under a strict Linux profile. Its preflight requires an unprivileged Node 24 runtime, system Python 3 and libseccomp. Verify those on the intended host before switching traffic. The application code remains JavaScript. The small Python launcher applies the kernel restrictions before starting the Node worker.
+
 Company verification expires after 180 days. Renewing it requires new listing reviews. Candidates must read the current version before submitting a PDF or a report. If the listing changes, review the new terms before submitting again.
 
 The regular frontend build contains public registration and recruiter onboarding. The separate invited build uses an operator-controlled inbox, fictional records and a visible staging notice. Keep its database, accounts and private storage isolated. [Check the public deployment](LAUNCH.md#public-release-checks) before accepting real applications.

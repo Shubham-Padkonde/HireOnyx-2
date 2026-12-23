@@ -1,4 +1,6 @@
 const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const { join } = require('node:path');
 
 const PRLIMIT = '/usr/bin/prlimit';
 const MAX_RSS_KIB = 320 * 1024;
@@ -22,10 +24,57 @@ function linuxLimits() {
 }
 
 const limits = linuxLimits();
+const profile = process.env.PDF_ISOLATION;
+const strict = profile === 'strict';
+if (profile !== undefined && !strict) throw new Error('Use PDF_ISOLATION=strict or omit this setting.');
+
+// Python runs without user/site imports and execs Node in place. No inherited
+// provider environment, shell, upload paths or user-controlled options.
+function strictOptions(flags, seconds) {
+  if (process.platform !== 'linux' || ![6, 12].includes(seconds)) throw new Error('Unsupported PDF host or mode.');
+  const guard = join(__dirname, 'pdfGuard.js');
+  return {
+    execPath: '/usr/bin/python3',
+    execArgv: ['-I', '-S', join(__dirname, 'pdfLinux.py'), String(seconds), process.execPath,
+      '--disable-wasm-trap-handler', '--v8-pool-size=1', '--require=' + guard, '--allow-fs-read=' + guard, ...flags],
+    // Bound native thread pools and allocator arenas on high-core servers.
+    env: { DISABLE_SYSTEM_FONTS_LOAD: '1', UV_THREADPOOL_SIZE: '2', MALLOC_ARENA_MAX: '2',
+      RAYON_NUM_THREADS: '2', TOKIO_WORKER_THREADS: '2' },
+  };
+}
+
+function checkStrictHost() {
+  if (!strict) throw new Error('Enable the strict PDF profile before checking isolation.');
+  // Verify limits again AFTER exec. Only this document-free probe can read
+  // procfs. The real workers receive no extra filesystem grants.
+  const probe = strictOptions(['--permission', '--allow-addons', '--disable-sigusr1',
+    '--allow-fs-read=/proc/self/limits', '--allow-fs-read=/proc/self/status',
+    '-e', "const fs=require('node:fs');for (const name of ['limits','status'])" +
+      "process.stdout.write(fs.readFileSync('/proc/self/'+name))"], 6);
+  const result = spawnSync(probe.execPath, probe.execArgv, {
+    env: probe.env, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL',
+  });
+  const fail = () => { throw new Error('Strict PDF isolation failed. See PDF-ISOLATION.md.'); };
+  if (result.status !== 0 || !/^NoNewPrivs:\s+1$/m.test(result.stdout) ||
+      !/^Seccomp:\s+2$/m.test(result.stdout)) fail();
+  for (const [label, max] of [
+    ['Max cpu time', 6], ['Max open files', 64], ['Max core file size', 0],
+    ['Max file size', 0], ['Max data size', 768 * 1024 * 1024], ['Max address space', 1536 * 1024 * 1024],
+  ]) {
+    const row = result.stdout.split('\n').find(line => line.startsWith(label));
+    const [soft, hard] = row?.slice(label.length).trim().split(/\s+/).map(Number) ?? [];
+    if (!(soft >= 0 && soft <= hard && hard <= max)) fail();
+  }
+}
+
+// The API imports this module during startup, before admitting requests.
+// The launcher applies and verifies the policy again for every single file.
+if (strict) checkStrictHost();
 
 // prlimit execs Node in place: the IPC channel, PID and cancellation semantics
 // stay the same. Never retry unsandboxed after a failed worker launch.
 function workerOptions(execArgv, seconds) {
+  if (strict) return strictOptions(execArgv, seconds);
   if (!limits) return { execArgv };
   return {
     execPath: PRLIMIT,
@@ -63,4 +112,4 @@ function watchMemory(child, stop) {
   sample();
 }
 
-module.exports = { workerOptions, watchMemory };
+module.exports = { workerOptions, watchMemory, strict };

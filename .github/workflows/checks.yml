@@ -27,12 +27,14 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 24
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
       - run: npm ci --prefix backend
+      - name: Verify Linux PDF worker limits on fictional documents
+        run: PDF_ISOLATION=strict node backend/scripts/check-pdf-isolation.js
       - run: npm ci --prefix frontend
       - run: npm run lint --prefix frontend
       - run: npm test --prefix frontend
@@ -65,7 +67,7 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:isolated-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/hireonyx_test
         run: |
           npm run test:coverage --prefix backend
-          npm run test:journey --prefix backend
+          PDF_ISOLATION=strict npm run test:journey --prefix backend
       - name: Restore a synthetic PostgreSQL archive and encrypted PDF
         run: PATH="$(pg_config --bindir):$PATH" RESTORE_FORMAT=custom node --test --test-concurrency=1 backend/test/restore.js backend/test/load.js backend/test/registration.js backend/test/hosting-grants.js
       - run: npm audit --audit-level=high --prefix backend

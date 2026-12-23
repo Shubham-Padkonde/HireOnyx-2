@@ -1,6 +1,9 @@
 name: Public beta availability
 
 on:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: '23 0,6,12,18 * * *'
   workflow_dispatch:
@@ -17,7 +20,10 @@ jobs:
     if: >-
       github.repository == 'Shubham-Padkonde/HireOnyx-2' &&
       github.event.repository.visibility == 'public' &&
-      github.ref == 'refs/heads/master'
+      (github.ref == 'refs/heads/master' ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.head_ref == 'fix/hireonyx-review'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,3 +38,11 @@ jobs:
           package-manager-cache: false
       - name: Verify readiness and public login HTML
         run: node backend/scripts/check-uptime.js
+      - name: Record the result in the Actions run
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            echo 'Public beta health and login HTML passed. No credentials used.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Public beta check incomplete. Inspect the failed step and the Render service events.' >> "$GITHUB_STEP_SUMMARY"
+          fi

@@ -117,6 +117,11 @@ integration('production check requires a verified reviewer and detects demo reco
       VALUES ($1,'jobs@example.org','jobs@example.org','placeholder')`, [recruiter]);
     await client.query(`INSERT INTO profiles (id,full_name,email,role)
       VALUES ($1,'Recruiter','jobs@example.org','recruiter')`, [recruiter]);
+    // A healthy designated reviewer must not hide an old mixed-role grant.
+    await client.query('SAVEPOINT extra_grant');
+    await client.query('INSERT INTO reviewers(user_id) VALUES ($1)', [recruiter]);
+    await assert.rejects(checkPublicData(client), /dedicated/);
+    await client.query('ROLLBACK TO extra_grant');
     await client.query(`INSERT INTO company_memberships
       (recruiter_id,company,review_status,verified_email,verified_by,verified_at,reviewed_at)
       VALUES ($1,'Democratic Design','approved','jobs@example.org',$2,now(),now())`, [recruiter, id]);

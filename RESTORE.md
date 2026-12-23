@@ -53,6 +53,12 @@ Exit 0 with `{"phase":"verify","verified":1}` means the reader retrieved and aut
 
 The drill proves recovery of one synthetic sample when both commands pass against hosted storage. It cannot prove independent custody of the key, scheduled replication, database point-in-time recovery or protection of existing applications. The automated tests simulate storage requests and require no credentials.
 
+## Historical staging rehearsal on 23 December 2026
+
+A temporary Neon branch restored the isolated staging project to 03:57:29 UTC, about one hour before the drill. Its inherited private bucket contained five pre-existing encrypted objects. The five object names matched all five database references. A full join found five live object records with matching applications, no queued removal, no inline PDF or Resume text and 2,025,415 total bytes recorded in PostgreSQL. The console displayed rounded object sizes. There was no download or decryption. The temporary branch was removed and only the original staging branch remained.
+
+This verifies historical metadata and object visibility on the same provider. It does not prove byte equality, key recovery or an independent copy. A separate local rehearsal archived three synthetic encrypted documents, excluded a withdrawn one, restored a PostgreSQL archive without the source and recovered all three with a separately supplied test key and simulated storage. No production data or recovery secrets were involved.
+
 ## Hosted rehearsal on 22 December 2026
 
 An expiring Neon branch restored the public beta database to 10:33:28 UTC. A read-only inventory on the copy found 21 public relations and no application documents to reconcile. The API role retained read access to jobs and lacked permission to truncate jobs or create objects in the public schema. No service was pointed at the copy.
@@ -60,6 +66,76 @@ An expiring Neon branch restored the public beta database to 10:33:28 UTC. A rea
 The private bucket on the copy was empty. A separately generated 636-byte fictional PDF was encrypted with a temporary test key, uploaded on that branch and exported. All 665 encrypted bytes matched. Decryption in a separate process recovered the exact original PDF. The temporary key was discarded. No production key or candidate document was used.
 
 This establishes a database restore point and one private object round trip. The file was created **after** the restore point. Neon would not branch the expiring copy, so this run does not establish historical file recovery, independent backup storage or recovery of a live key. Repeat the two-location drill above with separately held recovery material before relying on it.
+
+## Preserve a historical generation
+
+Use [archive-restore.js](backend/src/db/archive-restore.js) to copy the encrypted PDFs belonging to one frozen PostgreSQL snapshot to a second private Neon location. The operator must retain the matching database backup separately. The tool reads existing documents by database reference, copies only encrypted bytes and checks each write by reading it back. Verification runs later using the restored database, the archive alone and a separately recovered key. The tool never changes the database, writes plaintext PDFs to disk, sends mail or deletes files.
+
+### Prepare a rehearsal
+
+1. Start with fictional applications created **before** the restore point. Include a withdrawal. Quiesce writes and workers while taking the database snapshot and copying its documents. Keep an independently recoverable database archive for as long as this generation is retained. Record its timestamp and revision privately. Do not assume a database branch contains historical objects.
+2. Confirm authorization, region, privacy, free headroom and transfer allowances first. The tool allows **1–200 live PDFs and 128 MiB of encrypted data per generation**. A successful copy and verification read each sealed file three times in total and store one additional copy. Include earlier generations when checking space. Stop if the complete inventory does not fit or the provider would charge. A zero count cannot prove recovery.
+3. Use a dedicated independent project with separate administration where available. Create a fresh empty **private** bucket named `hireonyx-archive-<ARCHIVE_ID>` on a different branch from the source. Use a new lowercase UUID v4 for each generation. Distinct branch and credential checks cannot verify account independence, bucket privacy or provider retention. Conditional creates protect against accidental replacement by this tool. They cannot stop a privileged operator from deleting a backup.
+4. Restore the matching database into an isolated environment. Keep it disconnected from all app processes and outbound workers. Give a new short-lived reader access only to the following columns. In the example, replace `archive_reader` with a dedicated, privately provisioned login. Use an owner session **on the isolated copy** for the grants.
+
+```sql
+GRANT USAGE ON SCHEMA public TO archive_reader;
+GRANT SELECT (id, job_id, seeker_id, resume_object_id)
+  ON public.applications TO archive_reader;
+GRANT SELECT (id, application_id, byte_count, phase)
+  ON public.resume_objects TO archive_reader;
+```
+
+Record the following counts on the frozen snapshot. The first two must agree. Count only live objects. A missing link, duplicate object, orphaned live row, legacy inline submission or changed inventory fails the copy. Investigate discrepancies before proceeding.
+
+```sql
+SELECT (SELECT count(*) FROM public.applications) AS applications,
+       count(*) AS live_objects, coalesce(sum(byte_count),0) AS encrypted_bytes
+  FROM public.resume_objects WHERE phase='live';
+```
+
+### Copy and verify
+
+Install backend dependencies before opening either private session. Disable shell tracing. Use a clean environment with no service, AWS, PostgreSQL client or application settings. Inject the following values through a private secret manager. Never include them in arguments, tickets, screenshots, public CI or chat. The tool does not load a project `.env` file.
+
+| Phase | Setting | Supply |
+| --- | --- | --- |
+| Both | `NODE_ENV` | `recovery` |
+| Both | `ARCHIVE_DATABASE_URL` | Direct Neon PostgreSQL URL for the isolated reader. Use an independent restoration of the same point in time for the later drill. |
+| Both | `ARCHIVE_ID`, `ARCHIVE_COUNT`, `ARCHIVE_BYTES` | Generation UUID, recorded live count and total encrypted bytes from the original snapshot. |
+| Copy | `ARCHIVE_SOURCE_BUCKET`, `ARCHIVE_SOURCE_*` | Source bucket name and read-only storage credential. |
+| Copy | `ARCHIVE_WRITER_*` | Independent archive branch with a short-lived read/write credential for conditional creates and readback. |
+| Verify | `ARCHIVE_READER_*` | Fresh read-only credential on the archive branch. Remove all source and writer settings. |
+| Verify | `ARCHIVE_RECEIPT` | Exact SHA-256 receipt preserved independently at copy time. |
+| Verify | `ARCHIVE_RECOVERED_KEY_BASE64` | Original 32-byte document key in standard base64 from separate protected custody. Never supply it while copying. |
+
+For each starred prefix, supply four separate fields ending in `ENDPOINT`, `REGION`, `ACCESS_KEY_ID` and `SECRET_ACCESS_KEY`. See [Neon endpoint settings](LAUNCH.md#private-neon-object-storage-for-staging). Branch credentials may cover other buckets on that branch. Keep unrelated data elsewhere.
+
+Run from the repository root in the copy session.
+
+```sh
+node backend/src/db/archive-restore.js copy
+```
+
+Exit 0 prints the count, encrypted byte total and a receipt binding the archive branch, generation, ordered database inventory and encrypted bytes. Preserve the receipt and snapshot information in a restricted recovery record separate from the bucket. The receipt detects changes against that trusted record. It does not authenticate a key or prove the documents were already intact before copying. Revoke the source and writer credentials, then close the session.
+
+In a new verification session with no access to the original storage, run the following command against the separately restored database.
+
+```sh
+node backend/src/db/archive-restore.js verify
+```
+
+Exit 0 reports the verified count and encrypted bytes. Verification checks the receipt, authenticates each file against the original application, candidate and job IDs, checks the PDF header and clears the returned plaintext buffer. It never writes to storage. Test access and rendering separately on a disposable working copy. Never connect an application worker to the archive.
+
+On any nonzero exit, mark the generation incomplete. Preserve the last verified generation. A partial write may have succeeded, so inspect it privately and use a fresh ID and bucket for the next copy. Do not retry by overwriting or deleting a generation. Revoke temporary access. Record the elapsed time, last good snapshot and follow-up owner. Schedule future copies, missed-run alerts, independent restores and authorized expiry under a documented storage budget and retention policy. This manual tool does not schedule or expire backups.
+
+### Repeat the offline archive checks
+
+```sh
+node --test --test-concurrency=1 backend/test/archive-backup.test.js
+```
+
+These tests simulate both database and object storage requests. They cover source loss, conflicting writes, inconsistent inventory, altered data, key separation and the receipt. A separate local PostgreSQL 17 rehearsal recovered three encrypted fictional PDFs from simulated independent storage after restoring a custom database archive. It excluded one withdrawn file. Neither result establishes a live provider backup.
 
 ## What remains for a hosted release
 

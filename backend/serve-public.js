@@ -3,7 +3,26 @@
 const express = require('express');
 const { readFileSync, readdirSync, statSync } = require('node:fs');
 const { join } = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { productionPolicy, checkPublicBundle } = require('../frontend/scripts/deployment-policy.mjs');
+
+// The combined public service must use the strict worker at runtime as well
+// as during verification. Set this before any server or PDF module is loaded.
+function publicRuntime(env, checkOnly, run = execFileSync) {
+  if (env.PDF_ISOLATION !== undefined && env.PDF_ISOLATION !== 'strict') {
+    throw new Error('Public PDF isolation cannot be downgraded.');
+  }
+  env.PDF_ISOLATION = 'strict';
+  if (env.REGISTRATION_REVIEWER_EMAIL === undefined && !env.OPERATIONS_ALERT_TO) {
+    throw new Error('Configure the monitored operations mailbox before public registration.');
+  }
+  if (checkOnly) {
+    // This process generates its own document and receives no app secrets.
+    run(process.execPath, [join(__dirname, 'scripts/check-pdf-isolation.js')], {
+      env: { PDF_ISOLATION: 'strict' }, stdio: 'inherit', timeout: 60000, killSignal: 'SIGKILL',
+    });
+  }
+}
 
 function configureOrigin(env) {
   if (env.NODE_ENV !== 'production' || Object.keys(env).some(key =>
@@ -113,19 +132,22 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
 if (require.main === module) {
   (async () => {
     require('dotenv').config({ quiet: true });
+    const checkOnly = process.argv[2] === '--check';
+    if (process.argv.length !== (checkOnly ? 3 : 2)) throw new Error('Unknown public service command.');
     configureResumeKey(process.env);
     const frontend = publicFrontend(process.env);
+    const { checkPublicSettings, checkPublicData } = require('./src/db/check-production');
+    const { REGISTRATION_REVIEWER_EMAIL: bootstrap, ...settings } = process.env;
+    checkPublicSettings(settings);
+    publicRuntime(process.env, checkOnly);
     const { createApp, start } = require('./server');
     const app = createApp({ frontend });
-    if (process.argv[2] === '--check') {
+    if (checkOnly) {
       // Run once before deployment, never on each cold start. This command
       // must not serve traffic, trigger notifications or enroll a reviewer.
       const pool = require('./src/db/pool');
       const { waitForRuntime, checkBucket } = require('./src/db/check-hosting');
-      const { checkPublicSettings, checkPublicData } = require('./src/db/check-production');
       try {
-        const { REGISTRATION_REVIEWER_EMAIL: bootstrap, ...settings } = process.env;
-        checkPublicSettings(settings);
         console.log('Verifying database role and deployment isolation.');
         await waitForRuntime();
         if (bootstrap === undefined) {
@@ -144,9 +166,9 @@ if (require.main === module) {
       await start(app);
     }
   })().catch(() => {
-    console.error('Public startup failed. Check the public build, origin, production settings, database and grants.');
+    console.error('Public startup failed. Check the command, public build, strict PDF host, alert mailbox, production settings, database and grants.');
     process.exitCode = 1;
   });
 }
 
-module.exports = { configureOrigin, configureResumeKey, publicFrontend };
+module.exports = { configureOrigin, configureResumeKey, publicFrontend, publicRuntime };
