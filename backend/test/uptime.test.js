@@ -99,3 +99,56 @@ test('slow requests share one deadline and redact error details', async () => {
   assert.match(result.message, /connection failed or timed out/);
   assert.doesNotMatch(result.message, /private/);
 });
+
+const publicHealth = 'https://jobs.vellnorth.com/api/health';
+const publicLogin = 'https://jobs.vellnorth.com/login';
+const redirect = (location = publicLogin, status = 302) => new Response(null, { status, headers: { location } });
+
+async function cutover(overrides = {}, latency = 0) {
+  const urls = [];
+  let time = Date.parse('2026-01-01T12:00:00Z');
+  const result = await checkUptime({
+    now: () => time,
+    sleep: async ms => { time += ms; },
+    fetchImpl: async (url, options) => {
+      urls.push(url);
+      time += latency;
+      assert.equal(options.redirect, 'manual');
+      assert.equal(options.credentials, 'omit');
+      if (overrides[url]) return overrides[url]();
+      if (url === login) return redirect();
+      if (url === publicLogin) return page(html);
+      if (url === health || url === publicHealth) return api(time);
+      assert.fail('Unexpected probe');
+    },
+  });
+  return { ...result, urls };
+}
+
+test('only the exact Render login redirect starts a fresh pair of public checks', async () => {
+  const result = await cutover();
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.urls, [health, login, publicHealth, publicLogin]);
+  assert.match(result.message, /jobs\.vellnorth\.com/);
+  for (const [url, response] of [
+    [health, redirect], [login, () => redirect(publicLogin, 301)],
+    [login, () => redirect(publicLogin + '?private')], [publicHealth, redirect], [publicLogin, redirect],
+  ]) {
+    const rejected = await cutover({ [url]: response });
+    assert.equal(rejected.ok, false);
+    assert.deepEqual(rejected.urls, result.urls.slice(0, result.urls.indexOf(url) + 1));
+    assert.doesNotMatch(rejected.message, /private/);
+  }
+});
+
+test('public health and login must both pass within the original deadline', async () => {
+  for (const [url, retries] of [
+    [publicHealth, [publicHealth, publicHealth, publicHealth]],
+    [publicLogin, [publicHealth, publicLogin, publicHealth, publicLogin]],
+  ]) {
+    const result = await cutover({ [url]: () => new Response(null, { status: 503 }) }, 15_000);
+    assert.equal(result.ok, false);
+    assert.ok(result.message.startsWith(url + ' failed'));
+    assert.deepEqual(result.urls, [health, login, ...retries]);
+  }
+});

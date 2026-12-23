@@ -184,3 +184,40 @@ test('single deployment serves public HTML and limited built assets, leaving API
   assert.equal(JSON.parse(health.body).status, 'ok');
   assert.equal(health.headers['cache-control'], 'no-store');
 });
+
+test('cutover forwards old public page bookmarks only and keeps the API and mail on the custom origin', async t => {
+  const custom = 'https://jobs.vellnorth.com';
+  const legacy = 'hireonyx-public.onrender.com';
+  const env = { ...settings(), FRONTEND_URL: custom, RENDER_EXTERNAL_URL: 'https://' + legacy };
+  const dist = fixture(t);
+  writeFileSync(join(dist, '.hireonyx-origin'), custom);
+  const app = require('express')();
+  app.use(publicFrontend(env, dist));
+  app.use((req, res) => res.status(204).end());
+  assert.equal(env.FRONTEND_URL, custom);
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  async function visit(path, host = legacy, method = 'GET') {
+    const req = request({ host: '127.0.0.1', port: server.address().port, path, method, agent: false,
+      headers: { host, accept: 'text/html' } });
+    req.end();
+    const [res] = await once(req, 'response');
+    return { status: res.statusCode, location: res.headers.location, body: await text(res) };
+  }
+  for (const path of ['/', '/login', '/jobs/role-456?city=Pune&sort=new', '/recruiter/onboarding']) {
+    for (const method of ['GET', 'HEAD']) {
+      assert.deepEqual(await visit(path, legacy, method), { status: 302, location: custom + path, body: '' });
+    }
+    assert.equal((await visit(path, 'jobs.vellnorth.com')).body, index);
+  }
+  assert.equal((await visit('/login', 'hireonyx.vellnorth.com')).status, 421);
+  assert.equal((await visit('/login', legacy, 'POST')).status, 421);
+  assert.equal((await visit('/assets/index-Ab1_cd.js')).status, 421);
+  assert.equal((await visit('/api/health')).status, 204);
+  assert.equal((await visit('/api/auth/login', legacy, 'POST')).status, 204);
+  const other = publicFrontend({ ...env, RENDER_EXTERNAL_URL: origin }, dist);
+  let status;
+  other({ path: '/login', get: () => legacy }, { status(value) { status = value; return this; }, end() {} });
+  assert.equal(status, 421);
+});

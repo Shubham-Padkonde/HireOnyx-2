@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { request, clearToken, setToken, setAdminToken } from './api';
-import { isStarting, subscribeToStartup } from './renderWake';
+import { isRender, isStarting, subscribeToStartup } from './renderWake';
 
 let base;
 let next = 0;
@@ -23,6 +23,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   expect(isStarting()).toBe(false);
+});
+
+test('the public custom domain wakes its own API before a cold sign-in', async () => {
+  base = 'https://jobs.vellnorth.com';
+  vi.stubEnv('VITE_BACKEND_URL', base);
+  expect(isRender(base)).toBe(true);
+  expect(isRender('http://jobs.vellnorth.com')).toBe(false);
+  expect(isRender('https://hireonyx.vellnorth.com')).toBe(false);
+  expect(isRender('https://jobs.vellnorth.com.example.org')).toBe(false);
+  fetch.mockResolvedValueOnce(ready()).mockResolvedValueOnce(ok());
+  await request('/api/auth/login', { method: 'POST', auth: false, body: {} });
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([base + '/api/health', base + '/api/auth/login']);
 });
 
 test('gateway, loading page and starting API recover under one deadline with a slow-service notice', async () => {

@@ -3,7 +3,7 @@
 export function isRender(base) {
   try {
     const { protocol, hostname } = new URL(base);
-    return protocol === 'https:' && hostname.endsWith('.onrender.com');
+    return protocol === 'https:' && (hostname.endsWith('.onrender.com') || hostname === 'jobs.vellnorth.com');
   } catch {
     return false;
   }

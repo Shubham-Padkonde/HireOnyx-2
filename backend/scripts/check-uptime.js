@@ -1,7 +1,8 @@
 // Independent of the API process, database, mail provider and npm packages.
 // No command line or environment option can change the destination.
 const { setTimeout: delay } = require('node:timers/promises');
-const origin = 'https://hireonyx-public.onrender.com';
+const renderOrigin = 'https://hireonyx-public.onrender.com';
+const publicOrigin = 'https://jobs.vellnorth.com';
 const checks = [
   { path: '/api/health', type: 'application/json', valid(body, now) {
     let result;
@@ -18,7 +19,7 @@ const checks = [
   } },
 ];
 
-async function probe(check, fetchImpl, now, timeout) {
+async function probe(origin, check, fetchImpl, now, timeout) {
   try {
     const response = await fetchImpl(origin + check.path, {
       method: 'GET', credentials: 'omit', redirect: 'manual', cache: 'no-store',
@@ -27,6 +28,9 @@ async function probe(check, fetchImpl, now, timeout) {
     const status = response.status;
     if (status !== 200) {
       await response.body?.cancel();
+      // Only this exact transition signals cutover. Never fetch a Location value.
+      if (origin === renderOrigin && check.path === '/login' && status === 302 &&
+          response.headers.get('location') === publicOrigin + '/login') return { cutover: true };
       return { reason: 'HTTP ' + status, retry: [408, 500, 502, 503, 504].includes(status) };
     }
     const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -53,20 +57,29 @@ async function probe(check, fetchImpl, now, timeout) {
 
 async function checkUptime({ fetchImpl = fetch, now = Date.now, sleep = delay } = {}) {
   const deadline = now() + 120_000;
-  let problem = 'Readiness check timed out';
+  let origin = renderOrigin;
+  let problem;
   for (let attempt = 1; attempt <= 7; attempt++) {
     let ready = true;
-    for (const check of checks) {
+    const pending = [...checks];
+    while (pending.length) {
+      const check = pending.shift();
       const remaining = deadline - now();
-      if (remaining <= 0) return { ok: false, message: problem };
-      const failure = await probe(check, fetchImpl, now, Math.min(15_000, remaining));
-      if (!failure) continue;
-      problem = check.path + ' failed (' + failure.reason + ')';
-      if (!failure.retry) return { ok: false, message: problem };
+      const result = remaining > 0 && await probe(origin, check, fetchImpl, now, Math.min(15_000, remaining));
+      if (remaining <= 0 || now() > deadline) return { ok: false, message: origin + check.path + ' failed (deadline exceeded)' };
+      if (!result) continue;
+      if (result.cutover) {
+        // Recheck both pages on the new origin and stay there for retries.
+        origin = publicOrigin;
+        pending.push(...checks);
+        continue;
+      }
+      problem = origin + check.path + ' failed (' + result.reason + ')';
+      if (!result.retry) return { ok: false, message: problem };
       ready = false;
       break;
     }
-    if (ready) return { ok: true, message: 'Health and login HTML passed on attempt ' + attempt };
+    if (ready) return { ok: true, message: origin + ' health and login HTML passed on attempt ' + attempt };
     if (attempt === 7 || now() + 15_000 >= deadline) break;
     await sleep(15_000);
   }

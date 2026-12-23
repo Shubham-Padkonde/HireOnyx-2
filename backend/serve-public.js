@@ -101,6 +101,10 @@ function checkPublicFiles(dist, index, initialSetup) {
 function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
   const origin = configureOrigin(env);
   const host = new URL(origin).host;
+  // Only the existing public service can forward old bookmarks after cutover.
+  // Keep the API, sessions, mail and CORS pinned to the one canonical origin.
+  const forwardBookmarks = origin === 'https://jobs.vellnorth.com' &&
+    env.RENDER_EXTERNAL_URL === 'https://hireonyx-public.onrender.com';
   if (readFileSync(join(dist, '.hireonyx-origin'), 'utf8').trim() !== origin) {
     throw new Error('Build the public UI for this exact origin.');
   }
@@ -119,7 +123,17 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
   });
   return (req, res, next) => {
     if (/^\/api(?:\/|$)/i.test(req.path)) return next();
-    if (req.get('Host')?.toLowerCase() !== host) return res.status(421).end();
+    const requested = req.get('Host')?.toLowerCase();
+    if (requested !== host) {
+      if (forwardBookmarks && requested === 'hireonyx-public.onrender.com' &&
+          (req.method === 'GET' || req.method === 'HEAD') && page.test(req.path) &&
+          !/^\/(?:assets|images)(?:\/|$)/i.test(req.path) && req.accepts('html')) {
+        // Keep paths and search parameters, never derive the target host from the request.
+        const query = req.originalUrl.indexOf('?');
+        return res.status(302).location(origin + req.path + (query < 0 ? '' : req.originalUrl.slice(query))).end();
+      }
+      return res.status(421).end();
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     res.set('Content-Security-Policy', csp);
     res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
