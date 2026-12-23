@@ -1,5 +1,7 @@
 # HireOnyx frontend review
 
+See the [session and hiring workflow review](RELEASE-REVIEW.md) for the latest regression cases, the status update precondition and the scope of the automated review.
+
 Start with the [Summit backend and release checks](SUMMIT.md). See the [component review](component-review.md) for the source of each control, design checks and additional dark-mode test run.
 
 ## Automated review for each pull request

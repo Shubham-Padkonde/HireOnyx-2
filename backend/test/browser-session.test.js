@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomBytes, randomUUID } = require('node:crypto');
+const { once } = require('node:events');
 const { integration, apiUrl, pool, provision, request, signup, signupProof } = require('./helpers');
 
 const origin = 'http://localhost:5173';
@@ -73,6 +74,53 @@ integration('verified signup restores the same bearer and live profile without a
   clock.mock.mockImplementation(() => now + 3600_000);
   assert.equal((await resume(slot, cookie)).status, 401);
   assert.equal((await request('/api/auth/me', { token: response.body.token })).status, 401);
+});
+
+integration('replacing the HTTP server preserves a live login and cannot restore a revoked one', async t => {
+  const { createApp } = require('../server');
+  const user = await signup('recruiter', { verified: true });
+  const slot = handle();
+  // Rebind the same loopback origin with a fresh Express app on each turn.
+  // Only the fixture database, signing key and browser state should matter.
+  let port = 0;
+  async function serve(action) {
+    const server = createApp().listen(port, '127.0.0.1');
+    await once(server, 'listening');
+    port = server.address().port;
+    try {
+      return await action('http://127.0.0.1:' + port + '/api/auth/');
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
+  const signedIn = await serve(async base => {
+    const response = await fetch(base + 'login', {
+      method: 'POST', headers: { ...browser(slot), 'Content-Type': 'application/json', Connection: 'close' },
+      body: JSON.stringify({ email: user.profile.email, password: user.password }),
+    });
+    return { status: response.status, headers: response.headers, body: await response.json() };
+  });
+  const headers = { ...browser(slot, checkSession(signedIn)), Connection: 'close' };
+  const later = Date.now() + 60_000;
+  t.mock.method(Date, 'now', () => later);
+  await serve(async base => {
+    const response = await fetch(base + 'resume', { method: 'POST', headers });
+    assert.equal(response.status, 200);
+    const restored = await response.json();
+    assert.equal(restored.profile.id, user.profile.id);
+    assert.ok(restored.token === signedIn.body.token);
+    assert.ok(restored.expiresIn > 0 && restored.expiresIn <= 3540);
+    const logout = await fetch(base + 'logout', {
+      method: 'POST', headers: { ...headers, Authorization: 'Bearer ' + restored.token },
+    });
+    assert.equal(logout.status, 200);
+    assert.equal((await logout.json()).success, true);
+  });
+  await serve(async base => {
+    const denied = await fetch(base + 'resume', { method: 'POST', headers });
+    assert.equal(denied.status, 401);
+    assert.equal((await denied.json()).success, false);
+  });
 });
 
 integration('a cookie and its tab selector can only be used together on the allowed origin and restore route', async () => {

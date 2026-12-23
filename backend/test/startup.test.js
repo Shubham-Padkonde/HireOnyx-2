@@ -74,6 +74,27 @@ test('a Render shutdown stops new work, finishes a pending response and detaches
   assert.equal(signals.listenerCount('SIGTERM'), 0);
 });
 
+test('a stalled response is closed at the 25 second shutdown deadline', async t => {
+  const pending = Promise.withResolvers();
+  const { server, ready, signals } = launch(t, async () => granted, (req, res) => pending.resolve(res));
+  await ready;
+  const request = http.get({ host: '127.0.0.1', port: server.address().port, path: '/', agent: false });
+  const failed = once(request, 'error');
+  const response = await pending.promise;
+  t.after(() => response.destroy());
+  const closed = once(server, 'close');
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  signals.emit('SIGTERM');
+  t.mock.timers.tick(24_999);
+  assert.equal(response.socket.destroyed, false);
+  t.mock.timers.tick(1);
+  await closed;
+  assert.equal((await failed)[0].code, 'ECONNRESET');
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(signals.listenerCount('SIGTERM'), 0);
+});
+
 test('cold startup binds early but refuses health, reads and writes until the grant check passes', async t => {
   const { promise, resolve } = Promise.withResolvers();
   const { server, ready, workers, checks, stop } = launch(t, () => promise);

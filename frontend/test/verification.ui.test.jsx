@@ -197,6 +197,39 @@ it('can refresh a verification completed in another tab without asking for anoth
   expect(refresh).toHaveBeenCalledOnce();
 });
 
+it('accepts an existing code after the same session reloads without retaining it or requesting another', async () => {
+  const user = userEvent.setup();
+  const page = open('/verify-email');
+  request.mockResolvedValueOnce({ resend_after: 60 }).mockResolvedValueOnce({ email_verified: true });
+  await user.click(await button('Send verification code'));
+  await user.type(screen.getByLabelText('Verification code'), '01234567');
+  page.unmount();
+  open('/verify-email');
+  expect(screen.getByText(/still use it after refreshing this tab/)).toBeTruthy();
+  expect(screen.getByLabelText('Verification code').value).toBe('');
+  await user.type(screen.getByLabelText('Verification code'), '01234567');
+  await user.click(await button('Confirm email'));
+  await screen.findByRole('heading', { name: 'My Applications' });
+  expect(request.mock.calls.map(([path]) => path)).toEqual(['/api/email/request', '/api/email/confirm']);
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
+it('checks status instead of repeating a verification after a lost response', async () => {
+  const user = userEvent.setup();
+  open('/verify-email');
+  request.mockRejectedValue(Object.assign(new Error('Connection lost'), { outcomeUnknown: true }));
+  await user.click(await button('Send verification code'));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Check your inbox/);
+  expect((await button(/Send verification code/)).disabled).toBe(true);
+  await user.type(screen.getByLabelText('Verification code'), '01234567');
+  await user.click(await button('Confirm email'));
+  expect(screen.queryByLabelText('Verification code')).toBeNull();
+  await user.click(await button('Refresh verification status'));
+  await screen.findByRole('heading', { name: 'My Applications' });
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledOnce();
+});
+
 it('retries the requested listing in place after a temporary outage', async () => {
   const user = userEvent.setup();
   api.jobs.getOne.mockRejectedValueOnce(new Error('Service starting.'));

@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthContext } from '../src/context/AuthContext';
 import Navbar from '../src/components/layout/Navbar';
+import ProtectedRoute from '../src/components/layout/ProtectedRoute';
 import RecruiterLayout from '../src/components/layout/RecruiterLayout';
 
 afterEach(cleanup);
@@ -62,4 +63,38 @@ test.each(['/post-job', '/recruiter/jobs/role-id/applicants'])('My jobs stays se
   const nav = within(screen.getByRole('navigation', { name: 'Recruiter' }));
   expect(nav.getByRole('link', { current: 'page' }).getAttribute('href')).toBe('/recruiter/jobs');
   expect(nav.getByRole('link', { name: 'Hiring handbook' }).getAttribute('href')).toBe('/#how-it-works');
+});
+
+function ReturnPath() {
+  const { state } = useLocation();
+  return <output>{state?.from}</output>;
+}
+
+test('sign-in from a filtered job search carries the search and strips unrelated parameters', async () => {
+  render(
+    <MemoryRouter initialEntries={['/jobs?q=React&location=Pune&type=remote&extra=discard']}>
+      <AuthContext.Provider value={{ profile: null }}>
+        <Routes>
+          <Route path="/jobs" element={<Navbar />} />
+          <Route path="/login" element={<ReturnPath />} />
+        </Routes>
+      </AuthContext.Provider>
+    </MemoryRouter>
+  );
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Sign In' }));
+  expect(await screen.findByText('/jobs?q=React&location=Pune&type=remote')).toBeTruthy();
+});
+
+test('the login redirect from a protected queue keeps its selected status', async () => {
+  render(
+    <MemoryRouter initialEntries={['/admin/history?status=accounts&other=discard']}>
+      <AuthContext.Provider value={{ user: null, profile: null }}>
+        <Routes>
+          <Route path="/admin/history" element={<ProtectedRoute reviewer>History</ProtectedRoute>} />
+          <Route path="/login" element={<ReturnPath />} />
+        </Routes>
+      </AuthContext.Provider>
+    </MemoryRouter>
+  );
+  expect(await screen.findByText('/admin/history?status=accounts')).toBeTruthy();
 });

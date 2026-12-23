@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import toast from 'react-hot-toast';
 import { api, setToken, clearToken, getAdminToken, setAdminToken, request } from '../lib/api';
@@ -159,7 +159,9 @@ export default function AuthProvider({ children }) {
   // Only a sign-out signal travels between open tabs for this account. The
   // server's session version remains authoritative across browsers/devices.
   const accountId = session?.profile.id;
-  useEffect(() => {
+  // Subscribe before the first interactive paint. A quick sign-out must be
+  // deliverable as soon as its button is visible, including after re-login.
+  useLayoutEffect(() => {
     if (!accountId || !window.BroadcastChannel) return;
     let channel;
     try {
@@ -186,11 +188,14 @@ export default function AuthProvider({ children }) {
     reset();
   }
 
-  async function authenticate(send, details) {
+  async function authenticate(send, details, signal) {
     const current = ++attempt.current;
     try {
       const handle = window.isSecureContext ? newTabHandle() : null;
-      const data = await send(details, handle);
+      const data = await send(details, handle, signal);
+      // Requests can finish even after cancellation. Check before publishing
+      // any credential to the shared API client or retaining a tab selector.
+      signal?.throwIfAborted();
       if (current !== attempt.current) throw new Error('Sign-in superseded.');
       const signedIn = sessionFrom(data);
       setRestoreFailed(false);
@@ -239,8 +244,8 @@ export default function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user: profile, profile, loading: false, logout, refreshProfile, clearSession: clearAccount, restoreFailed,
       adminActive: Boolean(adminUntil), unlockAdmin, lockAdmin,
-      login: (email, password) => authenticate(api.auth.login, { email, password }),
-      signup: details => authenticate(api.auth.signup, details),
+      login: (email, password, signal) => authenticate(api.auth.login, { email, password }, signal),
+      signup: (details, signal) => authenticate(api.auth.signup, details, signal),
     }}>
       {children}
     </AuthContext.Provider>

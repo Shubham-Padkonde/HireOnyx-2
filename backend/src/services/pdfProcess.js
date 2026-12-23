@@ -90,8 +90,12 @@ async function processPdf(buffer, signal, mode) {
       let response, failed = false, admitted = !strict;
       // Retain the slot until the process has exited, even after a client abort.
       child.on('error', () => { failed = true; });
-      child.once('close', code => {
-        if (!admitted && !signal?.aborted) return reject(new ResumeError('isolation'));
+      child.once('close', (code, terminationSignal) => {
+        // A deadline or resource limit can terminate a worker even for a
+        // valid PDF. Fail closed without blaming the file or retrying a write.
+        if (!signal?.aborted && (!admitted || terminationSignal)) {
+          return reject(new ResumeError('isolation'));
+        }
         const value = render ? response?.pages : response?.text;
         if (failed || signal?.aborted || code !== 0 || !value ||
             (!render && (typeof value !== 'string' || value.length > 30_000))) {

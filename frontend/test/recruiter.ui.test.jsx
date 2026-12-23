@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import toast from 'react-hot-toast';
 import { MemoryRouter } from 'react-router-dom';
 import { api, request } from '../src/lib/api';
 import PostJob from '../src/pages/PostJob';
@@ -81,10 +82,36 @@ test('applicant view works for a paused job and loads private documents only whe
   await user.click(screen.getByRole('button', { name: /View application/ }));
   await screen.findByText('Fictional document.');
   await user.click(screen.getByRole('button', { name: 'Mark reviewing' }));
-  expect(api.applications.updateStatus).toHaveBeenCalledWith(app.id, 'reviewing');
+  expect(api.applications.updateStatus).toHaveBeenCalledWith(app.id, 'reviewing', 'applied');
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByText('Fictional document.')).toBeNull());
   expect(screen.getByText('Reviewing')).toBeTruthy();
+});
+
+test('a stale recruiter decision refreshes the list without retrying or overwriting the winner', async () => {
+  const user = userEvent.setup();
+  const warning = vi.spyOn(toast, 'error').mockImplementation(() => {});
+  const app = {
+    id: 'application', job_title: job.title, status: 'applied',
+    profiles: { full_name: 'Example Applicant', email: 'applicant@example.test' },
+  };
+  api.applications.recruiterAll.mockResolvedValueOnce({ applications: [app] })
+    .mockResolvedValueOnce({ applications: [{ ...app, status: 'selected' }] });
+  api.applications.getOne.mockResolvedValue({ application: app });
+  api.applications.updateStatus.mockResolvedValueOnce({ application: { ...app, status: 'reviewing' } })
+    .mockRejectedValueOnce(Object.assign(new Error('Application changed'), { status: 409, code: 'APPLICATION_CHANGED' }));
+  render(<MemoryRouter><Candidates /></MemoryRouter>);
+  await user.click(await screen.findByRole('button', { name: /View application/ }));
+  await user.click(await screen.findByRole('button', { name: 'Mark reviewing' }));
+  await user.click(await screen.findByRole('button', { name: 'Reject' }));
+  await screen.findByText('Selected');
+  expect(api.applications.updateStatus.mock.calls).toEqual([
+    [app.id, 'reviewing', 'applied'], [app.id, 'rejected', 'reviewing'],
+  ]);
+  expect(api.applications.recruiterAll).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(warning).toHaveBeenCalledWith(expect.stringMatching(/status changed elsewhere/i));
+  warning.mockRestore();
 });
 
 test('a pending status change cannot be dismissed and submitted again', async () => {

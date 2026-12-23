@@ -159,3 +159,43 @@ test('a signed-in user goes to the authenticated change-password page', async ()
   await screen.findByText('Account settings');
   expect(fetch).not.toHaveBeenCalled();
 });
+
+test('editing an address preserves independent cooldowns while allowing entry of an existing code', async () => {
+  show();
+  vi.useFakeTimers();
+  fetch.mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok());
+  fill('Email address', email);
+  await act(async () => fireEvent.click(button('Send reset code')));
+  fireEvent.click(button('Change email address'));
+  expect(button('Send reset code (60s)').disabled).toBe(true);
+  fill('Email address', email.toUpperCase());
+  fireEvent.submit(field('Email address').form);
+  expect(fetch).toHaveBeenCalledOnce();
+  act(() => vi.advanceTimersByTime(15_000));
+  fill('Email address', 'corrected@example.test');
+  await act(async () => fireEvent.click(button('Send reset code')));
+  expect(button('Resend code (60s)').disabled).toBe(true);
+  fireEvent.click(button('Change email address'));
+  fill('Email address', email.toUpperCase());
+  expect(button('Send reset code (45s)').disabled).toBe(true);
+  fireEvent.click(button('I already have a code'));
+  expect(button('Resend code (45s)').disabled).toBe(true);
+  expect(field('Reset code').readOnly).toBe(false);
+  act(() => vi.advanceTimersByTime(45_000));
+  expect(button('Resend code').disabled).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test('a lost response allows checking an existing code or signing in without replaying a request', async () => {
+  const { user } = show();
+  fetch.mockRejectedValue(new TypeError('Connection lost'));
+  fill('Email address', email);
+  await user.click(button('Send reset code'));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Check your inbox/);
+  expect(button(/Resend code/).disabled).toBe(true);
+  credentials();
+  await user.click(button('Reset password'));
+  expect(screen.getByRole('alert').textContent).toMatch(/signing in with your new password/);
+  expect(link('Back to sign in').getAttribute('href')).toBe('/login');
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

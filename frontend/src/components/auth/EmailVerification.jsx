@@ -24,8 +24,8 @@ export default function EmailVerification({ verified, reload, heading }) {
   }
 
   async function send() {
+    if (busy || remaining) return;
     setBusy('send');
-    setSent(false);
     setError('');
     try {
       const result = await request('/api/email/request', { method: 'POST' });
@@ -33,6 +33,12 @@ export default function EmailVerification({ verified, reload, heading }) {
       startCooldown(result.resend_after);
       setSent(true);
     } catch (err) {
+      if (err.status !== 429) setSent(false);
+      if (err.outcomeUnknown) {
+        startCooldown(60);
+        setError('We couldn’t confirm delivery. Check your inbox for a new code before requesting another.');
+        return;
+      }
       showError(err);
     } finally {
       setBusy('');
@@ -41,6 +47,7 @@ export default function EmailVerification({ verified, reload, heading }) {
 
   async function confirm(event) {
     event.preventDefault();
+    if (busy || (!needsRefresh && !/^[0-9]{8}$/.test(code))) return;
     setBusy('confirm');
     setError('');
     try {
@@ -59,6 +66,12 @@ export default function EmailVerification({ verified, reload, heading }) {
       }
       reload?.();
     } catch (err) {
+      if (!needsRefresh && err.outcomeUnknown) {
+        setCode('');
+        setNeedsRefresh(true);
+        setError('We lost the response. Refresh your verification status before trying another code.');
+        return;
+      }
       showError(err);
     } finally {
       setBusy('');
@@ -85,7 +98,10 @@ export default function EmailVerification({ verified, reload, heading }) {
       )}
       {!verified && !needsRefresh && (
         <>
-          <p className="auth-muted">{sent ? 'Enter the latest code in this tab.' : 'Select Send verification code to receive an email.'} If you sign out or reload the page, request a new code.</p>
+          <p className="auth-muted">
+            {sent ? 'Enter the latest code in this tab.' : 'Request an email or enter the latest code you requested in this tab.'}{' '}
+            You can still use it after refreshing this tab. If you sign out and sign in again, request a new code.
+          </p>
           <button type="button" disabled={!!busy || remaining > 0} onClick={send} className="auth-secondary">
             {busy === 'send' ? 'Sending…' : sent ? 'Resend code' : 'Send verification code'}
             {remaining > 0 && ` (${remaining}s)`}

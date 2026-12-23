@@ -1,11 +1,13 @@
 import AuthFrame, { PasswordField } from '../components/auth/AuthFrame';
 import { useState } from 'react';
 import { Link, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { useAuthRequest } from '../lib/useAuthRequest';
 import { destination, verificationState } from '../lib/destination';
 import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
   const { login, profile, restoreFailed } = useAuth();
+  const beginRequest = useAuthRequest();
   const navigate = useNavigate();
   const { state } = useLocation();
   const [email, setEmail] = useState('');
@@ -19,10 +21,13 @@ export default function Login() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (loading) return;
     setError(''); setLoading(true);
-    const res = await login(email, password);
-    setLoading(false);
+    const signal = beginRequest();
+    const res = await login(email, password, signal);
+    if (signal.aborted) return;
     if (res.error) {
+      setLoading(false);
       const message = res.error.message || 'Invalid credentials.';
       setError(res.error.status === 401
         ? message + ' After repeated attempts, wait up to five minutes or reset your password.'
@@ -45,11 +50,11 @@ export default function Login() {
         </p>}
         <div className="auth-field">
           <label htmlFor="email">Email address</label>
-          <input id="email" type="email" autoComplete="username" maxLength={254} value={email}
+          <input id="email" type="email" autoComplete="username" maxLength={254} value={email} readOnly={loading}
             onChange={e => setEmail(e.target.value)} placeholder="you@example.com" required className="auth-input" />
         </div>
         <PasswordField id="password" label="Password" autoComplete="current-password"
-          value={password} onChange={e => setPassword(e.target.value)}
+          value={password} readOnly={loading} onChange={e => setPassword(e.target.value)}
           action={<Link to="/forgot-password" state={{ from: state?.from }} className="auth-inline">Forgot password?</Link>} />
         {error && <p role="alert" className="auth-error">{error}</p>}
         <button type="submit" className="auth-primary" disabled={loading}>

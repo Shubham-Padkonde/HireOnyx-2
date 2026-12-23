@@ -42,4 +42,12 @@ test('worker setup limits access, holds the slot through an IPC failure and reje
     return parser;
   });
   await assert.rejects(processPdf(resume, undefined, 'skills'), { code: 'invalid' });
+  for (const mode of ['skills', 'render']) {
+    const stopped = new EventEmitter();
+    stopped.send = () => stopped.emit('close', null, 'SIGKILL');
+    fork.mock.mockImplementation(() => stopped);
+    const attempts = fork.mock.callCount();
+    await assert.rejects(processPdf(resume, undefined, mode), { code: 'isolation' });
+    assert.equal(fork.mock.callCount(), attempts + 1);
+  }
 });

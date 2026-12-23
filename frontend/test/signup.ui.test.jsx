@@ -36,6 +36,7 @@ function open(from) {
       <AuthProvider>
         <Routes>
           <Route path="/signup" element={<Signup />} />
+          <Route path="/login" element={<p>Sign in page</p>} />
           <Route path="/dashboard" element={<p>My applications</p>} />
           <Route path="/recruiter/onboarding" element={<p>Company access</p>} />
         </Routes>
@@ -68,6 +69,20 @@ function details(code = '01234567') {
   fill('Full name', 'Asha Patel');
   fill('Password', password);
 }
+
+test('a late signup reply cannot replace the sign-in page or silently start a session', async () => {
+  await begin();
+  details();
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  await click('Create Account');
+  await act(async () => fireEvent.click(screen.getByRole('link', { name: 'Sign in' })));
+  await act(async () => pending.resolve(reply({ token: 'session', expiresIn: 3600,
+    profile: { id: 'fixture-user', role: 'seeker', email_verified: true } })));
+  expect(getToken()).toBeNull();
+  expect(screen.getByText('Sign in page')).toBeTruthy();
+  expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+});
 
 test('resend replaces the challenge, preserves profile fields and requires a new code', async () => {
   await begin();

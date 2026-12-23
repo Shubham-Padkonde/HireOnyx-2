@@ -3,7 +3,7 @@ import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import ThemeSwitch from './ThemeSwitch';
 import Brand from './Brand';
-import { verificationState } from '../../lib/destination';
+import { returnPath, verificationState } from '../../lib/destination';
 
 // Mantine NavLink's two fixed sections flank a flexible text column.
 export function WorkspaceLink({ to, icon, children, current, trailing }) {
@@ -76,7 +76,7 @@ export default function Navbar() {
   const location = useLocation();
   const how = !profile && location.pathname === '/' && location.hash === '#how-it-works';
   const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
-  const jobState = verificationState(location.pathname) ?? verificationState(location.state?.from);
+  const jobState = verificationState(returnPath(location)) ?? verificationState(location.state?.from);
   const recruiter = profile?.role === 'recruiter';
   const seeker = profile?.role === 'seeker';
   const verify = profile?.email_verified === false && !profile.is_reviewer;

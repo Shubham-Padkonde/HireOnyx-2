@@ -8,6 +8,7 @@ import { request } from '../lib/api';
 const titles = { request: 'Forgot password?', reset: 'Reset your password', complete: 'Password reset complete' };
 
 const setupTitles = { request: 'Set up password', reset: 'Choose your password', complete: 'Password set' };
+const mailbox = value => value.trim().toLowerCase();
 
 export default function ForgotPassword() {
   const { profile } = useAuth();
@@ -19,6 +20,7 @@ export default function ForgotPassword() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [remaining, startCooldown] = useResendTimer();
+  const deadlines = useRef(new Map());
   const heading = useRef(null);
   const codeInput = useRef(null);
 
@@ -26,16 +28,41 @@ export default function ForgotPassword() {
 
   if (profile) return <Navigate to="/account" replace />;
 
+  // The server deliberately gives the same reply when it skips a repeat
+  // delivery. Keep each address's deadline only while this form is open.
+  function rememberRequest() {
+    const now = Date.now();
+    for (const [address, end] of deadlines.current) {
+      if (end <= now) deadlines.current.delete(address);
+    }
+    deadlines.current.set(mailbox(email), now + 60_000);
+    startCooldown(60);
+  }
+
+  function changeAddress(value) {
+    setEmail(value);
+    setError('');
+    if (mailbox(value) === mailbox(email)) return;
+    const end = deadlines.current.get(mailbox(value)) ?? 0;
+    startCooldown(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+  }
+
   async function sendCode() {
     if (busy || remaining) return;
     setError('');
     setBusy('send');
     try {
       await request('/api/auth/forgot-password', { method: 'POST', auth: false, body: { email: email.trim() } });
-      startCooldown(60);
+      rememberRequest();
       if (codeInput.current) codeInput.current.value = '';
       setStep('reset');
     } catch (err) {
+      if (err.outcomeUnknown) {
+        rememberRequest();
+        setStep('reset');
+        setError('We couldn’t confirm delivery. Check your inbox for a new code before requesting another.');
+        return;
+      }
       setError(err.message || 'Unable to request a reset code. Please try again.');
     } finally {
       setBusy('');
@@ -73,9 +100,14 @@ export default function ForgotPassword() {
         method: 'POST', auth: false, body: { email: email.trim(), code, newPassword },
       });
       setEmail('');
+      deadlines.current.clear();
       startCooldown(0);
       setStep('complete');
     } catch (err) {
+      if (err.outcomeUnknown) {
+        setError('We couldn’t confirm the password change. Try signing in with your new password before requesting another code.');
+        return;
+      }
       setError(err.message || 'Unable to reset your password. Please try again.');
       codeInput.current?.select();
     } finally {
@@ -86,7 +118,6 @@ export default function ForgotPassword() {
   function editEmail() {
     setStep('request');
     setError('');
-    startCooldown(0);
   }
 
   return (
@@ -102,9 +133,11 @@ export default function ForgotPassword() {
           <label className="auth-field">
             Email address
             <input required type="email" autoComplete="username" maxLength={254} className="auth-input"
-              placeholder="you@example.com" readOnly={!!busy} value={email} onChange={e => setEmail(e.target.value)} />
+              placeholder="you@example.com" readOnly={!!busy} value={email} onChange={e => changeAddress(e.target.value)} />
           </label>
-          <button type="submit" disabled={!!busy} className="auth-primary">{busy ? 'Requesting…' : setup ? 'Send setup code' : 'Send reset code'}</button>
+          <button type="submit" disabled={!!busy || remaining > 0} className="auth-primary">
+            {busy ? 'Requesting…' : setup ? 'Send setup code' : 'Send reset code'}{remaining > 0 && ` (${remaining}s)`}
+          </button>
           <button type="submit" value="existing" disabled={!!busy} className="auth-secondary">I already have a code</button>
         </form>
       )}

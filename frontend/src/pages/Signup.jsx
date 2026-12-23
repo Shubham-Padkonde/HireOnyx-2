@@ -1,4 +1,5 @@
 import { useResendTimer } from '../lib/useResendTimer';
+import { useAuthRequest } from '../lib/useAuthRequest';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, Navigate } from 'react-router-dom';
 import { BriefcaseBusiness, UserRound } from 'lucide-react';
@@ -28,6 +29,7 @@ export default function Signup() {
 
 function Registration({ from }) {
   const { signup } = useAuth();
+  const beginRequest = useAuthRequest();
   const previous = verificationState(from);
   const [role, setRole] = useState(from === '/post-job' ? 'recruiter' : previous ? 'seeker' : '');
   const [email, setEmail] = useState('');
@@ -120,7 +122,9 @@ function Registration({ from }) {
     }
     setError('');
     setBusy('create');
-    const result = await signup({ email: challenge.email, role: challenge.role, challengeId: challenge.challengeId, code, fullName, password });
+    const signal = beginRequest();
+    const result = await signup({ email: challenge.email, role: challenge.role, challengeId: challenge.challengeId, code, fullName, password }, signal);
+    if (signal.aborted) return;
     if (result.error) {
       const err = result.error;
       if (err.status === 409 || err.outcomeUnknown) {

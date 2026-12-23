@@ -1,5 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { returnPath } from '../../lib/destination';
 
 function Spinner() {
   return (
@@ -15,7 +16,7 @@ export default function ProtectedRoute({ children, requiredRole, reviewer }) {
   const { user, profile, loading } = useAuth();
 
   if (loading) return <Spinner />;
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  if (!user) return <Navigate to="/login" state={{ from: returnPath(location) }} replace />;
   if (!profile) return <Spinner />;
 
   if ((reviewer && !profile.is_reviewer) || (requiredRole && profile.role !== requiredRole)) {

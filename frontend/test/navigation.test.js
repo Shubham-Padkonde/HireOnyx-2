@@ -39,3 +39,34 @@ test('candidate verification preserves safe job links without blocking independe
     assert.equal(verificationState(from), undefined);
   }
 });
+
+test('return from sign-in preserves only recognized job filters through email verification', () => {
+  const user = { role: 'seeker', email_verified: true };
+  const search = '/jobs?view=saved&q=C%2B%2B+engineer&location=Pune&role=engineer&minSalary=45000&sort=salary&type=remote&type=contract&page=2';
+  const from = search + '&type=remote&next=elsewhere&unknown=123&type=unexpected';
+  assert.deepEqual(verificationState(from), { from: search });
+  assert.equal(destination(user, from), search);
+  assert.equal(destination({ ...user, email_verified: false }, from), '/verify-email');
+  assert.equal(destination(user, '/jobs?role=other&view=admin&page=-1&minSalary=2147483648&sort=random&q=a%00b'), '/jobs');
+  assert.equal(destination(user, '/jobs?q=' + 'a'.repeat(161) + '&location=' + 'b'.repeat(101)), '/jobs');
+  assert.equal(destination(user, '/jobs?location=New%20Delhi&q=QA%26type%3Dremote'), '/jobs?q=QA%26type%3Dremote&location=New+Delhi');
+});
+
+test('protected queues preserve only role-compatible status filters', () => {
+  const reviewer = { role: 'seeker', is_reviewer: true };
+  const recruiter = { role: 'recruiter', email_verified: true };
+  const applicants = '/recruiter/jobs/11111111-2222-3333-4444-555555555555/applicants';
+  for (const route of ['/admin/history?status=security', '/admin/jobs?status=public',
+    '/admin/recruiters?status=awaiting+email', '/admin/reports?status=revoked']) {
+    assert.equal(destination(reviewer, route + '&extra=discard'), route);
+    assert.equal(destination(recruiter, route), '/recruiter/dashboard');
+  }
+  for (const route of ['/recruiter/jobs?status=Open', '/recruiter/candidates?status=reviewing', applicants + '?status=selected']) {
+    assert.equal(destination(recruiter, route + '&extra=discard'), route);
+    assert.equal(destination(reviewer, route), '/dashboard');
+  }
+  assert.equal(destination(reviewer, '/admin/history?status=pending'), '/admin/history');
+  assert.equal(destination(recruiter, '/recruiter/candidates?status=Open'), '/recruiter/candidates');
+  assert.equal(destination(recruiter, '/recruiter/jobs?status=Open%26q%3Ddiscard'), '/recruiter/jobs');
+  assert.equal(destination(reviewer, '//example.test/admin/jobs?status=public'), '/dashboard');
+});

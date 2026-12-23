@@ -92,6 +92,40 @@ integration('one receipt and one notice per status change go only to the candida
   assert.notEqual(inbox[0].headers['Resend-Idempotency-Key'], inbox[1].headers['Resend-Idempotency-Key']);
 });
 
+integration('competing recruiter decisions commit one status and send only its notification', async t => {
+  const { id, inbox, notice } = await scenario(t);
+  const decide = (status, expectedStatus, actor = owner) => request('/api/applications/' + id, {
+    method: 'PATCH', token: actor.token, body: { status, expectedStatus },
+  });
+  assert.equal(await processOne(), true); // application receipt
+  for (const invalid of [null, '', 'unknown', ['applied']]) {
+    assert.equal((await decide('selected', invalid)).status, 400);
+  }
+  assert.equal((await decide('selected', 'reviewing', reviewer)).status, 404);
+  const oldTab = await request('/api/applications/' + id, {
+    method: 'PATCH', token: owner.token, headers: { Origin: process.env.FRONTEND_URL },
+    body: { status: 'selected' },
+  });
+  assert.equal(oldTab.status, 428);
+  assert.match(oldTab.body.error, /Refresh the page/);
+  assert.equal(await notice('status'), undefined);
+
+  const changes = await Promise.all([decide('selected', 'applied'), decide('rejected', 'applied')]);
+  assert.deepEqual(changes.map(result => result.status).sort(), [200, 409]);
+  assert.equal(changes.find(result => result.status === 409).body.code, 'APPLICATION_CHANGED');
+  const winner = changes.find(result => result.status === 200).body.application;
+  assert.equal(winner.id, id);
+  const queued = await notice('status');
+  assert.equal(queued.status, winner.status);
+  assert.equal((await decide('reviewing', 'applied')).status, 409);
+  assert.equal((await notice('status')).event_id, queued.event_id);
+  assert.equal((await pool.query('SELECT status FROM applications WHERE id=$1', [id])).rows[0].status, winner.status);
+  assert.equal(await processOne(), true);
+  assert.equal(await processOne(), false);
+  assert.equal(inbox.length, 2);
+  assert.match(inbox[1].text, winner.status === 'selected' ? /Selected/ : /Rejected/);
+});
+
 integration('receipt and update use the original submission date across midnight in India', async t => {
   const { id, inbox, change } = await scenario(t);
   await pool.query('UPDATE applications SET applied_at=$2 WHERE id=$1', [id, '2026-12-31T18:35:00Z']);

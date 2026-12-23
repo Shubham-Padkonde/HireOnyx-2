@@ -94,7 +94,9 @@ function createApp({ frontend } = {}) {
     ? require('./src/services/maintenance').maintenance(app, require('./src/db/pool'), process.env)
     : null;
   app.use('/api', (req, res, next) => {
-    if (maintain) void maintain();
+    // An unexpected maintenance failure must not reject the foreground request
+    // or expose provider details in a detached rejection.
+    if (maintain) void maintain().catch(() => console.error('Background maintenance failed.'));
     wakeOnTraffic(app);
     next();
   });

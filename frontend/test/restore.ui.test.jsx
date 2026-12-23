@@ -1,4 +1,6 @@
 import { StrictMode } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import Login from '../src/pages/Login';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import AuthProvider from '../src/context/AuthProvider';
@@ -20,6 +22,23 @@ function Example() {
 
 const view = () => render(<StrictMode><AuthProvider><Example /></AuthProvider></StrictMode>);
 
+function Page() {
+  const { pathname, search } = useLocation();
+  return <span>{pathname + search}</span>;
+}
+
+function signIn(from) {
+  render(<StrictMode><MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}>
+    <AuthProvider><Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="*" element={<Page />} />
+    </Routes></AuthProvider>
+  </MemoryRouter></StrictMode>);
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'example@example.test' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fictional sign-in phrase' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+}
+
 beforeEach(() => {
   vi.stubEnv('VITE_BACKEND_URL', 'https://careers.hireonyx.example');
   vi.stubGlobal('isSecureContext', true);
@@ -33,6 +52,29 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+test('leaving for password recovery prevents a late login response from creating a session', async () => {
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  signIn('/dashboard');
+  await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByText('Forgot password?'));
+  await screen.findByText('/forgot-password');
+  // Even if the transport ignores abort and delivers a complete reply.
+  await act(async () => pending.resolve(reply()));
+  expect(getToken()).toBeNull();
+  expect(sessionStorage.getItem('hx-tab')).toBeNull();
+  expect(screen.getByText('/forgot-password')).toBeTruthy();
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+});
+
+test('a completed login returns to the requested job search once', async () => {
+  fetch.mockResolvedValueOnce(reply());
+  signIn('/jobs?q=React&location=Pune');
+  await screen.findByText('/jobs?q=React&location=Pune');
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(getToken()).toBe('memory-only');
 });
 
 test('login saves only the selector, resume waits before routing, logout clears the selector even offline', async () => {

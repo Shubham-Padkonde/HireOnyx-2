@@ -102,8 +102,8 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
 const idPath = id => encodeURIComponent(id);
 export const api = {
   auth: {
-    signup: (data, handle) => request('/api/auth/signup', { method: 'POST', body: data, auth: false, handle }),
-    login: (data, handle) => request('/api/auth/login', { method: 'POST', body: data, auth: false, handle }),
+    signup: (data, handle, signal) => request('/api/auth/signup', { method: 'POST', body: data, auth: false, handle, signal }),
+    login: (data, handle, signal) => request('/api/auth/login', { method: 'POST', body: data, auth: false, handle, signal }),
     resume: (handle, signal) => request('/api/auth/resume', { method: 'POST', auth: false, handle, signal }),
     me: () => request('/api/auth/me'),
     logout: () => request('/api/auth/logout', { method: 'POST', timeout: 5000 }),
@@ -140,6 +140,8 @@ export const api = {
     summary: () => request('/api/applications/recruiter?summary=true'),
     getOne: id => request('/api/applications/' + idPath(id)),
     resume: (id, signal) => request('/api/applications/' + idPath(id) + '/resume', { signal, pdf: true }),
-    updateStatus: (id, status) => request('/api/applications/' + idPath(id), { method: 'PATCH', body: { status } }),
+    updateStatus: (id, status, expectedStatus) => request('/api/applications/' + idPath(id), {
+      method: 'PATCH', body: { status, expectedStatus },
+    }),
   },
 };

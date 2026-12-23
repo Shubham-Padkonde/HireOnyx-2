@@ -29,13 +29,15 @@ function ApplicationDetails({ id, onUpdate, reloadList, restoreFocus }) {
     if (saving) return;
     setSaving(true);
     try {
-      const { application } = await api.applications.updateStatus(id, next);
+      const { application } = await api.applications.updateStatus(id, next, status);
       setNewStatus(application.status);
       onUpdate(id, application.status);
       toast.success(`Status updated to ${STATUS_LABELS[application.status]}.`);
     } catch (err) {
-      toast.error(err.message || 'Could not change the status.');
-      // Recheck access in case a reviewer revoked company authorization.
+      toast.error(err.code === 'APPLICATION_CHANGED'
+        ? 'The status changed elsewhere. Reopen the application to review it. Your decision was not saved.'
+        : err.message || 'Could not change the status.');
+      // Discard stale details and recheck both status and company access.
       reloadList();
     } finally {
       setSaving(false);

@@ -185,19 +185,37 @@ exports.getOne = async (req, res) => {
   res.json({ success: true, application: rows[0] });
 };
 
+const statuses = ['applied', 'reviewing', 'selected', 'rejected'];
 exports.updateStatus = async (req, res) => {
-  if (!onlyFields(req.body, ['status']) ||
-      !['applied', 'reviewing', 'selected', 'rejected'].includes(req.body.status)) {
+  if (!onlyFields(req.body, ['status', 'expectedStatus']) || !statuses.includes(req.body.status) ||
+      (Object.hasOwn(req.body, 'expectedStatus') && !statuses.includes(req.body.expectedStatus))) {
     return failure(res, 400, 'Invalid status.');
   }
-  const { rows } = await pool.query(
-    `UPDATE applications a SET status = $1
-     WHERE a.id = $2 AND EXISTS (
-       SELECT FROM approved_jobs j WHERE j.id = a.job_id AND j.recruiter_id = $3 FOR SHARE
-     ) RETURNING ${applicationFields}`,
-    [req.body.status, req.params.id, req.user.id]
+  // A tab left open during deployment may still run the previous UI. Refuse a
+  // blind browser write. Origin is a compatibility hint, never authorization.
+  if (!Object.hasOwn(req.body, 'expectedStatus') && req.get('Origin')) {
+    return failure(res, 428, 'Refresh the page and review the current status before saving.');
+  }
+  // Lock the authorized row before comparing the status the recruiter saw.
+  const { rows: [application] } = await pool.query(
+    `WITH target AS MATERIALIZED (
+       SELECT a.id, a.status FROM applications a
+       WHERE a.id = $2 AND EXISTS (
+         SELECT FROM approved_jobs j WHERE j.id = a.job_id AND j.recruiter_id = $3 FOR SHARE
+       ) FOR UPDATE OF a
+     ), changed AS (
+       UPDATE applications a SET status = $1 FROM target t
+       WHERE a.id = t.id AND ($4::text IS NULL OR t.status = $4)
+       RETURNING a.id, a.job_id, a.status, a.applied_at
+     )
+     SELECT changed.* FROM target LEFT JOIN changed ON changed.id = target.id`,
+    [req.body.status, req.params.id, req.user.id, req.body.expectedStatus ?? null]
   );
-  if (!rows.length) return failure(res, 404, 'Application unavailable.');
+  if (!application) return failure(res, 404, 'Application unavailable.');
+  if (!application.id) return res.status(409).json({
+    success: false, code: 'APPLICATION_CHANGED',
+    error: 'This application changed. Review the latest status before deciding again.',
+  });
   wakeNotifications(req.app);
-  res.json({ success: true, application: rows[0] });
+  res.json({ success: true, application });
 };
