@@ -36,10 +36,10 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   let deadline = AbortSignal.timeout(timeout ?? (render ? 120_000 : 40_000));
   const active = signal ? AbortSignal.any([deadline, signal]) : deadline;
   let res, json, file, transportError, sent = false;
-  const send = () => {
+  const send = (requestSignal = active) => {
     // Allow the full cold-start budget before sending credentials, but bound
     // the login itself (including a stalled body after receiving the cookie).
-    let sending = active;
+    let sending = requestSignal;
     if (path === '/api/auth/login') {
       active.throwIfAborted();
       // A slow wake-up must not use up the response time for the single POST.
@@ -61,6 +61,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     res = render && timeout === undefined
       ? await renderRequest(base, {
         read: method === 'GET' && !pdf, signal: active,
+        publicListings: !auth && !tab && (path === '/api/jobs' || path.startsWith('/api/jobs?') || path === '/api/jobs/locations'),
         // This specific POST is a read-only check of an existing session.
         // It neither rotates credentials nor extends the original deadline.
         resume: path === '/api/auth/resume' && method === 'POST' && Boolean(tab) && body === undefined,

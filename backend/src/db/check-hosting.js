@@ -5,6 +5,7 @@ const { encryptResume } = require('../services/resumeStorage');
 const { withResumeObject, readObject } = require('../services/resumeObjects');
 const { transport } = require('../services/mailer');
 const pool = require('./pool');
+const { isTransientConnection } = require('./transient');
 
 // The single-service launcher accepts a Render-generated key instead of the
 // API-only hex setting. Use its exact validation for the operator CLIs too.
@@ -86,26 +87,14 @@ async function checkRuntime(db = pool, env = process.env) {
   if (role?.ready !== true) throw new Error('Check the restricted API login, runtime grants and database isolation.');
 }
 
-// The preflight SELECT is safe to repeat. Never replay application requests
-// or retry authentication, TLS, schema or grant failures.
-const transientCodes = new Set([
-  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'EPIPE',
-  '08001', '08006', '57P01', '57P02', '57P03', '53300',
-]);
-// pg and pg-pool report some connection failures without an error code.
-const transientMessages = new Set([
-  'Connection terminated unexpectedly', 'Connection terminated due to connection timeout',
-  'timeout exceeded when trying to connect', 'timeout expired', 'Query read timeout',
-]);
-
+// The preflight SELECT is safe to repeat. Never replay application requests.
 async function waitForRuntime(db = pool, pause = sleep) {
   const delays = [1_000, 3_000];
   for (let attempt = 0; ; attempt++) {
     try {
       return await checkRuntime(db);
     } catch (error) {
-      const retry = error.code ? transientCodes.has(error.code) : transientMessages.has(error.message);
-      if (!retry || attempt >= delays.length) throw error;
+      if (!isTransientConnection(error) || attempt >= delays.length) throw error;
       console.warn('Database temporarily unavailable during startup. Retrying the readiness check.');
       await pause(delays[attempt]);
     }

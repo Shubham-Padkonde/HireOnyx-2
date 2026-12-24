@@ -4,6 +4,13 @@ const { checkUptime } = require('../scripts/check-uptime');
 
 const health = 'https://hireonyx-public.onrender.com/api/health';
 const login = 'https://hireonyx-public.onrender.com/login';
+const publicHealth = 'https://hireonyx.vellnorth.com/api/health';
+const publicLogin = 'https://hireonyx.vellnorth.com/login';
+const totals = 'https://hireonyx.vellnorth.com/api/jobs/locations';
+const stagingLogin = 'https://jobs.vellnorth.com/login';
+const redirect = (location = publicLogin, status = 302) => new Response(null, { status, headers: { location } });
+const empty = { Bengaluru: 0, Pune: 0, Mumbai: 0, Hyderabad: 0, Delhi: 0, Chennai: 0, Kolkata: 0, Remote: 0 };
+const board = (counts = empty) => Response.json({ success: true, counts });
 const html = '<title>HireOnyx — Jobs and internships in India</title><div id="root"></div>' +
   '<script type="module" crossorigin src="/assets/index-aB-_0123.js"></script>';
 const page = body => new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } });
@@ -22,21 +29,28 @@ async function simulate(handler) {
     },
   });
   for (const { url, options } of calls) {
-    assert([health, login].includes(url));
+    assert([health, login, publicHealth, publicLogin, totals].includes(url));
     assert.equal(options.method, 'GET');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.cache, 'no-store');
     assert.equal(options.redirect, 'manual');
-    assert.deepEqual(options.headers, { Accept: url === health ? 'application/json' : 'text/html' });
+    assert.deepEqual(options.headers, { Accept: [login, publicLogin].includes(url) ? 'text/html' : 'application/json' });
     assert(options.signal instanceof AbortSignal);
   }
   return { ...result, urls: calls.map(call => call.url), sleeps };
 }
 
-test('availability reads only current health and the expected login HTML', async () => {
-  const result = await simulate((url, time) => url === health ? api(time) : page(html));
+function served(url, time) {
+  if (url === login) return redirect();
+  if (url === publicLogin) return page(html);
+  if (url === totals) return board();
+  return api(time);
+}
+
+test('availability requires fresh health, public login HTML and database-backed job totals', async () => {
+  const result = await simulate(served);
   assert.equal(result.ok, true);
-  assert.deepEqual(result.urls, [health, login]);
+  assert.deepEqual(result.urls, [health, login, publicHealth, publicLogin, totals]);
   assert.deepEqual(result.sleeps, []);
 });
 
@@ -47,11 +61,12 @@ test('the public site may wake slowly or initially serve a loading page', async 
     if (n === 3) return page('Waking up');
     if (n === 4) return new Response(null, { status: 503 });
     if (n === 6) return page('Starting');
-    return url === health ? api(time) : page(html);
+    return served(url, time);
   });
   assert.equal(result.ok, true);
   assert.deepEqual(result.sleeps, Array(5).fill(15_000));
-  assert.deepEqual(result.urls, [health, health, health, health, health, login, health, login]);
+  assert.deepEqual(result.urls, [health, health, health, health, health, login, health, login, publicHealth, publicLogin, totals]);
+  assert.match(result.message, /attempt 6$/);
 });
 
 test('health rejects stale, future, invalid and unready responses within the retry limit', async () => {
@@ -100,12 +115,6 @@ test('slow requests share one deadline and redact error details', async () => {
   assert.doesNotMatch(result.message, /private/);
 });
 
-const publicHealth = 'https://jobs.vellnorth.com/api/health';
-const publicLogin = 'https://jobs.vellnorth.com/login';
-const brandedHealth = 'https://hireonyx.vellnorth.com/api/health';
-const brandedLogin = 'https://hireonyx.vellnorth.com/login';
-const redirect = (location = publicLogin, status = 302) => new Response(null, { status, headers: { location } });
-
 async function cutover(overrides = {}, latency = 0) {
   const urls = [];
   let time = Date.parse('2026-01-01T12:00:00Z');
@@ -118,20 +127,17 @@ async function cutover(overrides = {}, latency = 0) {
       assert.equal(options.redirect, 'manual');
       assert.equal(options.credentials, 'omit');
       if (overrides[url]) return overrides[url]();
-      if (url === login) return redirect();
-      if (url === publicLogin || url === brandedLogin) return page(html);
-      if (url === health || url === publicHealth || url === brandedHealth) return api(time);
-      assert.fail('Unexpected probe');
+      return served(url, time);
     },
   });
   return { ...result, urls };
 }
 
-test('only the exact Render login redirect starts a fresh pair of public checks', async () => {
+test('only the exact Render login redirect starts a fresh set of public checks', async () => {
   const result = await cutover();
   assert.equal(result.ok, true);
-  assert.deepEqual(result.urls, [health, login, publicHealth, publicLogin]);
-  assert.match(result.message, /jobs\.vellnorth\.com/);
+  assert.deepEqual(result.urls, [health, login, publicHealth, publicLogin, totals]);
+  assert.match(result.message, /hireonyx\.vellnorth\.com/);
   for (const [url, response] of [
     [health, redirect], [login, () => redirect(publicLogin, 301)],
     [login, () => redirect(publicLogin + '?private')], [publicHealth, redirect], [publicLogin, redirect],
@@ -155,21 +161,41 @@ test('public health and login must both pass within the original deadline', asyn
   }
 });
 
-test('the HireOnyx domain requires both checks and cannot redirect a second time', async () => {
-  const move = { [login]: () => redirect(brandedLogin) };
-  const result = await cutover(move);
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.urls, [health, login, brandedHealth, brandedLogin]);
-  assert.ok(result.message.startsWith('https://hireonyx.vellnorth.com '));
-  for (const url of [brandedHealth, brandedLogin]) {
-    const failed = await cutover({ ...move, [url]: () => redirect(publicLogin) });
+test('a staging redirect, a default-host login page or another redirect cannot pass for the live site', async () => {
+  for (const url of [publicHealth, publicLogin, totals]) {
+    const failed = await cutover({ [url]: () => redirect(stagingLogin) });
     assert.equal(failed.ok, false);
-    assert.deepEqual(failed.urls, result.urls.slice(0, result.urls.indexOf(url) + 1));
+    assert.deepEqual(failed.urls, [health, login, publicHealth, publicLogin, totals].slice(0, failed.urls.length));
   }
-  for (const target of [brandedLogin + '?x', brandedLogin + '#x', brandedLogin + '/',
+  for (const target of [stagingLogin, publicLogin + '?x', publicLogin + '#x', publicLogin + '/',
     'http://hireonyx.vellnorth.com/login', 'https://hireonyx.vellnorth.com.example.org/login']) {
     const failed = await cutover({ [login]: () => redirect(target) });
     assert.equal(failed.ok, false);
     assert.deepEqual(failed.urls, [health, login]);
   }
+  assert.equal((await cutover({ [login]: () => page(html) })).ok, false);
+});
+
+test('a green health endpoint cannot hide an unavailable or malformed job board', async () => {
+  for (const reply of [
+    () => new Response('private', { status: 503 }),
+    () => page('loading private data'),
+    () => Response.json({ success: false, counts: empty }),
+    () => board({ ...empty, Pune: 'private' }),
+    () => board({ ...empty, Mumbai: -1 }),
+    () => board({ ...empty, Remote: 1.5 }),
+    () => board({}),
+  ]) {
+    const result = await cutover({ [totals]: reply });
+    assert.equal(result.ok, false);
+    assert.equal(result.urls.filter(path => path === totals).length, 7);
+    assert.ok(result.message.startsWith(totals + ' failed'));
+    assert.doesNotMatch(result.message, /private/);
+  }
+  let attempts = 0;
+  const recovered = await cutover({ [totals]: () => ++attempts === 1
+    ? new Response(null, { status: 503 }) : board({ ...empty, Pune: 3 }) });
+  assert.equal(recovered.ok, true);
+  assert.match(recovered.message, /attempt 2$/);
+  assert.deepEqual(recovered.urls, [health, login, publicHealth, publicLogin, totals, publicHealth, publicLogin, totals]);
 });

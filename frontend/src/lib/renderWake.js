@@ -100,7 +100,22 @@ async function waitForServer(base, signal) {
   }
 }
 
-export async function renderRequest(base, { read, resume = false, signal, stillCurrent }, send) {
+// A stalled gateway must leave time for readiness and the one allowed retry.
+// Stop the short timer as soon as headers arrive. The original deadline still
+// covers the response body, any backoff, and the retry.
+async function firstListingRead(send, signal) {
+  const stalled = new AbortController();
+  const timer = setTimeout(() => {
+    stalled.abort(new DOMException('No response from the job board.', 'TimeoutError'));
+  }, 15_000);
+  try {
+    return await send(AbortSignal.any([signal, stalled.signal]));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function renderRequest(base, { read, publicListings = false, resume = false, signal, stillCurrent }, send) {
   const canRetry = read || resume;
   let visible = false;
   const notice = setTimeout(() => { visible = true; changeCount(1); }, 3000);
@@ -124,7 +139,11 @@ export async function renderRequest(base, { read, resume = false, signal, stillC
       }
       let response;
       try {
-        response = await send();
+        if (read && publicListings) {
+          response = attempt === 0 ? await firstListingRead(send, waitSignal) : await send(waitSignal);
+        } else {
+          response = await send();
+        }
       } catch (error) {
         lastReady.delete(base);
         if (!canRetry || attempt || signal.aborted || navigator.onLine === false || error.name === 'AbortError') throw error;
@@ -136,6 +155,13 @@ export async function renderRequest(base, { read, resume = false, signal, stillC
       lastReady.delete(base);
       if (!canRetry || attempt) return response;
       await response?.body?.cancel();
+      // The API asks for two seconds on startup. Its health check may be
+      // ready before a database-backed search, and cross-origin responses
+      // can hide Retry-After. Never immediately repeat that same search.
+      if (read && publicListings && response?.status === 503 &&
+          /^application\/json\b/i.test(response.headers?.get('content-type') || '')) {
+        await pause(2000, waitSignal);
+      }
       await waitForServer(base, waitSignal);
     }
   } finally {

@@ -80,9 +80,33 @@ function createApp({ frontend } = {}) {
   app.locals.ready = !production;
   app.use((req, res, next) => {
     if (app.locals.ready) return next();
-    return res.status(503).set('Retry-After', '2').json({
+    const unavailable = () => res.status(503).set('Retry-After', '2').json({
       status: 'starting', success: false, error: 'HireOnyx is starting. Please try again shortly.',
     });
+    // A browser opening the public site has no client-side recovery code yet.
+    // Hold only a bounded number of document navigations while grants are checked.
+    // Never queue an API call, credential submission, upload or health probe.
+    const waiting = app.locals.startupPages;
+    if (!frontend || !waiting || waiting.size >= 32 || req.method !== 'GET' ||
+        req.get('Sec-Fetch-Dest') !== 'document' || !req.accepts('html') ||
+        !/^\/(?!api(?:\/|$)|assets(?:\/|$)|images(?:\/|$))[a-z0-9_/-]*$/i.test(req.path) ||
+        req.get('Authorization') || req.get('Transfer-Encoding') || req.get('Content-Length')) {
+      return unavailable();
+    }
+    const timer = setTimeout(finish, 12_000);
+    function leave() {
+      clearTimeout(timer);
+      waiting.delete(finish);
+      res.off('close', leave);
+    }
+    function finish() {
+      leave();
+      if (res.destroyed || res.writableEnded) return;
+      if (app.locals.ready) next();
+      else unavailable();
+    }
+    res.once('close', leave);
+    waiting.add(finish);
   });
   // Optional same-origin UI. Assets observe the same readiness gate but
   // loading fonts, scripts and images should not use the API request quota.
@@ -118,6 +142,11 @@ function createApp({ frontend } = {}) {
 
 async function start(app = createApp(), signals = process) {
   const server = app.listen(process.env.PORT || 5000);
+  const pending = app.locals.startupPages = new Set();
+  function finishStartup() {
+    delete app.locals.startupPages;
+    for (const finish of pending) finish();
+  }
   server.requestTimeout = 30_000;
   server.headersTimeout = 15_000;
   let stopping = false;
@@ -131,6 +160,7 @@ async function start(app = createApp(), signals = process) {
     if (stopping) return;
     stopping = true;
     app.locals.ready = false;
+    finishStartup();
     stopBackgroundWork();
     // Stop accepting connections, but let requests already in progress finish.
     // Leave time before Render's default 30s termination deadline. In-flight
@@ -155,10 +185,12 @@ async function start(app = createApp(), signals = process) {
     const { startNotifications } = require('./src/services/notifications');
     stopWorker = startNotifications(app);
     app.locals.ready = true;
+    finishStartup();
     console.log('HireOnyx API ready.');
     return server;
   } catch (error) {
     if (stopping) return server;
+    finishStartup();
     server.close();
     server.closeAllConnections();
     throw error;

@@ -2,6 +2,37 @@ const { seedCompany } = require('./onboarding-fixtures');
 const assert = require('node:assert/strict');
 const { integration, signup, request, pool } = require('./helpers');
 
+integration('only temporary database failures on public listing reads advertise a retry', async t => {
+  const { token, profile } = await signup('recruiter');
+  const origin = process.env.FRONTEND_URL;
+  const failure = Object.assign(new Error('private database details'), { code: '57P03' });
+  const query = t.mock.method(pool, 'query', async () => { throw failure; });
+  query.mock.mockImplementationOnce(async () => { throw new Error('timeout exceeded when trying to connect'); });
+  for (const path of ['/api/jobs?limit=1', '/api/jobs/locations', '/api/jobs/' + profile.id]) {
+    const response = await request(path, { headers: { Origin: origin } });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('retry-after'), '2');
+    assert.equal(response.headers.get('access-control-expose-headers'), 'Retry-After');
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.deepEqual(response.body, { success: false, error: 'Jobs are temporarily unavailable. Please try again shortly.' });
+  }
+  assert.equal((await request('/api/jobs?limit=invalid')).status, 400);
+  assert.equal((await request('/api/jobs/mine')).status, 401);
+  assert.equal(query.mock.callCount(), 3, 'no query replay or bypass of input and session checks');
+  const log = t.mock.method(console, 'error', () => {});
+  for (const [path, method] of [['/api/jobs/mine', 'GET'], ['/api/jobs', 'POST']]) {
+    const response = await request(path, { token, method });
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.has('retry-after'), false);
+  }
+  failure.code = '42501';
+  const denied = await request('/api/jobs');
+  assert.equal(denied.status, 500);
+  assert.equal(denied.headers.has('retry-after'), false);
+  assert.doesNotMatch(JSON.stringify([denied.body, log.mock.calls.map(call => call.arguments)]), /private database details/);
+});
+
 integration('job filters never accept account, contact or sign-in data as URL fields', async () => {
   const seeker = await signup();
   for (const path of ['/api/jobs', '/api/jobs/shortlist']) {

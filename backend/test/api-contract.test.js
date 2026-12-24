@@ -57,6 +57,37 @@ test('API responses retain defensive headers and safe JSON errors across request
   }
 });
 
+test('health identifies a ready Render build without reflecting malformed configuration', async t => {
+  const original = process.env;
+  t.after(() => { process.env = original; });
+  const commit = '0123456789abcdef'.repeat(2) + '12345678';
+  process.env = { ...original, RENDER_GIT_COMMIT: commit };
+  const app = createApp();
+  const call = await listen(t, app);
+  const health = () => call('GET', '/api/health');
+
+  app.locals.ready = false;
+  const starting = await health();
+  assert.equal(starting.status, 503);
+  assert.equal(Object.hasOwn(JSON.parse(starting.body), 'release'), false);
+  app.locals.ready = true;
+  const ready = await health();
+  assert.equal(ready.status, 200);
+  assert.equal(ready.headers['cache-control'], 'no-store');
+  assert.equal(JSON.parse(ready.body).release, commit);
+
+  for (const value of [commit.slice(0, 12), 'g'.repeat(40), commit + '-private', ' ' + commit, '']) {
+    process.env.RENDER_GIT_COMMIT = value;
+    assert.deepEqual(Object.keys(JSON.parse((await health()).body)).sort(), ['status', 'timestamp']);
+  }
+  delete process.env.RENDER_GIT_COMMIT;
+  assert.deepEqual(Object.keys(JSON.parse((await health()).body)).sort(), ['status', 'timestamp']);
+
+  process.env.RENDER_GIT_COMMIT = commit;
+  process.env.STAGING_TEST_USERS = JSON.stringify({ recruiter: randomUUID(), candidate: randomUUID() });
+  assert.equal(JSON.parse((await health()).body).release, commit.slice(0, 12));
+});
+
 test('CORS and HEAD stay available, including preflight for authenticated edits', async t => {
   const call = await listen(t);
   const Origin = 'http://localhost:5173';

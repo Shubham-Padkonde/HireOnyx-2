@@ -36,13 +36,15 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Verify readiness and public login HTML
-        run: node backend/scripts/check-uptime.js
+      - name: Verify public readiness, login and job counts
+        run: |
+          set -o pipefail
+          node backend/scripts/check-uptime.js | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Record the result in the Actions run
         if: always()
         run: |
           if [ "${{ job.status }}" = "success" ]; then
-            echo 'Public beta health and login HTML passed. No credentials used.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'Public health, login HTML and aggregate job counts passed. No credentials used.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Public beta check incomplete. Inspect the failed step and the Render service events.' >> "$GITHUB_STEP_SUMMARY"
           fi

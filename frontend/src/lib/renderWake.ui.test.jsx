@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { request, clearToken, setToken, setAdminToken } from './api';
+import { api, request, clearToken, setToken, setAdminToken } from './api';
 import { isRender, isStarting, subscribeToStartup } from './renderWake';
 
 let base;
@@ -80,6 +80,78 @@ test('the last cancellation ends backoff without another request', async () => {
   await expect(result).rejects.toHaveProperty('name', 'AbortError');
   await vi.advanceTimersByTimeAsync(100_000);
   expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+function stalledRead(url, { signal }) {
+  return new Promise((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  });
+}
+
+test.each([
+  ['/api/jobs?location=Pune', signal => api.jobs.list({ location: 'Pune' }, signal)],
+  ['/api/jobs/locations', signal => api.jobs.locations(signal)],
+])('a stalled public %s leaves time to wake and retry with the original query', async (path, start) => {
+  fetch.mockImplementationOnce(stalledRead).mockResolvedValueOnce(ready()).mockResolvedValueOnce(ok());
+  const result = start();
+  await vi.advanceTimersByTimeAsync(14_999);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(result).resolves.toHaveProperty('success', true);
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  expect(fetch.mock.calls[2][1].signal.aborted).toBe(false);
+  expect(fetch.mock.calls.map(([url]) => url.slice(base.length))).toEqual([path, '/api/health', path]);
+});
+
+test('a new search cancels a stalled read before any readiness probe or replay', async () => {
+  const controller = new AbortController();
+  fetch.mockImplementationOnce(stalledRead);
+  const result = api.jobs.list({ location: 'Pune' }, controller.signal);
+  controller.abort();
+  await expect(result).rejects.toHaveProperty('name', 'AbortError');
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a public listing waits out an API 503 even if CORS hides Retry-After', async () => {
+  fetch.mockResolvedValueOnce(json({ status: 'starting' }, 503)).mockResolvedValueOnce(ready()).mockResolvedValueOnce(ok());
+  const result = api.jobs.list({ limit: 6 });
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(result).resolves.toHaveProperty('success', true);
+  expect(fetch.mock.calls.map(([url]) => url.slice(base.length))).toEqual([
+    '/api/jobs?limit=6', '/api/health', '/api/jobs?limit=6',
+  ]);
+});
+
+test('cancelling during a database wake-up stops the pending search', async () => {
+  const controller = new AbortController();
+  fetch.mockResolvedValueOnce(json({ success: false }, 503));
+  const result = api.jobs.list({}, controller.signal);
+  await vi.advanceTimersByTimeAsync(1000);
+  controller.abort();
+  await expect(result).rejects.toHaveProperty('name', 'AbortError');
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('a generic server error remains visible without retrying', async () => {
+  fetch.mockResolvedValueOnce(json({ success: false, error: 'Unable to complete the request.' }, 500));
+  await expect(api.jobs.list()).rejects.toHaveProperty('status', 500);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test('the public listing timer never shortens a private shortlist request', async () => {
+  setToken('example');
+  const pending = Promise.withResolvers();
+  fetch.mockReturnValueOnce(pending.promise);
+  const result = api.jobs.list({ view: 'saved' });
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+  pending.resolve(ok());
+  await expect(result).resolves.toHaveProperty('success', true);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 test('no credentials or PDF go to the probe and a failed write is never replayed', async () => {
