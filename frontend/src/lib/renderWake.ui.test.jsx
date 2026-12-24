@@ -25,13 +25,13 @@ afterEach(() => {
   expect(isStarting()).toBe(false);
 });
 
-test('the public custom domain wakes its own API before a cold sign-in', async () => {
-  base = 'https://jobs.vellnorth.com';
+test.each(['jobs.vellnorth.com', 'hireonyx.vellnorth.com'])('%s wakes its own API before a cold sign-in', async host => {
+  base = 'https://' + host;
   vi.stubEnv('VITE_BACKEND_URL', base);
   expect(isRender(base)).toBe(true);
-  expect(isRender('http://jobs.vellnorth.com')).toBe(false);
-  expect(isRender('https://hireonyx.vellnorth.com')).toBe(false);
-  expect(isRender('https://jobs.vellnorth.com.example.org')).toBe(false);
+  expect(isRender('http://' + host)).toBe(false);
+  expect(isRender(base + '.example.org')).toBe(false);
+  expect(isRender('https://other.vellnorth.com')).toBe(false);
   fetch.mockResolvedValueOnce(ready()).mockResolvedValueOnce(ok());
   await request('/api/auth/login', { method: 'POST', auth: false, body: {} });
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([base + '/api/health', base + '/api/auth/login']);

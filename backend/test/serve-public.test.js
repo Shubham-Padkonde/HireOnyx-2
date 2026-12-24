@@ -185,10 +185,13 @@ test('single deployment serves public HTML and limited built assets, leaving API
   assert.equal(health.headers['cache-control'], 'no-store');
 });
 
-test('cutover forwards old public page bookmarks only and keeps the API and mail on the custom origin', async t => {
-  const custom = 'https://jobs.vellnorth.com';
-  const legacy = 'hireonyx-public.onrender.com';
-  const env = { ...settings(), FRONTEND_URL: custom, RENDER_EXTERNAL_URL: 'https://' + legacy };
+const renderHost = 'hireonyx-public.onrender.com';
+const jobsHost = 'jobs.vellnorth.com';
+const brandedHost = 'hireonyx.vellnorth.com';
+
+async function bookmarkServer(t, canonical, service = renderHost) {
+  const custom = 'https://' + canonical;
+  const env = { ...settings(), FRONTEND_URL: custom, RENDER_EXTERNAL_URL: 'https://' + service };
   const dist = fixture(t);
   writeFileSync(join(dist, '.hireonyx-origin'), custom);
   const app = require('express')();
@@ -198,26 +201,46 @@ test('cutover forwards old public page bookmarks only and keeps the API and mail
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
-  async function visit(path, host = legacy, method = 'GET') {
+  return async function visit(path, host, method = 'GET', accept = 'text/html') {
     const req = request({ host: '127.0.0.1', port: server.address().port, path, method, agent: false,
-      headers: { host, accept: 'text/html' } });
+      headers: { host, accept } });
     req.end();
     const [res] = await once(req, 'response');
     return { status: res.statusCode, location: res.headers.location, body: await text(res) };
-  }
-  for (const path of ['/', '/login', '/jobs/role-456?city=Pune&sort=new', '/recruiter/onboarding']) {
-    for (const method of ['GET', 'HEAD']) {
-      assert.deepEqual(await visit(path, legacy, method), { status: 302, location: custom + path, body: '' });
+  };
+}
+
+for (const [canonical, previous] of [[jobsHost, [renderHost]], [brandedHost, [renderHost, jobsHost]]]) {
+  test(`only old page bookmarks redirect to ${canonical}, preserving paths and queries`, async t => {
+    const visit = await bookmarkServer(t, canonical);
+    for (const path of ['/', '/login', '/jobs/role-456?city=New%20Delhi&sort=new', '/recruiter/onboarding']) {
+      assert.equal((await visit(path, canonical)).body, index);
+      for (const host of previous) {
+        for (const method of ['GET', 'HEAD']) {
+          assert.deepEqual(await visit(path, host, method), {
+            status: 302, location: 'https://' + canonical + path, body: '',
+          });
+        }
+      }
     }
-    assert.equal((await visit(path, 'jobs.vellnorth.com')).body, index);
+    for (const host of previous) {
+      assert.equal((await visit('/login', host, 'POST')).status, 421);
+      assert.equal((await visit('/login', host, 'GET', 'application/json')).status, 421);
+      assert.equal((await visit('/assets/index-Ab1_cd.js', host)).status, 421);
+      assert.equal((await visit('/images/team', host)).status, 421);
+      assert.equal((await visit('/api/health', host)).status, 204);
+      assert.equal((await visit('/api/auth/login', host, 'POST')).status, 204);
+      assert.equal((await visit('/login', host + '.example.org')).status, 421);
+    }
+    if (canonical === jobsHost) assert.equal((await visit('/login', brandedHost)).status, 421);
+    const other = await bookmarkServer(t, canonical, 'other.example.org');
+    for (const host of previous) assert.equal((await other('/login', host)).status, 421);
+  });
+}
+
+test('an unrelated public origin cannot receive bookmarks from either production address', async t => {
+  const visit = await bookmarkServer(t, 'other.example.org');
+  for (const host of [renderHost, jobsHost, brandedHost]) {
+    assert.equal((await visit('/login', host)).status, 421);
   }
-  assert.equal((await visit('/login', 'hireonyx.vellnorth.com')).status, 421);
-  assert.equal((await visit('/login', legacy, 'POST')).status, 421);
-  assert.equal((await visit('/assets/index-Ab1_cd.js')).status, 421);
-  assert.equal((await visit('/api/health')).status, 204);
-  assert.equal((await visit('/api/auth/login', legacy, 'POST')).status, 204);
-  const other = publicFrontend({ ...env, RENDER_EXTERNAL_URL: origin }, dist);
-  let status;
-  other({ path: '/login', get: () => legacy }, { status(value) { status = value; return this; }, end() {} });
-  assert.equal(status, 421);
 });

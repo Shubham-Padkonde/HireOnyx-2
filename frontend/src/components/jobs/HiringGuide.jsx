@@ -67,7 +67,7 @@ export default function HiringGuide() {
   const [open, setOpen] = useState(1);
   const chapter = open < 0 ? 0 : open;
   return (
-    <section id="how-it-works" aria-labelledby={id} className="hg-section">
+    <section id="how-it-works" aria-labelledby={id} tabIndex={-1} className="hg-section">
       <div className="hx-wrap hg-layout">
         <div className="hg-details">
           <h2 id={id}>How hiring works</h2>

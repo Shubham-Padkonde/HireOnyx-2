@@ -1,5 +1,5 @@
 import '../styles/auth.css';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { supportMailbox } from '../lib/supportMailbox';
 
 const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
@@ -56,6 +56,7 @@ const sections = [
 ];
 
 export default function Privacy() {
+  const { pathname, search, state } = useLocation();
   return (
     <article className="auth-privacy">
       <header>
@@ -65,7 +66,10 @@ export default function Privacy() {
           : 'See who can read your application, how we handle your Resume and what happens when you withdraw.'}</p>
       </header>
       <nav aria-label="Privacy topics">
-        {sections.map(([title], i) => <a key={title} href={`#topic-${i + 1}`}>{title}</a>)}
+        {sections.map(([title], i) => {
+          const hash = `#topic-${i + 1}`;
+          return <Link key={title} to={{ pathname, search, hash }} replace={state?.sectionHash === hash}>{title}</Link>;
+        })}
       </nav>
       <div className="auth-topics">
         {sections.map(([title, text, detail], i) => (

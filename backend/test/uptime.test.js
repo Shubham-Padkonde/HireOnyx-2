@@ -102,6 +102,8 @@ test('slow requests share one deadline and redact error details', async () => {
 
 const publicHealth = 'https://jobs.vellnorth.com/api/health';
 const publicLogin = 'https://jobs.vellnorth.com/login';
+const brandedHealth = 'https://hireonyx.vellnorth.com/api/health';
+const brandedLogin = 'https://hireonyx.vellnorth.com/login';
 const redirect = (location = publicLogin, status = 302) => new Response(null, { status, headers: { location } });
 
 async function cutover(overrides = {}, latency = 0) {
@@ -117,8 +119,8 @@ async function cutover(overrides = {}, latency = 0) {
       assert.equal(options.credentials, 'omit');
       if (overrides[url]) return overrides[url]();
       if (url === login) return redirect();
-      if (url === publicLogin) return page(html);
-      if (url === health || url === publicHealth) return api(time);
+      if (url === publicLogin || url === brandedLogin) return page(html);
+      if (url === health || url === publicHealth || url === brandedHealth) return api(time);
       assert.fail('Unexpected probe');
     },
   });
@@ -150,5 +152,24 @@ test('public health and login must both pass within the original deadline', asyn
     assert.equal(result.ok, false);
     assert.ok(result.message.startsWith(url + ' failed'));
     assert.deepEqual(result.urls, [health, login, ...retries]);
+  }
+});
+
+test('the HireOnyx domain requires both checks and cannot redirect a second time', async () => {
+  const move = { [login]: () => redirect(brandedLogin) };
+  const result = await cutover(move);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.urls, [health, login, brandedHealth, brandedLogin]);
+  assert.ok(result.message.startsWith('https://hireonyx.vellnorth.com '));
+  for (const url of [brandedHealth, brandedLogin]) {
+    const failed = await cutover({ ...move, [url]: () => redirect(publicLogin) });
+    assert.equal(failed.ok, false);
+    assert.deepEqual(failed.urls, result.urls.slice(0, result.urls.indexOf(url) + 1));
+  }
+  for (const target of [brandedLogin + '?x', brandedLogin + '#x', brandedLogin + '/',
+    'http://hireonyx.vellnorth.com/login', 'https://hireonyx.vellnorth.com.example.org/login']) {
+    const failed = await cutover({ [login]: () => redirect(target) });
+    assert.equal(failed.ok, false);
+    assert.deepEqual(failed.urls, [health, login]);
   }
 });
