@@ -2,7 +2,8 @@
 // No command line or environment option can change the destination.
 const { setTimeout: delay } = require('node:timers/promises');
 const renderOrigin = 'https://hireonyx-public.onrender.com';
-const publicOrigins = ['https://hireonyx.vellnorth.com', 'https://jobs.vellnorth.com'];
+const publicOrigin = 'https://hireonyx.vellnorth.com';
+const cities = ['Bengaluru', 'Pune', 'Mumbai', 'Hyderabad', 'Delhi', 'Chennai', 'Kolkata', 'Remote'];
 const checks = [
   { path: '/api/health', type: 'application/json', valid(body, now) {
     let result;
@@ -16,6 +17,14 @@ const checks = [
     return body.includes('<title>HireOnyx') && body.includes('<div id="root"></div>') &&
       !/<base\b/i.test(body) &&
       /<script type="module" crossorigin src="\/assets\/index-[\w-]{8,}\.js"><\/script>/.test(body);
+  } },
+  { path: '/api/jobs/locations', type: 'application/json', valid(body) {
+    // Aggregate public counts exercise a real database read. An empty board is valid.
+    let result;
+    try { result = JSON.parse(body); } catch { return false; }
+    const counts = result?.counts;
+    return result?.success === true && counts && !Array.isArray(counts) &&
+      cities.every(city => Number.isSafeInteger(counts[city]) && counts[city] >= 0);
   } },
 ];
 
@@ -31,8 +40,7 @@ async function probe(origin, check, fetchImpl, now, timeout) {
       // Select a pinned origin only on Render's exact login redirect.
       if (origin === renderOrigin && check.path === '/login' && status === 302) {
         const location = response.headers.get('location');
-        const target = publicOrigins.find(candidate => location === candidate + '/login');
-        if (target) return { cutover: target };
+        if (location === publicOrigin + '/login') return { cutover: publicOrigin };
       }
       return { reason: 'HTTP ' + status, retry: [408, 500, 502, 503, 504].includes(status) };
     }
@@ -70,11 +78,16 @@ async function checkUptime({ fetchImpl = fetch, now = Date.now, sleep = delay } 
       const remaining = deadline - now();
       const result = remaining > 0 && await probe(origin, check, fetchImpl, now, Math.min(15_000, remaining));
       if (remaining <= 0 || now() > deadline) return { ok: false, message: origin + check.path + ' failed (deadline exceeded)' };
-      if (!result) continue;
+      if (!result) {
+        if (origin === renderOrigin && check.path === '/login') {
+          return { ok: false, message: 'Expected redirect to the public site was missing' };
+        }
+        continue;
+      }
       if (result.cutover) {
-        // Recheck both pages on the new origin and stay there for retries.
+        // Discard outstanding alias checks. Verify the actual public domain from scratch.
         origin = result.cutover;
-        pending.push(...checks);
+        pending.splice(0, pending.length, ...checks);
         continue;
       }
       problem = origin + check.path + ' failed (' + result.reason + ')';
@@ -82,7 +95,7 @@ async function checkUptime({ fetchImpl = fetch, now = Date.now, sleep = delay } 
       ready = false;
       break;
     }
-    if (ready) return { ok: true, message: origin + ' health and login HTML passed on attempt ' + attempt };
+    if (ready) return { ok: true, message: origin + ' health, login and job counts passed on attempt ' + attempt };
     if (attempt === 7 || now() + 15_000 >= deadline) break;
     await sleep(15_000);
   }

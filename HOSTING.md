@@ -1,13 +1,15 @@
 # Operating HireOnyx on Render
 
-Keep the combined app and API on the existing Render service. The refresh fix needs no database migration, new domain or new provider. PostgreSQL and encrypted Resume objects remain in Neon. Keep secrets in the service environment and retain the existing encryption key. Never put user data on the instance filesystem.
+Keep the combined app and API on the existing Render service. PostgreSQL and encrypted Resume objects remain in Neon. Keep secrets in the service environment and retain the existing encryption key. Never put user data on the instance filesystem.
 
 ## Release checks
 
 1. Run the [public build and preflight](LAUNCH.md#single-service-public-beta). Verify strict PDF isolation and the restore drill. Match the commit to the PR checks. Record the previous healthy release before changing the service.
-2. Use `/api/health` as the Render health path. The server binds early and stays unready until the database grant check passes. The endpoint does not poll Neon. It detects process readiness, not a later database or email outage.
+2. Use `/api/health` as the Render health path. The server binds early and stays unready until the database grant check passes. On Render, compare the full public `release` in the health response with the GitHub commit. Invited staging displays the first 12 characters. The endpoint checks process readiness only. The availability workflow also verifies a database read through public location counts.
 3. On a replacement, the old process stops taking requests and scheduling background work on SIGTERM. It allows up to 25 seconds for active HTTP connections to drain before closing them. Already-started background work can finish using the pool during the host grace period. A forced shutdown can interrupt a request. Verify its result before retrying a write.
 4. Check the release in Render Events, fresh health JSON, the login page, an actual job search and [same-tab session recovery](quality/SESSION.md). Confirm sign-out and a fresh administrator challenge. If the release fails, roll back to the previous known-good build and repeat the probes. Keep the database and storage in place.
+
+During startup, the combined service can hold up to 32 browser page navigations for 12 seconds while checking database access. API requests still receive 503 until the checks pass. A gateway error before the request reaches Node is outside this protection. After the page loads, a stalled public listing or location request gets 15 seconds for the first response headers. The remaining time in the original two-minute window covers a shared readiness probe and one retry. A temporary database connection failure on a public listing returns 503 with a two-second retry hint.
 
 Render Free can sleep, run out of shared hours or suspend service. Keep the existing GitHub and Render alerts. Avoid periodic wake-up traffic. After inactivity the client waits for readiness before a session check. That check can retry once after a temporary gateway failure. Login, application, upload and review writes are never replayed automatically. See [Render's free limits](https://render.com/docs/free) and [shutdown behavior](https://render.com/docs/deploys#graceful-shutdown).
 

@@ -164,3 +164,88 @@ test('startup rechecks transient connection failures only and limits delays and 
     assert.equal(query.mock.callCount(), code === 'ECONNRESET' ? 3 : 1);
   }
 });
+
+function navigate(server, path, options = {}) {
+  const req = http.request({ host: '127.0.0.1', port: server.address().port, path,
+    method: options.method || 'GET', agent: false, headers: {
+      'Sec-Fetch-Dest': 'document', Accept: 'text/html', ...options.headers,
+    } });
+  const response = once(req, 'response').then(([res]) => res);
+  req.end();
+  return { req, response };
+}
+
+test('a public document can wait for preflight while API calls, writes and files still fail closed', async t => {
+  const check = Promise.withResolvers();
+  const serve = t.mock.fn((req, res) => res.json({ path: req.originalUrl }));
+  const { server, ready, app } = launch(t, () => check.promise, serve);
+  await once(server, 'listening');
+  const arrived = once(server, 'request');
+  const page = navigate(server, '/jobs?location=Pune');
+  await arrived;
+  assert.equal(app.locals.startupPages.size, 1);
+  for (const [path, opts] of [['/api/health'], ['/API/jobs'], ['/assets/main.js'], ['/jobs', { method: 'POST' }],
+    ['/login', { headers: { Authorization: 'Bearer fictional' } }], ['/', { headers: { 'Sec-Fetch-Dest': 'empty' } }]]) {
+    const rejected = await navigate(server, path, opts).response;
+    assert.equal(rejected.statusCode, 503);
+    assert.equal(rejected.headers['retry-after'], '2');
+    rejected.resume();
+  }
+  assert.equal(serve.mock.callCount(), 0);
+  check.resolve(granted);
+  await ready;
+  const res = await page.response;
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(await json(res), { path: '/jobs?location=Pune' });
+  assert.equal(app.locals.startupPages, undefined);
+  assert.equal(serve.mock.callCount(), 1);
+});
+
+test('a pending navigation times out without serving an unverified app or replaying after startup', async t => {
+  const check = Promise.withResolvers();
+  const serve = t.mock.fn((req, res) => res.end());
+  const { server, ready, app } = launch(t, () => check.promise, serve);
+  await once(server, 'listening');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const arrived = once(server, 'request');
+  const page = navigate(server, '/');
+  await arrived;
+  t.mock.timers.tick(11_999);
+  assert.equal(app.locals.startupPages.size, 1);
+  t.mock.timers.tick(1);
+  const res = await page.response;
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.headers['cache-control'], 'no-store');
+  res.resume();
+  assert.equal(app.locals.startupPages.size, 0);
+  check.resolve(granted);
+  await ready;
+  assert.equal(serve.mock.callCount(), 0);
+});
+
+test('a closed browser leaves the startup queue and shutdown releases any remaining pages', async t => {
+  const check = Promise.withResolvers();
+  const serve = t.mock.fn((req, res) => res.end());
+  const { server, ready, app, signals } = launch(t, () => check.promise, serve);
+  await once(server, 'listening');
+  const arrived = once(server, 'request');
+  const first = navigate(server, '/login');
+  const [, response] = await arrived;
+  const closed = once(response, 'close');
+  const rejected = assert.rejects(first.response, { code: 'ECONNRESET' });
+  first.req.destroy();
+  await Promise.all([rejected, closed]);
+  assert.equal(app.locals.startupPages.size, 0);
+  const next = once(server, 'request');
+  const second = navigate(server, '/jobs');
+  await next;
+  const stopped = once(server, 'close');
+  signals.emit('SIGTERM');
+  const res = await second.response;
+  assert.equal(res.statusCode, 503);
+  res.resume();
+  await stopped;
+  check.resolve(granted);
+  await ready;
+  assert.equal(serve.mock.callCount(), 0);
+});

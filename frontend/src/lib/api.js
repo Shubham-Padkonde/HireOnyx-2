@@ -16,7 +16,7 @@ export const getToken = () => token;
 export const setToken = value => { if (value !== token) adminToken = null; token = value; };
 export const clearToken = () => { token = null; adminToken = null; };
 
-export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false, handle } = {}) {
+export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false, handle, publicListings = false } = {}) {
   const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
   if (!base) throw new Error('The API address has not been configured.');
   const headers = { Accept: pdf ? 'application/pdf, application/json' : 'application/json' };
@@ -36,10 +36,10 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
   let deadline = AbortSignal.timeout(timeout ?? (render ? 120_000 : 40_000));
   const active = signal ? AbortSignal.any([deadline, signal]) : deadline;
   let res, json, file, transportError, sent = false;
-  const send = () => {
+  const send = (requestSignal = active) => {
     // Allow the full cold-start budget before sending credentials, but bound
     // the login itself (including a stalled body after receiving the cookie).
-    let sending = active;
+    let sending = requestSignal;
     if (path === '/api/auth/login') {
       active.throwIfAborted();
       // A slow wake-up must not use up the response time for the single POST.
@@ -61,6 +61,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     res = render && timeout === undefined
       ? await renderRequest(base, {
         read: method === 'GET' && !pdf, signal: active,
+        publicListings: publicListings && !auth && !tab,
         // This specific POST is a read-only check of an existing session.
         // It neither rotates credentials nor extends the original deadline.
         resume: path === '/api/auth/resume' && method === 'POST' && Boolean(tab) && body === undefined,
@@ -144,12 +145,12 @@ export const api = {
     logout: () => request('/api/auth/logout', { method: 'POST', timeout: 5000 }),
   },
   jobs: {
-    locations: signal => request('/api/jobs/locations', { auth: false, signal }),
+    locations: signal => request('/api/jobs/locations', { auth: false, signal, publicListings: true }),
     list: (params = {}, signal) => {
       const privateList = params.view !== undefined;
       const filters = new URLSearchParams(params);
       if (/\s/.test((params.search || '').trim())) filters.set('match', 'all');
-      return request((privateList ? '/api/jobs/shortlist?' : '/api/jobs?') + filters, { auth: privateList, signal });
+      return request((privateList ? '/api/jobs/shortlist?' : '/api/jobs?') + filters, { auth: privateList, signal, publicListings: !privateList });
     },
     saved: (id, signal) => request('/api/jobs/' + idPath(id) + '/saved', { signal }),
     save: (id, enabled) => request('/api/jobs/' + idPath(id) + '/saved', { method: enabled ? 'POST' : 'DELETE' }),
