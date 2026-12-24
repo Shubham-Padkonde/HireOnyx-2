@@ -282,3 +282,25 @@ test.each([401, 403, 429])('resume never retries a refusal (%i)', async status =
     .rejects.toHaveProperty('status', status);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+test('the overall deadline still cancels the public body after the header timer ends', async () => {
+  const overall = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(overall.signal);
+  const reading = Promise.withResolvers();
+  fetch.mockImplementationOnce(async (url, { signal }) => ({
+    ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }),
+    json: () => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      reading.resolve(signal);
+    }),
+  }));
+  const result = api.jobs.locations();
+  const signal = await reading.promise;
+  expect(AbortSignal.timeout).toHaveBeenCalledWith(120_000);
+  await vi.advanceTimersByTimeAsync(16_000);
+  expect(signal.aborted).toBe(false);
+  overall.abort(new DOMException('Timed out', 'TimeoutError'));
+  await expect(result).rejects.toThrow(/request timed out/i);
+  expect(signal.aborted).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
