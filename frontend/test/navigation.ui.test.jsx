@@ -9,8 +9,10 @@ import Navbar from '../src/components/layout/Navbar';
 import ProtectedRoute from '../src/components/layout/ProtectedRoute';
 import RecruiterLayout from '../src/components/layout/RecruiterLayout';
 import Privacy from '../src/pages/Privacy';
+import Home from '../src/pages/Home';
+import { api } from '../src/lib/api';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 function HistoryControls() {
   const { pathname, search, hash, state } = useLocation();
@@ -22,7 +24,7 @@ function HistoryControls() {
   </>;
 }
 
-function guest(path = '/') {
+function guest(path = '/', home = <HiringGuide />) {
   render(
     <MemoryRouter initialEntries={[path]}>
       <AuthContext.Provider value={{ profile: null }}>
@@ -31,7 +33,7 @@ function guest(path = '/') {
         <button>Outside</button>
         <HistoryControls />
         <Routes>
-          <Route path="/" element={<HiringGuide />} />
+          <Route path="/" element={home} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="*" element={<p>Other page</p>} />
         </Routes>
@@ -171,4 +173,20 @@ test('the login redirect from a protected queue keeps its selected status', asyn
     </MemoryRouter>
   );
   expect(await screen.findByText('/admin/history?status=accounts')).toBeTruthy();
+});
+
+test.each([false, true])('late job results keep the guide in view unless the visitor scrolls (wheel: %s)', async moved => {
+  let loaded;
+  vi.spyOn(api.jobs, 'list').mockReturnValue(new Promise(resolve => { loaded = resolve; }));
+  vi.spyOn(api.jobs, 'locations').mockResolvedValue({ counts: {} });
+  guest('/#how-it-works', <Home />);
+  const guide = document.getElementById('how-it-works');
+  await waitFor(() => expect(document.activeElement).toBe(guide));
+  guide.scrollIntoView = vi.fn();
+  if (moved) fireEvent.wheel(window, { deltaY: -100 });
+  loaded({ jobs: [{ id: 'one', company: 'Example', title: 'Design Engineer', type: 'full-time',
+    location: 'Pune', description: 'Build software.' }] });
+  await screen.findByRole('link', { name: /Design Engineer/ });
+  expect(guide.scrollIntoView).toHaveBeenCalledTimes(moved ? 0 : 1);
+  expect(screen.getByTestId('address').textContent).toBe('/');
 });

@@ -94,7 +94,7 @@ function Openings({ candidate }) {
   }, [attempt, candidate]);
 
   return (
-    <section className="hx-open" aria-labelledby="latest-title">
+    <section id="home-openings" className="hx-open" aria-labelledby="latest-title" aria-busy={!result && !failed}>
       <div className="hx-sectionHead">
         <h2 id="latest-title">{!jobs?.length && employerJobs?.length ? 'Featured jobs' : 'Latest jobs'}</h2>
         {failed ? (

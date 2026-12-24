@@ -75,6 +75,26 @@ const titles = {
   '/recruiter/reports': 'Reports', '/recruiter/jobs': 'My jobs', '/recruiter/onboarding': 'Recruiter verification',
 };
 
+function keepGuideInView(target) {
+  // Cards arriving above the guide can move it below the viewport. Correct
+  // once after the list settles, unless the visitor has already moved on.
+  const openings = document.getElementById('home-openings');
+  if (openings?.getAttribute('aria-busy') !== 'true') return;
+  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  const observer = new MutationObserver(() => {
+    if (openings.getAttribute('aria-busy') === 'true') return;
+    stop();
+    if (document.activeElement === target) target.scrollIntoView?.();
+  });
+  function stop() {
+    observer.disconnect();
+    for (const input of inputs) window.removeEventListener(input, stop);
+  }
+  observer.observe(openings, { attributes: true, attributeFilter: ['aria-busy'] });
+  for (const input of inputs) window.addEventListener(input, stop, { passive: true });
+  return stop;
+}
+
 // Keep real fragment links for bookmarks and new tabs. Once a known section
 // exists, keep its destination in this history entry so Back still works.
 export function SectionNavigation() {
@@ -95,8 +115,9 @@ export function SectionNavigation() {
       const target = document.getElementById(section);
       target?.focus({ preventScroll: true });
       target?.scrollIntoView?.();
+      if (target && guide) return keepGuideInView(target);
     } else if (!section && hash !== '#main') document.documentElement.scrollTop = 0;
-  }, [pathname, hash, section]);
+  }, [pathname, hash, section, guide]);
   return null;
 }
 
