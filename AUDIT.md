@@ -84,7 +84,7 @@ Priority reflects what should be addressed first for this product. A configurati
 
 ## Evidence and standards
 
-[Reproduction instructions](README.md#reproduce-the-checks) include the HTTP, React and PostgreSQL journey. Use a fresh disposable PostgreSQL cluster for the role rehearsal. Tests do not contact live providers. [PR checks](https://github.com/Shubham-Padkonde/HireOnyx-2/pull/3/checks) identify the exact commit tested. Previous hosted walkthroughs cover earlier revisions only.
+[Reproduction instructions](DEVELOPMENT.md#reproduce-the-checks) include the HTTP, React and PostgreSQL journey. Use a fresh disposable PostgreSQL cluster for the role rehearsal. Tests do not contact live providers. [PR checks](https://github.com/Shubham-Padkonde/HireOnyx-2/pull/3/checks) identify the exact commit tested. Previous hosted walkthroughs cover earlier revisions only.
 
 Local Chromium checks at 390 and 1,440 pixels covered login guidance and recovery from a simulated unavailable application-status service. Back returned to a signed-out page in Chromium through a full reload. The persisted history-cache event was simulated in the automated suite. Physical phones and actual provider delivery remain staging checks.
 
