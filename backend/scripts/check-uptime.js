@@ -2,7 +2,7 @@
 // No command line or environment option can change the destination.
 const { setTimeout: delay } = require('node:timers/promises');
 const renderOrigin = 'https://hireonyx-public.onrender.com';
-const publicOrigin = 'https://jobs.vellnorth.com';
+const publicOrigins = ['https://hireonyx.vellnorth.com', 'https://jobs.vellnorth.com'];
 const checks = [
   { path: '/api/health', type: 'application/json', valid(body, now) {
     let result;
@@ -28,9 +28,12 @@ async function probe(origin, check, fetchImpl, now, timeout) {
     const status = response.status;
     if (status !== 200) {
       await response.body?.cancel();
-      // Only this exact transition signals cutover. Never fetch a Location value.
-      if (origin === renderOrigin && check.path === '/login' && status === 302 &&
-          response.headers.get('location') === publicOrigin + '/login') return { cutover: true };
+      // Select a pinned origin only on Render's exact login redirect.
+      if (origin === renderOrigin && check.path === '/login' && status === 302) {
+        const location = response.headers.get('location');
+        const target = publicOrigins.find(candidate => location === candidate + '/login');
+        if (target) return { cutover: target };
+      }
       return { reason: 'HTTP ' + status, retry: [408, 500, 502, 503, 504].includes(status) };
     }
     const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
@@ -70,7 +73,7 @@ async function checkUptime({ fetchImpl = fetch, now = Date.now, sleep = delay } 
       if (!result) continue;
       if (result.cutover) {
         // Recheck both pages on the new origin and stay there for retries.
-        origin = publicOrigin;
+        origin = result.cutover;
         pending.push(...checks);
         continue;
       }

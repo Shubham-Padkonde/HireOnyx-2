@@ -74,7 +74,8 @@ export default function Navbar() {
   const { profile, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const how = !profile && location.pathname === '/' && location.hash === '#how-it-works';
+  const home = location.pathname === '/';
+  const how = !profile && home && (location.hash || location.state?.sectionHash) === '#how-it-works';
   const staging = import.meta.env.VITE_STAGING_ACCESS === 'true';
   const jobState = verificationState(returnPath(location)) ?? verificationState(location.state?.from);
   const recruiter = profile?.role === 'recruiter';
@@ -92,11 +93,12 @@ export default function Navbar() {
         {inside ? <span className="hx-crumb"><span>Recruiter</span>
           <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>{page}
         </span> : <>
-          <Link to="/" aria-current={location.pathname === '/' && !how ? 'page' : undefined}>Explore</Link>
+          <Link to="/" replace={how ? false : undefined} aria-current={home && !how ? 'page' : undefined}>Explore</Link>
           <NavLink to="/jobs">Find jobs</NavLink>
         </>}
         {!inside && <NavLink to="/locations">Locations</NavLink>}
-        {!profile && <Link to="/#how-it-works" aria-current={how ? 'location' : undefined}>How it works</Link>}
+        {!profile && <Link to={{ pathname: '/', search: home ? location.search : '', hash: '#how-it-works' }}
+          replace={how} aria-current={how ? 'location' : undefined}>How it works</Link>}
         {seeker && <NavLink to="/dashboard">Applications</NavLink>}
         {seeker && verify && <NavLink to="/verify-email">Verify email</NavLink>}
         {recruiter && !inside && <NavLink to="/recruiter/dashboard">Dashboard</NavLink>}

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { isStarting, subscribeToStartup } from './lib/renderWake';
 import { usePageTitle } from './lib/usePageTitle';
@@ -75,13 +75,33 @@ const titles = {
   '/recruiter/reports': 'Reports', '/recruiter/jobs': 'My jobs', '/recruiter/onboarding': 'Recruiter verification',
 };
 
-function SessionContent() {
-  const { pathname, hash } = useLocation();
+// Keep real fragment links for bookmarks and new tabs. Once a known section
+// exists, keep its destination in this history entry so Back still works.
+export function SectionNavigation() {
+  const { pathname, search, hash, state } = useLocation();
+  const navigate = useNavigate();
+  const fragment = hash || state?.sectionHash;
+  const guide = pathname === '/' && fragment === '#how-it-works';
+  const topic = /^\/privacy\/?$/i.test(pathname) && typeof fragment === 'string' && /^#topic-\d+$/.test(fragment);
+  const section = guide || topic ? fragment.slice(1) : null;
+
   useEffect(() => {
-    if (hash === '#how-it-works' || (pathname === '/privacy' && /^#topic-\d+$/.test(hash))) {
-      document.getElementById(hash.slice(1))?.scrollIntoView?.();
-    } else if (hash !== '#main') document.documentElement.scrollTop = 0;
-  }, [pathname, hash]);
+    if (!section || !hash || !document.getElementById(section)) return;
+    navigate({ pathname, search }, { replace: true, state: { ...state, sectionHash: hash } });
+  }, [section, hash, navigate, pathname, search, state]);
+
+  useEffect(() => {
+    if (section && !hash) {
+      const target = document.getElementById(section);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.();
+    } else if (!section && hash !== '#main') document.documentElement.scrollTop = 0;
+  }, [pathname, hash, section]);
+  return null;
+}
+
+function SessionContent() {
+  const { pathname } = useLocation();
   const admin = /^\/admin(?:\/|$)/i.test(pathname);
   const route = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   const pageTitle = titles[route]
@@ -92,6 +112,7 @@ function SessionContent() {
   return (
     <ErrorBoundary key={user?.id || 'guest'}>
       <MatchingProvider>
+        <SectionNavigation />
         {!admin && <Navbar />}
         <StartupNotice />
         <main id="main" tabIndex={-1} style={{ flex: 1 }}>

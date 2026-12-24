@@ -62,6 +62,12 @@ function configureResumeKey(env) {
 const asset = /^\/assets\/[A-Za-z0-9_-]+\.(?:css|js|woff2)$/;
 const file = /^\/(?:images\/[A-Za-z0-9_-]+\.webp|favicon\.svg|appearance\.js|(?:font|component)-licenses\.txt)$/;
 const page = /^\/(?:index\.html|[a-z0-9_-]+(?:\/[a-z0-9_-]+)*\/?)?$/i;
+const renderHost = 'hireonyx-public.onrender.com';
+// Each build accepts bookmarks from its predecessors only, including on rollback.
+const previousHosts = new Map([
+  ['https://jobs.vellnorth.com', [renderHost]],
+  ['https://hireonyx.vellnorth.com', [renderHost, 'jobs.vellnorth.com']],
+]);
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
   "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'; frame-ancestors 'none'";
 
@@ -103,8 +109,8 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
   const host = new URL(origin).host;
   // Only the existing public service can forward old bookmarks after cutover.
   // Keep the API, sessions, mail and CORS pinned to the one canonical origin.
-  const forwardBookmarks = origin === 'https://jobs.vellnorth.com' &&
-    env.RENDER_EXTERNAL_URL === 'https://hireonyx-public.onrender.com';
+  const bookmarkHosts = env.RENDER_EXTERNAL_URL === 'https://' + renderHost
+    ? previousHosts.get(origin) : undefined;
   if (readFileSync(join(dist, '.hireonyx-origin'), 'utf8').trim() !== origin) {
     throw new Error('Build the public UI for this exact origin.');
   }
@@ -125,7 +131,7 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
     if (/^\/api(?:\/|$)/i.test(req.path)) return next();
     const requested = req.get('Host')?.toLowerCase();
     if (requested !== host) {
-      if (forwardBookmarks && requested === 'hireonyx-public.onrender.com' &&
+      if (bookmarkHosts?.includes(requested) &&
           (req.method === 'GET' || req.method === 'HEAD') && page.test(req.path) &&
           !/^\/(?:assets|images)(?:\/|$)/i.test(req.path) && req.accepts('html')) {
         // Keep paths and search parameters, never derive the target host from the request.
