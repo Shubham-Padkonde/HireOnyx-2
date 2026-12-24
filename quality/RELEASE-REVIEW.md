@@ -34,7 +34,7 @@ This compares the current status. It cannot distinguish a status that changed aw
 
 ## How to repeat the review
 
-1. Install the three locked packages using the [project instructions](../README.md). Use a new local PostgreSQL database whose name ends in `_test`. Never point the tests at Render or an existing project.
+1. Install the [backend and frontend dependencies](../DEVELOPMENT.md#run-locally), then run `npm ci --prefix quality --ignore-scripts` from the repository root. Use a new local PostgreSQL database whose name ends in `_test`. Never point the tests at Render or an existing project.
 2. Run the [release workflow](../.github/workflows/checks.yml) or its individual commands. In particular, use the [public Chromium test](session.test.mjs) with the compiled frontend and real loopback API. Inspect pass, skip and failure counts. Keep the real sign-in check distinct from the layout fixtures.
 3. Review the [account and application controls](../ASSURANCE.md), including scoped reviewer access, owner-only applicant access, minimal mail records and database grants. Consult the [OWASP session management guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [ASVS](https://owasp.org/www-project-application-security-verification-standard/) for a broader independent assessment.
 
