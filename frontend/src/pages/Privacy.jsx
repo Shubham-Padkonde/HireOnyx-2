@@ -53,6 +53,10 @@ const sections = [
     'Describe the issue briefly. Do not include passwords, verification codes, identity documents or Resume files.']] : []),
   ['Browser sessions',
     'A secure, HttpOnly cookie and a random reference in this tab let HireOnyx check your sign-in after a refresh. Reloading does not extend the one-hour session. It clears unsaved drafts and locks the admin panel. Signing out asks the server to revoke all your sessions. HireOnyx saves your light or dark theme preference in browser storage.'],
+  ['Processing and retries',
+    'When a separate processing worker is enabled, encrypted copies of the upload and result pass through a private queue. The queue expires inputs after 30 seconds and results after 10 seconds.',
+    'To prevent duplicate submissions, we keep a coded fingerprint and the job or application ID. Cleanup starts after 24 hours. This record can survive withdrawal and contains no readable Resume or cover letter.',
+    'We log request timing, route templates, status codes and random request IDs to monitor reliability. Performance traces omit your form contents and uploaded files.'],
 ];
 
 export default function Privacy() {
@@ -72,11 +76,10 @@ export default function Privacy() {
         })}
       </nav>
       <div className="auth-topics">
-        {sections.map(([title, text, detail], i) => (
+        {sections.map(([title, ...paragraphs], i) => (
           <section key={title} id={`topic-${i + 1}`} tabIndex={-1}>
             <h2 className="auth-subtitle">{title}</h2>
-            <p>{text}</p>
-            {detail && <p>{detail}</p>}
+            {paragraphs.map((text, index) => text && <p key={index}>{text}</p>)}
           </section>
         ))}
         <Link to="/" className="auth-link">Back to HireOnyx</Link>

@@ -1,16 +1,20 @@
+import { pagePath } from '../../lib/listPages';
 import { request } from '../../lib/api';
 
 // Load only the current admin view. Never cache identities, decisions or codes.
-export async function loadAdminPage(page, signal) {
-  const get = resource => request('/api/review/' + resource, { signal });
+export async function loadAdminPage(page, signal, number) {
+  const get = resource => request(pagePath('/api/review/' + resource, number), { signal });
   if (page === 'overview') return get('overview');
   if (page === 'history') {
-    const [reviews, accounts] = await Promise.all([get('history'), get('account-events')]);
-    return [...reviews.events, ...accounts.events, ...(accounts.accessEvents || [])]
-      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+    // Sort all streams on the server before paging. Older servers return
+    // review-only history and expose account events through a second route.
+    const reviews = await get('history?combined=true');
+    if (reviews.combined) return reviews;
+    const accounts = await get('account-events');
+    return { events: [...reviews.events, ...accounts.events, ...(accounts.accessEvents || [])]
+      .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)) };
   }
-  const result = await get(page);
-  return result[page];
+  return get(page);
 }
 
 export function recordDecision({ type, item, recruiter }, status, reason, workEmail) {

@@ -466,3 +466,92 @@ for (const [width, height, dark] of viewports) {
     assert.deepEqual(errors,[]);
   });
 }
+
+// Force a real skeleton paint before allowing the feed and location counts
+// through. Sum all unexpected shifts here (stricter than one CLS window).
+if (!edge && !process.env.QA_DARK) {
+  test('late discovery results preserve layout and routing respects keyboard focus and motion preferences', { timeout: 60000 }, async t => {
+    const browser = await chromium.launch({ executablePath: chrome, headless: true });
+    t.after(() => browser.close());
+    for (const [width, height] of [[360, 800], [1440, 960]]) {
+      const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: 'block', reducedMotion: 'no-preference' });
+      page.setDefaultTimeout(10000);
+      await page.addInitScript(() => {
+        const shifts = [];
+        const observer = new PerformanceObserver(entries => shifts.push(...entries.getEntries()));
+        observer.observe({ type: 'layout-shift', buffered: true });
+        window.unexpectedShifts = () => [...shifts, ...observer.takeRecords()]
+          .reduce((sum, entry) => sum + (entry.hadRecentInput ? 0 : entry.value), 0);
+        const animate = Element.prototype.animate;
+        window.routeAnimations = 0;
+        Element.prototype.animate = function(...args) {
+          if (this.id === 'main') window.routeAnimations++;
+          return animate.apply(this, args);
+        };
+      });
+      const jobs = Array.from({length:6}, (_, i) => ({...listing, id:'role-' + i, title:'Transit designer ' + i}));
+      const firstFeed = Promise.withResolvers();
+      const counts = Promise.withResolvers();
+      await page.route('**/*', async route => {
+        const req = route.request();
+        const { origin, pathname } = new URL(req.url());
+        if (origin !== site || req.method() !== 'GET') return route.abort();
+        if (pathname === '/api/jobs') {
+          await firstFeed.promise;
+          return route.fulfill({json:{success:true, jobs, total:jobs.length}});
+        }
+        if (pathname === '/api/jobs/locations') {
+          await counts.promise;
+          return route.fulfill({json:{success:true, counts:{ Pune: 1, Mumbai: 4, Bengaluru: 0 }}});
+        }
+        if (req.isNavigationRequest()) return route.fulfill({ path:join(dist, 'index.html') });
+        if (/^\/(assets|images)\/[\w-]+\.(js|css|woff2|webp)$/.test(pathname) || ['/favicon.svg','/appearance.js'].includes(pathname)) {
+          return route.fulfill({path:join(dist, pathname)});
+        }
+        return route.abort();
+      });
+      const painted = () => page.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      const stable = async path => {
+        await painted();
+        const shifts = await page.evaluate(() => window.unexpectedShifts());
+        t.diagnostic(width + 'px ' + path + ' unexpected shift score ' + shifts.toFixed(4));
+        assert.ok(shifts <= .1, path + ' shifted by ' + shifts);
+      };
+      await page.goto(site);
+      await page.locator('#home-openings .summit-loading').first().waitFor();
+      await painted();
+      firstFeed.resolve();
+      await page.getByText(jobs[0].title, {exact:true}).waitFor();
+      await stable('Home');
+
+      await page.goto(site + '/locations');
+      const city = page.getByRole('link', { name: 'Pune', exact: true });
+      await city.waitFor();
+      await painted();
+      const before = await page.locator('.hx-grid').boundingBox();
+      counts.resolve();
+      await page.getByText('1 open role', { exact:true }).waitFor();
+      await stable('Locations');
+      const after = await page.locator('.hx-grid').boundingBox();
+      assert.ok(Math.abs(after.height - before.height) < 1, 'late city counts moved the grid');
+
+      await city.press('Enter');
+      await page.getByRole('heading', { name:'Jobs in Pune' }).waitFor();
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
+      assert.equal(await page.evaluate(() => window.routeAnimations), 1);
+      const search = page.getByRole('searchbox');
+      await search.fill('Transit');
+      await page.getByText('6 roles found', { exact:true }).waitFor();
+      assert.equal(await search.evaluate(el => el === document.activeElement), true);
+      assert.equal(await page.evaluate(() => window.routeAnimations), 1);
+      await page.emulateMedia({ reducedMotion:'reduce' });
+      await page.goBack();
+      await page.getByRole('heading', { name:'Explore by location' }).waitFor();
+      assert.equal(await page.evaluate(() => window.routeAnimations), 1);
+      await page.close();
+    }
+  });
+}

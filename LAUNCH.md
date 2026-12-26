@@ -8,6 +8,8 @@ Leave paid add-ons, external AI, overages and always-on services disabled. These
 
 ## Public release checks
 
+**Upgrading an existing deployment** requires the [new schema, restricted grants and dual-reader password rollout](operations/README.md). Rehearse these steps on an isolated copy before switching any branch used for automatic deployment. A bcrypt-only rollback can lock out users after their credentials migrate.
+
 The repository includes a [reviewer and data access check](ASSURANCE.md), a [strict PDF worker test](PDF-ISOLATION.md) and a [historical archive procedure](RESTORE.md). Run these against the release environment separately from the ordinary build tests. Never place a production key, user data or a database snapshot on GitHub.
 
 Merging code can trigger a host deployment. Check the production branch settings first and keep traffic closed until you have verified both services. Preserve the previous frontend, API revision and database backup for rollback.

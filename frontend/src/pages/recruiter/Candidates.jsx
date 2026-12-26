@@ -1,3 +1,5 @@
+import MoreRecords from '../../components/MoreRecords';
+import useListPages from '../../lib/useListPages';
 import { useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -106,8 +108,12 @@ function ApplicationDetails({ id, onUpdate, reloadList, restoreFocus }) {
   );
 }
 
-function CandidateList({ initialApplications, job, reload }) {
-  const [apps, setApps] = useState(initialApplications);
+function CandidateList({ data, jobId, reload }) {
+  const { job } = data;
+  const { records, more } = useListPages(data, jobId ? 'applicants' : 'applications',
+    jobId ? (page, signal) => api.jobs.applicants(jobId, page, signal) : api.applications.recruiterAll);
+  const [updates, setUpdates] = useState({});
+  const apps = records.map(app => updates[app.id] ? { ...app, status: updates[app.id] } : app);
   const [params, setParams] = useSearchParams();
   const filter = Object.hasOwn(STATUS_LABELS, params.get('status')) ? params.get('status') : 'all';
   function setFilter(next) {
@@ -133,7 +139,7 @@ function CandidateList({ initialApplications, job, reload }) {
   for (const app of apps) counts[app.status]++;
 
   function onUpdate(id, status) {
-    setApps(current => current.map(app => app.id === id ? { ...app, status } : app));
+    setUpdates(current => ({ ...current, [id]: status }));
   }
 
   const options = Object.entries({ all: 'All', ...STATUS_LABELS }).map(([key, text]) => ({ key, text, count: counts[key] }));
@@ -141,6 +147,7 @@ function CandidateList({ initialApplications, job, reload }) {
     <section className="hr-candidates">
       <Heading title={job ? job.title : 'Candidates'}
         description={`${job ? job.company + ' · ' : ''}${apps.length} ${apps.length === 1 ? 'application' : 'applications'} · ${counts.reviewing} in review · ${counts.selected} selected`} />
+      <MoreRecords more={more} label="applications" buttonClass="hr-btn hr-small" />
       <Filters options={options} active={filter} onChange={setFilter} search={search} onSearch={setSearch} searchRef={searchBox}
         label="Search candidates" reload={reload} />
       <Dialog.Root open={selected !== null} onOpenChange={open => { if (!open) setSelected(null); }}>
@@ -195,7 +202,7 @@ export default function Candidates({ jobId }) {
       <div>
         {jobId && <Link to="/recruiter/jobs" className="hr-link hr-back"><Glyph>arrow_back</Glyph>Back to my jobs</Link>}
         {loading || error ? <LoadState label="applications" error={error} reload={reload} /> : (
-          <CandidateList initialApplications={jobId ? data.applicants : data.applications} job={data.job} reload={reload} />
+          <CandidateList data={data} jobId={jobId} reload={reload} />
         )}
       </div>
     </RecruiterLayout>

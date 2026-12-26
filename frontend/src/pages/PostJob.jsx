@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { collectPages } from '../lib/listPages';
+import { useRef, useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import toast from 'react-hot-toast';
@@ -71,7 +72,7 @@ function PostingSummary({ fields, skills }) {
 async function loadOptions(jobId) {
   const [access, listings] = await Promise.all([
     onboarding.load(),
-    jobId ? api.jobs.mine() : null,
+    jobId ? collectPages(api.jobs.mine, 'jobs') : null,
   ]);
   const companies = approvedCompanies(access);
   const job = listings?.jobs.find(item => item.id === jobId);
@@ -132,6 +133,7 @@ function RoleForm({ companies, initialCompany, job }) {
   const [skills, setSkills] = useState(job?.skills_required ?? []);
   const [skillInput, setSkillInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const submission = useRef(null);
 
   const set = (k, v) => setFields(f => ({ ...f, [k]: v }));
 
@@ -169,9 +171,11 @@ function RoleForm({ companies, initialCompany, job }) {
         salary_min: min,
         salary_max: max,
       };
+      const draft = JSON.stringify(payload);
+      if (!job && draft !== submission.current?.draft) submission.current = { draft, key: crypto.randomUUID() };
       const result = job
         ? await onboarding.resubmitJob(job.id, payload)
-        : await api.jobs.create(payload);
+        : await api.jobs.create(payload, submission.current.key);
       toast.success('Submitted for review. You can track approval in My jobs.');
       navigate('/recruiter/jobs', { state: { submittedJob: result?.job?.id } });
     } catch (error) {

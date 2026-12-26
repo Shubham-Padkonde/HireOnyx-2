@@ -65,7 +65,7 @@ integration('concurrent recruiter signup sends once and gives exactly one verifi
   const challengeId = requests.find(r => r.status === 202).body.challengeId;
   const code = messages[0].text.match(/\b\d{8}\b/)[0];
   const body = { ...account, ...who, code, challengeId };
-  const hash = t.mock.method(require('bcryptjs'), 'hash');
+  const hash = t.mock.method(require('../src/services/passwordHashes'), 'hashPassword');
   const results = await Promise.all([finish(body), finish(body)]);
   assert.equal(hash.mock.callCount(), 1);
   const accepted = results.filter(r => r.status === 200);

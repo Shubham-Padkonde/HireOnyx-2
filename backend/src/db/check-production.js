@@ -32,6 +32,8 @@ async function checkPublicData(db) {
   // command, never in startup checks that a job title could then interrupt.
   const { rows: [result] } = await db.query(`
     SELECT
+      NOT EXISTS (SELECT FROM users
+        WHERE password_hash ~ '^[$]2[aby][$](1[5-9]|2[0-9]|3[01])[$]') AS supported_cost,
       NOT EXISTS (SELECT FROM users WHERE lower(btrim(email)) LIKE '%.test'
                     OR password_hash='!invite-no-login')
       AND NOT EXISTS (SELECT FROM company_memberships WHERE company ILIKE '%(demo)%')
@@ -50,9 +52,11 @@ async function checkPublicData(db) {
              EXISTS (SELECT FROM admin_access_events WHERE actor_id=u.id AND action='unlocked')
              AND EXISTS (SELECT FROM admin_sessions WHERE user_id=u.id AND last_counter >= 0)
            ))
-           AND u.password_hash ~ '^[$]2[aby][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}$'
+           AND (u.password_hash ~ '^[$]2[aby][$](0[4-9]|1[0-4])[$][./A-Za-z0-9]{53}$'
+               OR u.password_hash ~ '^[$]argon2id[$]v=19[$]m=19456,t=2,p=1[$][A-Za-z0-9+/]{21}[AQgw][$][A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$')
       ) AS reviewer`, [reviewers, Boolean(initial)]);
   if (result?.clean !== true) throw new Error('The target still contains staging or sample records.');
+  if (result.supported_cost !== true) throw new Error('Review legacy bcrypt costs before enabling this release.');
   if (result.dedicated !== true) throw new Error('Check all reviewer grants for active, verified, dedicated accounts.');
   if (result.reviewer !== true) throw new Error('Verify an active reviewer with an independent authenticator.');
 }
@@ -64,7 +68,7 @@ if (require.main === module) {
     checkPublicSettings(process.env);
     const { configureCheckEnvironment, waitForRuntime } = require('./check-hosting');
     configureCheckEnvironment(process.env);
-    require('../../server').createApp();
+    const app = require('../../server').createApp();
     const pool = require('./pool');
     try {
       console.log('Checking restricted access and database isolation.');
@@ -73,7 +77,7 @@ if (require.main === module) {
       await checkPublicData(pool);
       console.log('Production preflight passed. Verify storage, delivery and reviewer sign-in separately.');
     } finally {
-      await pool.end();
+      await Promise.all([pool.end(), app.locals.closeServices()]);
     }
   })().catch(() => {
     console.error('Production preflight failed. Review the last check and LAUNCH.md before opening traffic.');

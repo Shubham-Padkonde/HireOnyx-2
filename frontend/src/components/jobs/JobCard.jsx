@@ -15,7 +15,7 @@ export default function JobCard({ job, compare, matching, match, onSave }) {
         <CompanyMark name={job.company} />
         <div><strong>{job.company}</strong>{job.created_at && <span>{daysAgo(job.created_at)}</span>}</div>
         {typeof job.saved === 'boolean' &&
-          <SaveJob key={job.id + String(job.saved)} compact job={job} onChange={onSave} />}
+          <SaveJob key={job.id} compact job={job} onChange={onSave} />}
       </div>
       <Link className="hx-listing" to={'/jobs/' + job.id}
         state={{ results: route.pathname === '/jobs' ? route.search : '' }}>

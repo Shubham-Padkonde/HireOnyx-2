@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { isStarting, subscribeToStartup } from './lib/renderWake';
@@ -101,9 +101,31 @@ export function SectionNavigation() {
   const { pathname, search, hash, state } = useLocation();
   const navigate = useNavigate();
   const fragment = hash || state?.sectionHash;
+  const previousPage = useRef(pathname);
   const guide = pathname === '/' && fragment === '#how-it-works';
   const topic = /^\/privacy\/?$/i.test(pathname) && typeof fragment === 'string' && /^#topic-\d+$/.test(fragment);
   const section = guide || topic ? fragment.slice(1) : null;
+
+  // Animate the incoming view only. Never retain an outgoing user's page,
+  // re-mount admin on a queue change or move focus while typing a search.
+  useLayoutEffect(() => {
+    if (previousPage.current === pathname) return;
+    previousPage.current = pathname;
+    const main = document.getElementById('main');
+    if (!main || section || hash) return;
+    if (!main.contains(document.activeElement)) main.focus({ preventScroll: true });
+    const motion = window.matchMedia?.('(prefers-reduced-motion: no-preference)');
+    if (!motion?.matches || !main.animate) return;
+    const transition = main.animate([{ opacity: 0.35 }, { opacity: 1 }], {
+      duration: 175, easing: 'cubic-bezier(.2,.7,.2,1)',
+    });
+    const stop = () => transition.cancel();
+    motion.addEventListener('change', stop);
+    return () => {
+      motion.removeEventListener('change', stop);
+      stop();
+    };
+  }, [pathname, section, hash]);
 
   useEffect(() => {
     if (!section || !hash || !document.getElementById(section)) return;

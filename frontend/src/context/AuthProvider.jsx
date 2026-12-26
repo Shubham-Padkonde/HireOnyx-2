@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { api, setToken, clearToken, getAdminToken, setAdminToken, request } from '../lib/api';
 import { newTabHandle, rememberTab, tabHandle } from '../lib/sessionTab';
 import AuthFrame from '../components/auth/AuthFrame';
+import { createSavedWrites } from '../components/jobs/savedWrites';
 import { AuthContext } from './AuthContext';
 
 function sessionFrom({ profile, token, expiresIn }) {
@@ -12,7 +13,7 @@ function sessionFrom({ profile, token, expiresIn }) {
     throw new Error('Could not verify your session.');
   }
   setToken(token);
-  return { profile, expiresAt: Date.now() + expiresIn * 1000 };
+  return { profile, savedWrites: createSavedWrites(), expiresAt: Date.now() + expiresIn * 1000 };
 }
 
 export default function AuthProvider({ children }) {
@@ -242,7 +243,7 @@ export default function AuthProvider({ children }) {
   const profile = session?.profile || null;
   return (
     <AuthContext.Provider value={{
-      user: profile, profile, loading: false, logout, refreshProfile, clearSession: clearAccount, restoreFailed,
+      user: profile, profile, savedWrites: session?.savedWrites, loading: false, logout, refreshProfile, clearSession: clearAccount, restoreFailed,
       adminActive: Boolean(adminUntil), unlockAdmin, lockAdmin,
       login: (email, password, signal) => authenticate(api.auth.login, { email, password }, signal),
       signup: (details, signal) => authenticate(api.auth.signup, details, signal),

@@ -1,0 +1,31 @@
+[Unit]
+Description=Create and read back a HireOnyx encrypted backup
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/srv/hireonyx-backups
+AssertPathIsMountPoint=/srv/hireonyx-backups
+
+[Service]
+Type=oneshot
+User=hireonyx-backup
+Group=hireonyx-backup
+WorkingDirectory=/opt/hireonyx
+Environment=NODE_ENV=recovery
+Environment=BACKUP_DIRECTORY=/srv/hireonyx-backups
+Environment=BACKUP_CERT=/etc/hireonyx-backup/recipient.pem
+EnvironmentFile=/etc/hireonyx-backup/operator.conf
+LoadCredentialEncrypted=backup.json:/etc/credstore.encrypted/hireonyx-backup.cred
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env node backend/src/db/independent-backup.js
+TimeoutStartSec=15min
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/srv/hireonyx-backups
+UMask=0077
+LimitCORE=0

@@ -1,4 +1,6 @@
+const { listPage, invalidPage } = require('./listPage');
 const pool = require('../db/pool');
+const { writeReceipt, insertOnce, replay } = require('../services/writeReceipt');
 const { onlyFields, isText, failure } = require('./review.validation');
 
 const jobFields = [
@@ -68,6 +70,7 @@ const publicFilters = {
   location: value => isText(value, 100, { optional: true }),
   minSalary: value => /^[1-9]\d{0,9}$/.test(value) && validSalary(Number(value)),
   sort: value => ['newest', 'salary'].includes(value),
+  directory: value => value === 'pages',
   match: value => ['phrase', 'all'].includes(value),
   role: value => !value || Object.hasOwn(roles, value),
   types: value => !value || (value.length <= 60 && value.split(',').every(type => jobTypes.includes(type))),
@@ -145,8 +148,10 @@ async function list(req, res, seekerId) {
   if (req.app.locals.employerJobs) {
     const external = req.app.locals.employerJobs(query, locationTerms(query.location || ''));
     result.employer_total = external.length;
-    result.employer_jobs = view === 'saved' || Number(query.page || 1) !== 1
-      ? [] : external.slice(0, Number(query.limit || 10));
+    const limit = Number(query.limit || 10);
+    const offset = (Number(query.page || 1) - 1) * limit;
+    result.employer_jobs = view === 'saved' || (offset && query.directory !== 'pages')
+      ? [] : external.slice(offset, offset + limit);
   }
   res.json({ success: true, ...result });
 }
@@ -158,19 +163,26 @@ exports.getOne = async (req, res) => {
 };
 
 exports.mine = async (req, res) => {
+  const page = listPage(req);
+  if (!page) return failure(res, invalidPage.status, invalidPage.error);
   const { rows } = await pool.query(
-    `SELECT j.*, r.company_verified,
+    `WITH owned AS MATERIALIZED (
+       SELECT ${ownerColumns} FROM jobs WHERE recruiter_id = $1
+       ORDER BY created_at DESC, id LIMIT $2 OFFSET $3
+     ), counts AS (
+       SELECT a.job_id, count(*)::int AS submissions
+       FROM applications a JOIN owned j ON j.id=a.job_id GROUP BY a.job_id
+     )
+     SELECT j.*, r.company_verified,
        (j.review_status IN ('rejected','revoked') AND r.company_verified AND
-         NOT EXISTS (SELECT FROM applications a WHERE a.job_id=j.id)) AS can_resubmit,
+         c.job_id IS NULL) AS can_resubmit,
        CASE WHEN r.company_verified AND j.review_status = 'approved'
-         THEN (SELECT count(*)::int FROM applications a WHERE a.job_id = j.id)
-         ELSE 0 END AS application_count
-     FROM (SELECT ${ownerColumns} FROM jobs WHERE recruiter_id = $1) j
-     JOIN recruitment_links r USING (recruiter_id, company)
-     ORDER BY j.created_at DESC, j.id`,
-    [req.user.id]
+         THEN coalesce(c.submissions, 0) ELSE 0 END AS application_count
+     FROM owned j JOIN recruitment_links r USING (recruiter_id, company)
+     LEFT JOIN counts c ON c.job_id=j.id ORDER BY j.created_at DESC, j.id`,
+    [req.user.id, ...page.params]
   );
-  res.json({ success: true, jobs: rows });
+  res.json({ success: true, ...page.result('jobs', rows) });
 };
 
 function validSalary(value) {
@@ -201,6 +213,10 @@ exports.create = async (req, res) => {
     title.trim(), company.trim(), location.trim(), type, description.trim(), requirements.trim(),
     [...new Set(skills.map(skill => skill.trim()))], min, max, req.user.id,
   ];
+  const receipt = req.params.id ? null : writeReceipt(req, 'job', values);
+  const existing = () => replay(receipt, req, res,
+    `SELECT ${ownerColumns} FROM jobs WHERE id=$1 AND recruiter_id=$2`, 'job');
+  if (await existing()) return;
   const create = `INSERT INTO jobs (title, company, location, type, description, requirements,
                                     skills_required, salary_min, salary_max, recruiter_id)
                   VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${ownerColumns}`;
@@ -217,12 +233,13 @@ exports.create = async (req, res) => {
     // company on both paths. Successful submissions always start pending.
     const { rows } = req.params.id
       ? await pool.query(resubmit, [...values, req.params.id])
-      : await pool.query(create, values);
+      : await insertOnce(create, values, receipt);
     if (!rows.length) {
       return failure(res, 409, 'This listing cannot be resubmitted. Create a new job if it has applications.');
     }
     res.json({ success: true, job: rows[0] });
   } catch (error) {
+    if (error.code === '23505' && await existing()) return;
     if (error.code === 'HX003') return failure(res, 403, 'Verify your work email and obtain approval for this company first.');
     throw error;
   }
@@ -241,6 +258,8 @@ exports.update = async (req, res) => {
 };
 
 exports.applicants = async (req, res) => {
+  const page = listPage(req);
+  if (!page) return failure(res, invalidPage.status, invalidPage.error);
   // One snapshot for ownership, verification and applicant data. A left join
   // keeps an authorized job with no applications distinguishable from a 404.
   const { rows } = await pool.query(
@@ -248,16 +267,19 @@ exports.applicants = async (req, res) => {
             a.id, a.job_id, a.status, a.applied_at,
             json_build_object('full_name', p.full_name, 'email', u.email) AS profiles
      FROM approved_jobs j
-     LEFT JOIN applications a ON a.job_id = j.id
+     LEFT JOIN (
+       SELECT id, job_id, seeker_id, status, applied_at FROM applications
+       WHERE job_id=$1 ORDER BY applied_at DESC, id LIMIT $3 OFFSET $4
+     ) a ON a.job_id = j.id
      LEFT JOIN profiles p ON p.id = a.seeker_id
      LEFT JOIN users u ON u.id = p.id
      WHERE j.id = $1 AND j.recruiter_id = $2
-     ORDER BY a.applied_at DESC`,
-    [req.params.id, req.user.id]
+     ORDER BY a.applied_at DESC, a.id`,
+    [req.params.id, req.user.id, ...page.params]
   );
   if (!rows.length) return failure(res, 404, 'Job unavailable.');
   // Adding a column to the query must not silently expand the recruiter response.
   const applicants = rows.filter(row => row.id).map(({ id, job_id, status, applied_at, profiles }) =>
     ({ id, job_id, status, applied_at, profiles }));
-  res.json({ success: true, job: rows[0].job, applicants });
+  res.json({ success: true, job: rows[0].job, ...page.result('applicants', applicants) });
 };

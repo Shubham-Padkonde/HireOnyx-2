@@ -34,7 +34,7 @@ async function simulate(handler) {
     assert.equal(options.credentials, 'omit');
     assert.equal(options.cache, 'no-store');
     assert.equal(options.redirect, 'manual');
-    assert.deepEqual(options.headers, { Accept: [login, publicLogin].includes(url) ? 'text/html' : 'application/json' });
+    assert.deepEqual(options.headers, { Accept: [login, publicLogin].includes(url) ? 'text/html' : 'application/json', ...(url === totals && { 'X-HireOnyx-Fresh': '1' }) });
     assert(options.signal instanceof AbortSignal);
   }
   return { ...result, urls: calls.map(call => call.url), sleeps };

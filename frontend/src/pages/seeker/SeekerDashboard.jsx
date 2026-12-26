@@ -1,4 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import MoreRecords from '../../components/MoreRecords';
+import useListPages from '../../lib/useListPages';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../lib/api';
@@ -138,18 +140,19 @@ function Inbox({ applications, onWithdraw, loading, onRefresh }) {
 
 export default function SeekerDashboard() {
   const { profile } = useAuth();
-  const [applications, setApplications] = useState(null);
-  const apps = applications ?? [];
+  const [batch, setBatch] = useState(null);
+  const { records, more } = useListPages(batch, 'applications', api.applications.mine);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [withdrawn, setWithdrawn] = useState(null);
-  const withdrawnIds = useRef(new Set());
+  const [removed, setRemoved] = useState(new Set());
+  const apps = records.filter(app => !removed.has(app.id));
 
   function handleWithdraw(id) {
     // Ignore old snapshots returned by a refresh started before withdrawal.
-    withdrawnIds.current.add(id);
-    setApplications(current => current.filter(app => app.id !== id));
+    setRemoved(ids => new Set([...ids, id]));
+    if (more) refresh();
     setWithdrawn(id);
   }
 
@@ -162,8 +165,8 @@ export default function SeekerDashboard() {
   useEffect(() => {
     let cancelled = false;
     api.applications.mine()
-      .then(({ applications }) => {
-        if (!cancelled) setApplications(applications.filter(app => !withdrawnIds.current.has(app.id)));
+      .then(data => {
+        if (!cancelled) setBatch(data);
       })
       .catch(err => { if (!cancelled) setError(err.message || 'Could not load applications.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -201,12 +204,13 @@ export default function SeekerDashboard() {
               </p>
             )}
             <div className="ap-inbox">
-              {applications !== null ? (
+              {batch !== null ? (
                 <>
                   <span className="sr-only" role="status">
                     {loading ? 'Refreshing applications…' : attempt > 0 && !error ? 'Applications refreshed.' : ''}
                   </span>
                   {error && <p className="ap-refresh-error" role="alert">Showing previous results. {error}</p>}
+                  <MoreRecords more={more} label="applications" buttonClass="ap-btn" disabled={loading} />
                   <Inbox applications={apps} onWithdraw={handleWithdraw} loading={loading} onRefresh={refresh} />
                 </>
               ) : loading ? (

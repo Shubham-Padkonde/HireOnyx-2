@@ -6,7 +6,7 @@ const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const bcrypt = require('bcryptjs');
 const { integration, app, request, signup, signupProof, pool } = require('./helpers');
-const { passwordError, rounds } = require('../src/controllers/auth.controller');
+const { passwordError } = require('../src/controllers/auth.controller');
 const { loadPasswordScreening, normalizeForScreening } = require('../src/services/passwordScreening');
 const { requestReset } = require('../src/services/passwordRecovery');
 
@@ -66,7 +66,10 @@ integration('sign-up, change and recovery reject common passwords without consum
   const account = { role: 'seeker', email, fullName: 'Fictional User' };
   const proof = await signupProof(account);
   rejected(await post('signup', { ...account, ...proof, password: common }));
-  assert.equal((await post('signup', { ...account, ...proof, password: 'A unique fictional sign-up phrase' })).status, 200);
+  const signed = await post('signup', { ...account, ...proof, password: 'A unique fictional sign-up phrase' });
+  assert.equal(signed.status, 200);
+  const stored = async id => (await pool.query('SELECT password_hash FROM users WHERE id=$1', [id])).rows[0].password_hash;
+  assert.ok((await stored(signed.body.profile.id)).startsWith('$argon2id$v=19$m=19456,t=2,p=1$'));
   const user = await signup();
   rejected(await post('password', { currentPassword: user.password, newPassword: common }, user.token));
   const locals = app().locals;
@@ -83,12 +86,13 @@ integration('sign-up, change and recovery reject common passwords without consum
   const reset = newPassword => post('reset-password', { email: user.profile.email, code, newPassword });
   rejected(await reset(common));
   assert.equal((await reset('A fictional replacement phrase')).status, 200);
+  assert.ok((await stored(user.profile.id)).startsWith('$argon2id$v=19$m=19456,t=2,p=1$'));
 });
 
 integration('screening preserves legacy sign-in and the exact bytes of accepted new passwords', async () => {
   const user = await signup();
   await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2',
-    [await bcrypt.hash(common, rounds), user.profile.id]);
+    [await bcrypt.hash(common, 12), user.profile.id]);
   const login = password => post('login', { email: user.profile.email, password });
   const session = await login(common);
   assert.equal(session.status, 200);
@@ -96,8 +100,8 @@ integration('screening preserves legacy sign-in and the exact bytes of accepted 
   const changed = await post('password', { currentPassword: common, newPassword: replacement }, session.body.token);
   assert.equal(changed.status, 200);
   const { rows: [account] } = await pool.query('SELECT password_hash FROM users WHERE id=$1', [user.profile.id]);
-  assert.ok(bcrypt.getRounds(account.password_hash) >= 12);
-  assert.ok(await bcrypt.compare(replacement, account.password_hash));
+  assert.ok(account.password_hash.startsWith('$argon2id$v=19$m=19456,t=2,p=1$'));
+  assert.ok((await require('../src/services/passwordHashes').checkPassword(replacement, account.password_hash)).valid);
   assert.equal((await login(replacement.trim())).status, 401);
   assert.equal((await login(replacement)).status, 200);
 });

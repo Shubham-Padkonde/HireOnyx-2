@@ -1,6 +1,13 @@
 const router = require('express').Router();
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
+  const { quotas, shared, pdfQueue } = req.app.locals;
+  try {
+    if (quotas) await shared.call(['PING']);
+    if (pdfQueue && !(await pdfQueue.ready())) throw new Error();
+  } catch {
+    return res.status(503).json({ status: 'unavailable' });
+  }
   const commit = process.env.RENDER_GIT_COMMIT;
   // Keep the invited preview's short build label. Public operators can match the full SHA to GitHub.
   const width = process.env.STAGING_TEST_USERS ? 12 : 40;

@@ -3,6 +3,7 @@ button, input, textarea, select { font-family: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 body { font-optical-sizing:auto; letter-spacing:-.014em; }
+html { scrollbar-gutter:stable }
 #main:focus { outline:none; }
 .hx-wrap { width:calc(100% - 2 * var(--gutter));margin-inline:auto; }
 .hx-header { background:var(--c-surface); border-bottom:1px solid var(--c-border); position:relative; z-index:30; }

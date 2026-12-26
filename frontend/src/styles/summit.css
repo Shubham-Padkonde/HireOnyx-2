@@ -137,6 +137,9 @@ html body .hr-actions .hr-btn.hr-primary { border-radius: 42px; min-height: 42px
 .summit-place svg { flex:none; margin-top:.2em }
 .summit-place > div { min-width:0 }
 .summit-place span + span { white-space:nowrap }
+/* Reserve the first two rows until the highlighted roles arrive. */
+.hx-open[aria-busy=true] { padding-bottom:0; border:0 }
+.hx-open .summit-card { min-height:calc(202px + 2 * clamp(16px,1.6vw,25px)) }
 .summit-loading { min-height:216px; gap:14px }
 .summit-loading span { height:14px; width:46%; background:var(--c-s2); border-radius:6px }
 .summit-loading span:first-child { height:38px; width:38px; border-radius:12px }
@@ -192,7 +195,9 @@ html body .hr-actions .hr-btn.hr-primary { border-radius: 42px; min-height: 42px
 .summit-save[aria-pressed=true] { color:var(--signal-text); border-color:currentColor }
 .summit-tabs button { min-height:44px; color:var(--c-text-muted); font-weight:630; padding:0 10px; border-bottom:2px solid transparent }
 .summit-tabs button[aria-pressed=true] { color:var(--c-text); border-color:var(--signal-text) }
-.summit-tabs span { margin-left:4px; color:var(--signal-text) }
+.summit-tabs span { display:inline-block; min-width:2ch; font-variant-numeric:tabular-nums; margin-left:4px; color:var(--signal-text) }
+.summit-save[aria-busy=true] { border-style:dashed; cursor:progress }
+.summit-save:not(.compact) { min-width:8.5rem }
 .ops-page > .summit-admin, .ap-dashboard > .ap-page-heading, .hr-content:has(.hr-hiring-board) > .hr-heading {
   padding:clamp(20px,2.1vw,38px);
   border-radius:18px;

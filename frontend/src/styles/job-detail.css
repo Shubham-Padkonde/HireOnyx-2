@@ -90,6 +90,7 @@
 .hx-offer { display: grid; gap: 14px; padding: var(--job-pad); grid-template-columns: minmax(0, 1fr); }
 .hx-offer h2 { font-size: 14px; color: var(--c-text-muted); margin-bottom: 2px; }
 .hx-offer > div > strong { font-size: clamp(22px, 1.8vw, 29px); font-weight: 640; letter-spacing: -.045em; line-height: 1.25; }
+.hx-offer .hx-checking { display:flex; align-items:center; min-height:46px; }
 .hx-offer .hx-action { min-height: 46px; font-size: 15px; padding-block: 9px; text-align: center; }
 .hx-application > aside {
   margin-inline: var(--job-pad);

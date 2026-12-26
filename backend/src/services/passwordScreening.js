@@ -32,7 +32,7 @@ function loadPasswordScreening(supplement) {
     return normalized => {
       // The published blocklist uses SHA-256 identifiers. Match in memory
       // without producing a reusable hex string or exporting a hash function.
-      // The account store separately uses bcrypt on the original bytes.
+      // The account store separately uses Argon2id on the original bytes.
       const key = hash('sha256', normalized, 'buffer');
       try {
         let low = 0, high = blocked.length;

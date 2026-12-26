@@ -89,6 +89,7 @@ For an interactive session, follow [local setup](DEVELOPMENT.md#run-locally) to 
 | Check a change | [Reproduce the checks](DEVELOPMENT.md#reproduce-the-checks) · [Session tests](quality/SESSION.md) · [GitHub Actions](https://github.com/Shubham-Padkonde/HireOnyx-2/actions) |
 | Review data access | [Security review](AUDIT.md) · [Database grants](backend/src/db/runtime-grants.sql) · [PDF isolation](PDF-ISOLATION.md) · [Privacy tests](ASSURANCE.md) |
 | Ship a release | [Invited staging](DEVELOPMENT.md#free-staging) · [Release checklist](REVIEW.md) · [Public launch](LAUNCH.md#public-release-checks) |
+| Prepare the next release | [Migration and observability](operations/README.md) · [Replicas](operations/scale/README.md) · [Independent backup](operations/backup/README.md) · [Rollback](operations/rollout/README.md) |
 | Operate the service | [Retention and maintenance](OPERATIONS.md) · [Recovery drills](RESTORE.md) · [Password screening](backend/PASSWORD_SCREENING.md) |
 
 <p align="center">

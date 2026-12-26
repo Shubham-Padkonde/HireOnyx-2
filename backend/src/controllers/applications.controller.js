@@ -1,7 +1,9 @@
+const { listPage, invalidPage } = require('./listPage');
 const { randomUUID } = require('node:crypto');
 const { flattenResume } = require('../services/flattenResume');
 const { encryptResume, decryptResume } = require('../services/resumeStorage');
 const pool = require('../db/pool');
+const { writeReceipt, insertOnce, replay } = require('../services/writeReceipt');
 const { wakeNotifications } = require('../services/notifications');
 const { withResumeObject, readObject, StorageUnavailable } = require('../services/resumeObjects');
 const { onlyFields, isUuid, isText, failure } = require('./review.validation');
@@ -29,6 +31,10 @@ exports.create = async (req, res, signal) => {
     return failure(res, 400, 'Enter a cover letter of up to 5,000 characters.');
   }
 
+  const receipt = writeReceipt(req, 'application', [job_id, revision, cover_letter?.trim() || null], req.file.buffer);
+  const existing = () => replay(receipt, req, res,
+    `SELECT ${applicationFields} FROM applications WHERE id=$1 AND seeker_id=$2`, 'application');
+  if (await existing()) return;
   // Avoid rendering repeats or unavailable jobs. The insert trigger rechecks
   // eligibility under locks after rendering, even if an approval changed.
   const { rows: [job] } = await pool.query(
@@ -37,12 +43,15 @@ exports.create = async (req, res, signal) => {
   );
   if (!job) return failure(res, 409, 'This job is no longer accepting applications.');
   if (job.revision !== Number(revision)) return changed();
+  if (job.applied && await existing()) return;
   if (job.applied) return failure(res, 409, "You've already applied to this job.");
   if (signal.aborted) return;
   const row = { id: randomUUID(), job_id, seeker_id: req.user.id };
   let rendered, sealed;
   try {
-    rendered = await flattenResume(req.file.buffer, signal);
+    const queue = req.app.locals.pdfQueue;
+    rendered = await require('../services/telemetry').traced('pdf.render', () =>
+      queue ? queue.run('render', req.file.buffer, signal) : flattenResume(req.file.buffer, signal));
     if (signal.aborted) return;
     if (Date.now() >= req.expiresAt * 1000) return failure(res, 401, 'Please sign in again.');
     sealed = encryptResume(req.app.locals.resumeKey, row, rendered);
@@ -54,14 +63,14 @@ exports.create = async (req, res, signal) => {
   }
   try {
     const { rows } = await withResumeObject(req.app, row.id, sealed, async objectId => {
-      const inserted = await pool.query(
+      const inserted = await insertOnce(
         `WITH account AS MATERIALIZED (
            SELECT id FROM users WHERE id=$3 AND session_version=$6 AND disabled_at IS NULL FOR SHARE
          )
          INSERT INTO applications (id, job_id, seeker_id, cover_letter, resume_object_id, job_revision)
          SELECT $1, $2, id, $4, $5, $8 FROM account
          WHERE clock_timestamp() < to_timestamp($7) RETURNING ${applicationFields}`,
-        [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, objectId, req.sessionVersion, req.expiresAt, Number(revision)]
+        [row.id, job_id, row.seeker_id, cover_letter?.trim() || null, objectId, req.sessionVersion, req.expiresAt, Number(revision)], receipt
       );
       if (!inserted.rowCount) throw Object.assign(new Error('Session ended.'), { code: 'SESSION_ENDED' });
       return inserted;
@@ -75,6 +84,7 @@ exports.create = async (req, res, signal) => {
     if (err.code === 'HX006') return failure(res, 403, 'Verify your email before applying.');
     if (err.code === 'HX001') return failure(res, 409, 'This job is no longer accepting applications.');
     if (err.code === 'HX002') return failure(res, 400, 'Invalid application.');
+    if (err.code === '23505' && await existing()) return;
     if (err.code === '23505') return failure(res, 409, "You've already applied to this job.");
     throw err;
   }
@@ -143,6 +153,8 @@ async function serveDownload(req, res) {
 }
 
 exports.mine = async (req, res) => {
+  const page = listPage(req);
+  if (!page) return failure(res, invalidPage.status, invalidPage.error);
   const { rows } = await pool.query(
     `SELECT a.id, a.job_id, a.status, a.applied_at,
        json_build_object('title', j.title, 'company', j.company, 'type', j.type,
@@ -152,10 +164,10 @@ exports.mine = async (req, res) => {
      JOIN jobs j ON j.id = a.job_id
      LEFT JOIN public_jobs visible ON visible.id = j.id
      WHERE a.seeker_id = $1
-     ORDER BY a.applied_at DESC, a.id`,
-    [req.user.id]
+     ORDER BY a.applied_at DESC, a.id LIMIT $2 OFFSET $3`,
+    [req.user.id, ...page.params]
   );
-  res.json({ success: true, applications: rows });
+  res.json({ success: true, ...page.result('applications', rows) });
 };
 
 exports.checkOne = async (req, res) => {
@@ -167,13 +179,15 @@ exports.checkOne = async (req, res) => {
 };
 
 exports.recruiterAll = async (req, res) => {
+  const page = listPage(req);
+  if (!page) return failure(res, invalidPage.status, invalidPage.error);
   const sql = req.query.summary === 'true'
     ? 'SELECT a.job_id, a.status, a.applied_at FROM applications a JOIN approved_jobs j ON j.id = a.job_id'
     : `SELECT ${candidateFields} ${candidateTables}`;
   const { rows } = await pool.query(
-    `${sql} WHERE j.recruiter_id = $1 ORDER BY a.applied_at DESC`, [req.user.id]
+    `${sql} WHERE j.recruiter_id = $1 ORDER BY a.applied_at DESC, a.id LIMIT $2 OFFSET $3`, [req.user.id, ...page.params]
   );
-  res.json({ success: true, applications: rows });
+  res.json({ success: true, ...page.result('applications', rows) });
 };
 
 exports.getOne = async (req, res) => {

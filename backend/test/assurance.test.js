@@ -152,6 +152,7 @@ integration('the runtime role has only the expected write columns for applicatio
     // FOR SHARE requires an update grant on at least one reviewer column.
     const policy = {
       reviewers: { insert: [], update: ['granted_at'], canDelete: false },
+      write_receipts: { insert: ['fingerprint', 'request_key', 'result_id'], update: [], canDelete: true },
       admin_sessions: {
         insert: ['user_id'],
         update: ['attempts', 'expires_at', 'last_counter', 'login_id', 'token_digest', 'window_start'],

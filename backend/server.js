@@ -6,7 +6,7 @@ if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
 const { requireAuth } = require('./src/middleware/auth.middleware');
 const { requireAdmin } = require('./src/middleware/admin.middleware');
 const { wakeOnTraffic } = require('./src/services/notifications');
-const { apiLimit } = require('./src/middleware/limits');
+const { apiLimit, createLimits } = require('./src/middleware/limits');
 const { apiContract, methods } = require('./src/middleware/apiContract');
 const { browserRoutes, header: sessionHeader } = require('./src/middleware/browserSession');
 const { hostname, transport } = require('./src/services/mailer');
@@ -66,13 +66,18 @@ function createApp({ frontend } = {}) {
   app.disable('x-powered-by');
   app.disable('etag');
   app.use(helmet());
+  const { sharedState, locationCache } = require('./src/services/shared');
+  const telemetry = production || process.env.API_TELEMETRY === '1'
+    ? require('./src/services/telemetry').observe(process.env) : null;
+  if (telemetry) app.use('/api', telemetry.middleware);
+  app.locals.telemetry = telemetry;
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const origin = req.get('Origin');
     if (origin && !origins.has(origin)) return res.status(403).json({ success: false, error: 'Origin not allowed.' });
     return next();
   });
-  const common = { origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] };
+  const common = { origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session', 'Idempotency-Key'] };
   const browser = { ...common, methods: ['POST'], credentials: true, allowedHeaders: [...common.allowedHeaders, sessionHeader] };
   app.use(cors((req, done) => done(null, browserRoutes.test(req.path) && origins.has(req.get('origin')) ? browser : common)));
   // A listening port lets the host find us while PostgreSQL wakes. Nothing
@@ -124,6 +129,7 @@ function createApp({ frontend } = {}) {
     wakeOnTraffic(app);
     next();
   });
+  app.use('/api', (req, res, next) => app.locals.locationCache(req, res, next));
   app.use(express.json({ limit: '256kb', inflate: false }));
   app.use('/api/auth', require('./src/routes/auth.routes'), require('./src/routes/recovery.routes'));
   app.use('/api/ai', require('./src/routes/matching.routes'));
@@ -137,11 +143,27 @@ function createApp({ frontend } = {}) {
   app.use('/api/review', requireAuth, requireAdmin, require('./src/routes/accounts.routes'), require('./src/routes/review.routes'));
   app.use((req, res) => res.status(404).json({ success: false, error: 'Route not found.' }));
   app.use(require('./src/middleware/error.middleware'));
+  // Wait until all local configuration and routes have been validated
+  // before opening Redis connections that might keep a failed command alive.
+  app.locals.closeServices = async () => {
+    app.locals.shared?.close();
+    app.locals.pdfQueue?.close();
+    await telemetry?.close();
+  };
+  try {
+    const shared = app.locals.shared = sharedState(process.env);
+    app.locals.pdfQueue = require('./src/services/pdfQueue').pdfQueue(process.env);
+    if (process.env.REPLICA_MODE === 'shared') app.locals.quotas = createLimits(shared);
+    app.locals.locationCache = locationCache(shared, process.env.RENDER_GIT_COMMIT || 'local');
+  } catch (error) {
+    void app.locals.closeServices().catch(() => {});
+    throw error;
+  }
   return app;
 }
 
 async function start(app = createApp(), signals = process) {
-  const server = app.listen(process.env.PORT || 5000);
+  const server = app.listen(process.env.PORT || 5000, process.env.REPLICA_MODE === 'shared' ? '127.0.0.1' : undefined);
   const pending = app.locals.startupPages = new Set();
   function finishStartup() {
     delete app.locals.startupPages;
@@ -177,10 +199,16 @@ async function start(app = createApp(), signals = process) {
     server.once('close', () => {
       signals.off('SIGTERM', shutdown);
       clearTimeout(drainTimer);
+      void app.locals.closeServices?.().catch(() => console.warn('Telemetry flush incomplete.'));
       stopBackgroundWork();
       app.locals.ready = false;
     });
     if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').waitForRuntime();
+    if (process.env.REPLICA_MODE === 'shared') {
+      const client = app.locals.shared.client;
+      if (!client.isReady) await once(client, 'ready', { signal: AbortSignal.timeout(8000) });
+      await app.locals.shared.call(['PING']);
+    }
     if (stopping || !server.listening) return server;
     const { startNotifications } = require('./src/services/notifications');
     stopWorker = startNotifications(app);

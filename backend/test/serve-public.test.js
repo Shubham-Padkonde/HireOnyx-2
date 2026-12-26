@@ -244,3 +244,39 @@ test('an unrelated public origin cannot receive bookmarks from either production
     assert.equal((await visit('/login', host)).status, 421);
   }
 });
+
+test('Brotli negotiates immutable scripts and styles without changing API or HTML bytes', async t => {
+  const dist = fixture(t);
+  const js = '/* HireOnyx fixture */\n'.repeat(140);
+  const css = '.job { display: grid }\n'.repeat(140);
+  writeFileSync(join(dist, 'assets/index-Ab1_cd.js'), js);
+  writeFileSync(join(dist, 'assets/card-123.css'), css);
+  const app = require('express')();
+  app.use(publicFrontend(settings(), dist));
+  app.use((req,res) => res.json({ status:'ok' }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  async function visit(path, value) {
+    const req = request({ host:'127.0.0.1', port:server.address().port, path, agent:false,
+      headers:{ host:'public.example.org', 'accept-encoding':value } });
+    req.end();
+    const [res] = await once(req, 'response');
+    return { headers:res.headers, bytes:await require('node:stream/consumers').buffer(res) };
+  }
+  for (const [path, original] of [['/assets/index-Ab1_cd.js', js], ['/assets/card-123.css', css]]) {
+    const { headers, bytes } = await visit(path, 'gzip, br');
+    assert.equal(headers['content-encoding'], 'br');
+    assert.match(headers.vary, /Accept-Encoding/);
+    assert.match(headers['cache-control'], /immutable/);
+    assert.ok(bytes.length < original.length);
+    assert.equal(require('node:zlib').brotliDecompressSync(bytes).toString(), original);
+    const plain = await visit(path, 'br;q=0,identity');
+    assert.equal(plain.headers['content-encoding'], undefined);
+    assert.equal(plain.bytes.toString(), original);
+    assert.match(plain.headers.vary, /Accept-Encoding/);
+  }
+  for (const path of ['/api/health','/login','/images/team.webp']) {
+    assert.equal((await visit(path, 'br')).headers['content-encoding'], undefined);
+  }
+});

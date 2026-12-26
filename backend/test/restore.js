@@ -183,6 +183,9 @@ test('private owner provisioning requires one verified production reviewer and i
         await db.query("UPDATE profiles SET role='seeker',email=$1", [email]);
       }
       await verify(false);
+      // Exercise the owner grant on a freshly registered Argon2id reviewer.
+      const argonHash = await require('../src/services/passwordHashes').hashPassword(randomUUID());
+      await db.query('UPDATE users SET password_hash=$2 WHERE id=$1', [reviewer, argonHash]);
       grant(reviewer, email);
       await verify(true);
       assert.throws(() => grant(reviewer, email), /duplicate key/);

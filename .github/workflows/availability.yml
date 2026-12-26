@@ -23,7 +23,8 @@ jobs:
       (github.ref == 'refs/heads/master' ||
        (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        github.head_ref == 'fix/hireonyx-review'))
+        (github.head_ref == 'fix/hireonyx-review' ||
+         github.head_ref == 'feature/hiring-readiness')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -13,7 +13,8 @@ WITH account AS (
   WHERE u.id = :'account_id'::uuid AND u.email = :'account_email'
     AND p.id = u.id AND p.email = u.email AND p.role = 'seeker'
     AND u.disabled_at IS NULL AND u.verified_email = u.email
-    AND u.password_hash ~ '^[$]2[aby][$](0[4-9]|[12][0-9]|3[01])[$][./A-Za-z0-9]{53}$'
+    AND (u.password_hash ~ '^[$]2[aby][$](0[4-9]|1[0-4])[$][./A-Za-z0-9]{53}$'
+        OR u.password_hash ~ '^[$]argon2id[$]v=19[$]m=19456,t=2,p=1[$][A-Za-z0-9+/]{21}[AQgw][$][A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$')
     AND NOT EXISTS (SELECT FROM users WHERE lower(btrim(email)) LIKE '%.test'
                     OR password_hash = '!invite-no-login')
   RETURNING u.id

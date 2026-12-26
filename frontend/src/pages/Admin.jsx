@@ -1,3 +1,5 @@
+import MoreRecords from '../components/MoreRecords';
+import useListPages from '../lib/useListPages';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -201,6 +203,8 @@ function AdminPage({ page }) {
   const [notice, setNotice] = useState('');
   const [title, , description] = sections[page];
   const loading = result?.revision !== revision;
+  const { records, more } = useListPages(loading ? null : result?.data, page === 'history' ? 'events' : page,
+    (number, signal) => loadAdminPage(page, signal, number));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -241,8 +245,11 @@ function AdminPage({ page }) {
       ) : page === 'overview' ? (
         <Overview data={result.data} />
       ) : (
-        <AdminQueue page={page} items={result.data} open={setSelection}
-          search={search} setSearch={setSearch} index={index} setIndex={setIndex} />
+        <>
+          <MoreRecords more={more} buttonClass="ops-btn" />
+          <AdminQueue page={page} items={records} open={setSelection}
+            search={search} setSearch={setSearch} index={index} setIndex={setIndex} />
+        </>
       )}
       {selection && <DecisionDialog selection={selection} fallbackFocus={heading} onClose={() => setSelection(null)} refresh={refresh} />}
     </section>

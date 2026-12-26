@@ -1,3 +1,4 @@
+const { listPage, invalidPage } = require('./listPage');
 const pool = require('../db/pool');
 const { lockReviewer } = require('../middleware/admin.middleware');
 const { failure, isText, onlyFields } = require('./review.validation');
@@ -51,45 +52,59 @@ exports.overview = reviewerOnly(async (client, req) => {
 });
 
 exports.recruiters = reviewerOnly(async (client, req) => {
+  const page = listPage(req);
+  if (!page) return invalidPage;
   const { rows } = await client.query(
-    `SELECT u.id, u.email, u.created_at, p.full_name, (u.verified_email=u.email) IS TRUE AS email_verified,
-            u.disabled_at, u.account_revision, EXISTS (SELECT FROM reviewers WHERE user_id=u.id) AS is_reviewer,
-            (u.id<>$1 AND NOT EXISTS (
-              SELECT FROM job_reports f JOIN jobs j ON j.id=f.job_id
-              WHERE f.seeker_id=$1 AND j.recruiter_id=u.id AND f.status='pending'
-            )) AS can_review,
-            COALESCE((
-              SELECT json_agg(json_build_object(
-                'can_review', r.recruiter_id<>$1 AND NOT EXISTS (
-                  SELECT FROM job_reports f JOIN jobs j ON j.id=f.job_id WHERE f.seeker_id=$1
-                    AND j.recruiter_id=r.recruiter_id AND j.company=r.company AND f.status='pending'
-                ),
+    `WITH accounts AS MATERIALIZED (
+       SELECT u.id, u.email, u.created_at, p.full_name, (u.verified_email=u.email) IS TRUE AS email_verified,
+              u.disabled_at, u.account_revision
+       FROM users u JOIN profiles p USING (id) WHERE p.role='recruiter'
+       ORDER BY u.created_at DESC, u.id LIMIT $2 OFFSET $3
+     ), conflicts AS (
+       SELECT DISTINCT j.recruiter_id, j.company
+       FROM job_reports f JOIN jobs j ON j.id=f.job_id JOIN accounts a ON a.id=j.recruiter_id
+       WHERE f.seeker_id=$1 AND f.status='pending'
+     ), links AS (
+       SELECT r.recruiter_id,
+              json_agg(json_build_object(
+                'can_review', r.recruiter_id<>$1 AND conflict.recruiter_id IS NULL,
                 'membership_id', r.membership_id, 'company', r.company, 'position', r.position,
                 'website', r.website, 'evidence', r.evidence, 'review_status', r.review_status,
                 'company_verified', r.company_verified, 'reverify_at', r.reverify_at, 'review_reason', r.review_reason,
                 'submitted_at', r.submitted_at, 'reviewed_at', r.reviewed_at, 'revision', r.revision
-              ) ORDER BY r.submitted_at DESC, r.membership_id)
-              FROM recruitment_links r WHERE r.recruiter_id=u.id
-            ), '[]') AS memberships
-     FROM users u JOIN profiles p USING (id) WHERE p.role='recruiter'
-     ORDER BY u.created_at DESC, u.id`, [req.user.id]
+              ) ORDER BY r.submitted_at DESC, r.membership_id) AS memberships
+       FROM recruitment_links r JOIN accounts a ON a.id=r.recruiter_id
+       LEFT JOIN conflicts conflict ON conflict.recruiter_id=r.recruiter_id AND conflict.company=r.company
+       GROUP BY r.recruiter_id
+     )
+     SELECT a.*, reviewer.user_id IS NOT NULL AS is_reviewer,
+            (a.id<>$1 AND blocked.recruiter_id IS NULL) AS can_review,
+            coalesce(l.memberships, '[]'::json) AS memberships
+     FROM accounts a LEFT JOIN links l ON l.recruiter_id=a.id
+     LEFT JOIN reviewers reviewer ON reviewer.user_id=a.id
+     LEFT JOIN (SELECT DISTINCT recruiter_id FROM conflicts) blocked ON blocked.recruiter_id=a.id
+     ORDER BY a.created_at DESC, a.id`, [req.user.id, ...page.params]
   );
-  return { recruiters: rows };
+  return page.result('recruiters', rows);
 });
 
 exports.list = reviewerOnly(async (client, req) => {
+  const page = listPage(req);
+  if (!page) return invalidPage;
   const { rows } = await client.query(
     `SELECT j.id, j.title, j.company, j.location, j.type, j.description, j.requirements,
             j.skills_required, j.salary_min, j.salary_max, j.created_at, j.is_active, j.review_status,
             j.review_reason, j.reviewed_at, j.revision, r.disabled_at, r.email_verified,
             (${independent}) AS can_review, j.recruiter_id, r.recruiter_name, r.recruiter_email, r.company_verified, r.membership_id
      FROM jobs j JOIN recruitment_links r USING (recruiter_id, company)
-     ORDER BY (j.review_status = 'pending') DESC, j.created_at, j.id`, [req.user.id]
+     ORDER BY (j.review_status = 'pending') DESC, j.created_at, j.id LIMIT $2 OFFSET $3`, [req.user.id, ...page.params]
   );
-  return { jobs: rows };
+  return page.result('jobs', rows);
 });
 
 exports.reports = reviewerOnly(async (client, req) => {
+  const page = listPage(req);
+  if (!page) return invalidPage;
   const { rows } = await client.query(
     `SELECT f.id, f.category, f.details, f.created_at, f.status, f.reason, f.reviewed_at,
             f.status='pending' AS can_review,
@@ -98,14 +113,17 @@ exports.reports = reviewerOnly(async (client, req) => {
               'review_status',j.review_status,'is_active',j.is_active) AS job
      FROM job_reports f JOIN jobs j ON j.id=f.job_id
      WHERE f.seeker_id<>$1 AND ${independent}
-     ORDER BY (f.status='pending') DESC, f.created_at, f.id`, [req.user.id]
+     ORDER BY (f.status='pending') DESC, f.created_at, f.id LIMIT $2 OFFSET $3`, [req.user.id, ...page.params]
   );
-  return { reports: rows };
+  return page.result('reports', rows);
 });
 
 exports.history = reviewerOnly(async (client, req) => {
+  const page = listPage(req);
+  if (!page) return invalidPage;
   const { rows } = await client.query(
-    `SELECT e.id::text AS id, NULL::uuid AS report_id, e.reviewer_id, actor.full_name AS reviewer_name,
+    `WITH reviews AS (
+     SELECT e.id::text AS id, NULL::uuid AS report_id, e.reviewer_id, actor.full_name AS reviewer_name,
             m.recruiter_id, recruiter.full_name AS recruiter_name, m.company,
             e.membership_id, e.job_id, e.job_title,
             e.action, e.reason, e.created_at, e.mailbox_verified, e.authority_verified
@@ -122,9 +140,22 @@ exports.history = reviewerOnly(async (client, req) => {
      LEFT JOIN profiles actor ON actor.id=f.reviewed_by
      LEFT JOIN profiles recruiter ON recruiter.id=j.recruiter_id
      WHERE f.status<>'pending' AND f.seeker_id<>$1 AND ${independent}
-     ORDER BY created_at DESC, id DESC`, [req.user.id]
+     ), timeline AS (
+       SELECT id, action, created_at, row_to_json(r) AS item FROM reviews r
+       UNION ALL
+       SELECT id::text, action, created_at,
+              json_build_object('id',id::text,'actor_id',actor_id,'user_id',user_id,
+                'action',action,'reason',reason,'created_at',created_at)
+       FROM account_events WHERE $4
+       UNION ALL
+       SELECT id::text, action, created_at,
+              json_build_object('id',id::text,'actor_id',actor_id,'action',action,'created_at',created_at)
+       FROM admin_access_events WHERE $4
+     )
+     SELECT item FROM timeline ORDER BY created_at DESC, id DESC, action LIMIT $2 OFFSET $3`,
+    [req.user.id, ...page.params, req.query.combined === 'true']
   );
-  return { events: rows };
+  return { ...page.result('events', rows.map(row => row.item)), combined: req.query.combined === 'true' };
 });
 
 function validateDecision(body, membership) {

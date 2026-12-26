@@ -32,7 +32,7 @@ async function probe(origin, check, fetchImpl, now, timeout) {
   try {
     const response = await fetchImpl(origin + check.path, {
       method: 'GET', credentials: 'omit', redirect: 'manual', cache: 'no-store',
-      headers: { Accept: check.type }, signal: AbortSignal.timeout(timeout),
+      headers: { Accept: check.type, ...(check.path === '/api/jobs/locations' && { 'X-HireOnyx-Fresh': '1' }) }, signal: AbortSignal.timeout(timeout),
     });
     const status = response.status;
     if (status !== 200) {
@@ -112,4 +112,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { checkUptime };
+module.exports = { checkUptime, checks };
