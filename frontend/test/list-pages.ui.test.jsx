@@ -58,3 +58,23 @@ test('complete selectors collect every page and reject a repeated page', async (
   expect(result.applications.map(row => row.id)).toEqual([1, 2, 3]);
   await expect(collectPages(() => batch(1, true, 1), 'applications')).rejects.toThrow(/refresh/);
 });
+
+test('company selectors deduplicate by membership and prefer the latest approval state', async () => {
+  const result = await collectPages(page => ({
+    pagination: { page, has_more: page === 1 },
+    memberships: page === 1
+      ? [{ membership_id: 'one', company_verified: true }, { membership_id: 'two', company_verified: true }]
+      : [{ membership_id: 'two', company_verified: false }, { membership_id: 'three', company_verified: true }],
+  }), 'memberships');
+  expect(result.memberships.map(row => [row.membership_id, row.company_verified]))
+    .toEqual([['one', true], ['two', false], ['three', true]]);
+});
+
+test('legacy summary rows without IDs remain distinct even with identical dates, jobs and statuses', async () => {
+  const summary = { job_id: 'job', status: 'reviewing', applied_at: '2026-12-23T00:00:00Z' };
+  const result = await collectPages(page => ({
+    pagination: { page, has_more: page === 1 },
+    applications: [{ ...summary }, { ...summary }],
+  }), 'applications');
+  expect(result.applications).toHaveLength(4);
+});

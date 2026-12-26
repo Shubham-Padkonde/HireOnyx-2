@@ -167,6 +167,13 @@ test('single deployment serves public HTML and limited built assets, leaving API
   assert.equal((await get('/images/team.webp')).body, 'picture');
   assert.equal((await get('/font-licenses.txt')).body, 'license');
   assert.equal((await get('/component-licenses.txt')).body, 'components');
+  const worker = await get('/hireonyx-startup.js');
+  assert.equal(worker.status, 200);
+  assert.match(worker.headers['content-type'], /javascript/);
+  assert.equal(worker.headers['cache-control'], 'no-store');
+  assert.match(worker.body, /ServiceWorkerGlobalScope/);
+  assert.equal((await get('/hireonyx-startup.js', { host: 'alias.example.org' })).status, 421);
+  assert.equal((await get('/src/services/publicStartup.js')).status, 404);
   const theme = await get('/appearance.js');
   assert.equal(theme.body, '/* initial theme */');
   assert.equal(theme.headers['cache-control'], 'no-cache');

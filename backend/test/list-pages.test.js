@@ -80,6 +80,18 @@ integration('dashboard pages are scoped, bounded and stable across equal timesta
   const summary = await get(owner, '/applications/recruiter?summary=true&limit=1&page=2');
   assert.deepEqual(Object.keys(summary.applications[0]).sort(), ['applied_at', 'job_id', 'status']);
   assert.equal(summary.pagination.has_more, true);
+  const reportPath = '/applications/recruiter?summary=true&dedupe=1';
+  const report = (await get(owner, reportPath)).applications;
+  assert.equal(report.length, 3);
+  assert.equal(new Set(report.map(row => row.id)).size, 3);
+  assert.deepEqual(Object.keys(report[0]).sort(), ['applied_at', 'id', 'job_id', 'status']);
+  assert.deepEqual((await get(stranger, reportPath)).applications, []);
+  await get(candidate, reportPath, 403);
+  // A new submission shifts the previous first page into the second page.
+  // Its stable ID lets the reporting client keep the earlier row only once.
+  await submit(other, ids[1]);
+  const shifted = (await get(owner, reportPath + '&page=2&limit=1')).applications[0];
+  assert.equal(shifted.id, report[0].id);
   const timeline = await get(reviewer, '/review/history?combined=true&limit=1');
   assert.equal(timeline.events.length, 1);
   assert.equal(timeline.combined, true);

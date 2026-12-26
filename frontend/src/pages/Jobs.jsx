@@ -59,7 +59,7 @@ export default function Jobs() {
     const { signal } = controller;
     const timer = setTimeout(async () => {
       const options = { search: query, role, location, types, page, limit: PAGE_SIZE };
-      if (!savedOnly) options.directory = 'pages';
+      if (!savedOnly && page > 1) options.directory = 'pages';
       if (candidate) options.view = savedOnly ? 'saved' : 'all';
       if (minSalary) options.minSalary = minSalary;
       if (sort === 'salary') options.sort = sort;

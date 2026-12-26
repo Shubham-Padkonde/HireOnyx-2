@@ -8,7 +8,7 @@ Leave paid add-ons, external AI, overages and always-on services disabled. These
 
 ## Public release checks
 
-**Upgrading an existing deployment** requires the [new schema, restricted grants and dual-reader password rollout](operations/README.md). Rehearse these steps on an isolated copy before switching any branch used for automatic deployment. A bcrypt-only rollback can lock out users after their credentials migrate.
+**Upgrading an existing deployment** from the saved-jobs release requires the [incremental receipt migration](backend/src/db/upgrade-write-receipts.sql) and [dual-reader password rollout](operations/README.md). Rehearse these steps on an isolated copy before switching any branch used for automatic deployment. A bcrypt-only rollback can lock out users after their credentials migrate.
 
 The repository includes a [reviewer and data access check](ASSURANCE.md), a [strict PDF worker test](PDF-ISOLATION.md) and a [historical archive procedure](RESTORE.md). Run these against the release environment separately from the ordinary build tests. Never place a production key, user data or a database snapshot on GitHub.
 

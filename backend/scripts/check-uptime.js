@@ -42,7 +42,11 @@ async function probe(origin, check, fetchImpl, now, timeout) {
         const location = response.headers.get('location');
         if (location === publicOrigin + '/login') return { cutover: publicOrigin };
       }
-      return { reason: 'HTTP ' + status, retry: [408, 500, 502, 503, 504].includes(status) };
+      return {
+        reason: 'HTTP ' + status, retry: [408, 500, 502, 503, 504].includes(status),
+        coldAlias: origin === renderOrigin && check.path === '/api/health' &&
+          status === 502 && response.headers.get('x-render-routing') === 'no-deploy',
+      };
     }
     const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
     if (type !== check.type) {
@@ -70,6 +74,7 @@ async function checkUptime({ fetchImpl = fetch, now = Date.now, sleep = delay } 
   const deadline = now() + 120_000;
   let origin = renderOrigin;
   let problem;
+  let checkedPublicPage = false;
   for (let attempt = 1; attempt <= 7; attempt++) {
     let ready = true;
     const pending = [...checks];
@@ -92,6 +97,13 @@ async function checkUptime({ fetchImpl = fetch, now = Date.now, sleep = delay } 
       }
       problem = origin + check.path + ' failed (' + result.reason + ')';
       if (!result.retry) return { ok: false, message: problem };
+      // A sleeping alias can fail before routing to the application. Try the
+      // visitor-facing page once, without ever accepting that as a passed check.
+      // The next attempt must repeat the entire chain within the same deadline.
+      if (result.coldAlias && !checkedPublicPage && attempt < 7 && deadline - now() > 30_000) {
+        checkedPublicPage = true;
+        await probe(publicOrigin, checks[1], fetchImpl, now, 5000);
+      }
       ready = false;
       break;
     }

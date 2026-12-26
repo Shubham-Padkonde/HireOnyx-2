@@ -39,6 +39,65 @@ async function redis(t) {
   return 'redis://127.0.0.1:' + port;
 }
 
+test('PDF readiness follows successful polling and renews during a claimed job', { timeout: 30000 }, async t => {
+  const settings = { CACHE_NAMESPACE:'heartbeat-test', PDF_QUEUE_URL:await redis(t),
+    PDF_QUEUE_KEY:randomBytes(32).toString('hex') };
+  const worker = pdfQueue(settings), reader = pdfQueue(settings);
+  const stop = new AbortController();
+  const release = Promise.withResolvers();
+  let task, denied = true, failures = 0, beats = 0, claimed = false;
+  try {
+    await eventually(() => worker.client.isReady && reader.client.isReady);
+    const send = worker.client.sendCommand.bind(worker.client);
+    // Keep SET functional while the queue consumer alone loses access.
+    t.mock.method(worker.client, 'sendCommand', async (args, options) => {
+      if (args[0] === 'BLPOP' && denied) {
+        failures++;
+        throw new Error('Polling unavailable');
+      }
+      if (args[0] === 'SET') beats++;
+      if (args[0] === 'GET') {
+        claimed = true;
+        await release.promise;
+      }
+      return send(args, options);
+    });
+    t.mock.timers.enable({ apis:['setInterval'] });
+    task = worker.work(stop.signal);
+    await eventually(() => failures >= 2);
+    t.mock.timers.tick(4000);
+    assert.equal(beats, 0);
+    assert.equal(await reader.ready(), false);
+    denied = false;
+    await eventually(() => reader.ready());
+
+    // An expired ticket exercises the claim without processing any documents.
+    await reader.client.rPush(reader.prefix + 'waiting', 'render-' + randomUUID());
+    await eventually(() => claimed);
+    const previous = beats;
+    t.mock.timers.tick(12000);
+    assert.ok(beats > previous);
+    denied = true;
+    const previousFailures = failures;
+    release.resolve();
+    await eventually(() => failures >= previousFailures + 2);
+    const suspended = beats;
+    t.mock.timers.tick(12000);
+    assert.equal(beats, suspended);
+    // Simulate TTL expiry and verify that polling recovery restores readiness.
+    await reader.client.del(reader.prefix + 'ready');
+    assert.equal(await reader.ready(), false);
+    denied = false;
+    await eventually(() => reader.ready());
+  } finally {
+    stop.abort();
+    release.resolve();
+    await task;
+    worker.close();
+    reader.close();
+  }
+});
+
 test('two replicas share a public cache, limits, session, job, PDF worker and withdrawal', { timeout: 90000 }, async t => {
   assert.ok(process.env.TEST_DATABASE_URL, 'Set a disposable TEST_DATABASE_URL');
   const url = await redis(t);

@@ -183,7 +183,7 @@ export default function SeekerDashboard() {
           <h1>My Applications</h1>
           {apps.length > 0 && (
             <p className="ap-counts">
-              <span><strong>{apps.length}</strong> total</span>
+              <span><strong>{apps.length}</strong> {more ? 'loaded' : 'total'}</span>
               <span><strong>{reviewCount}</strong> in review</span>
               <span><strong>{selectedCount}</strong> selected</span>
             </p>

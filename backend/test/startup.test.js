@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const { EventEmitter, once } = require('node:events');
 const http = require('node:http');
-const { json } = require('node:stream/consumers');
+const { json, text } = require('node:stream/consumers');
 
 // No .env, inherited credentials, network database or real providers.
 process.env.NODE_ENV = 'test';
@@ -36,6 +36,25 @@ function launch(t, query, frontend) {
   });
   return { server, ready, workers, checks, stop, app, signals };
 }
+
+test('a failed bind releases resources even before a listening socket exists', async t => {
+  const busy = http.createServer().listen(0, '127.0.0.1');
+  t.after(() => busy.close());
+  await once(busy, 'listening');
+  for (const [port, code] of [[busy.address().port, 'EADDRINUSE'], [-1, 'ERR_SOCKET_BAD_PORT']]) {
+    const signals = new EventEmitter();
+    const closeServices = t.mock.fn(async () => {});
+    const app = {
+      locals: { ready: true, closeServices },
+      listen: () => http.createServer().listen(port, '127.0.0.1'),
+    };
+    await assert.rejects(start(app, signals), { code });
+    assert.equal(closeServices.mock.callCount(), 1);
+    assert.equal(app.locals.ready, false);
+    assert.equal(app.locals.startupPages, undefined);
+    assert.equal(signals.listenerCount('SIGTERM'), 0);
+  }
+});
 
 test('a shutdown during cold startup cannot reopen the service or start queue workers', async t => {
   const check = Promise.withResolvers();
@@ -221,6 +240,38 @@ test('a pending navigation times out without serving an unverified app or replay
   check.resolve(granted);
   await ready;
   assert.equal(serve.mock.callCount(), 0);
+});
+
+test('only canonical discovery pages can show the startup document on a preflight timeout', async t => {
+  const check = Promise.withResolvers();
+  const { server, ready } = launch(t, () => check.promise, (req, res) => res.end());
+  await once(server, 'listening');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [path, host, fallback] of [
+    ['/jobs?location=Pune', 'app.example.test', true], ['/locations/pune', 'app.example.test', true],
+    ['/jobs', 'alias.example.test', false], ['/login', 'app.example.test', false],
+    ['/admin/jobs', 'app.example.test', false], ['/recruiter', 'app.example.test', false],
+  ]) {
+    const arrived = once(server, 'request');
+    const page = navigate(server, path, { headers: { Host: host } });
+    await arrived;
+    t.mock.timers.tick(12_000);
+    const res = await page.response;
+    assert.equal(res.statusCode, 503);
+    assert.equal(res.headers['cache-control'], 'no-store');
+    if (!fallback) {
+      assert.equal((await json(res)).status, 'starting');
+      continue;
+    }
+    assert.match(res.headers['content-type'], /^text\/html/);
+    const html = await text(res);
+    const nonce = html.match(/<script nonce="([a-f0-9]{32})">/)[1];
+    assert.ok(res.headers['content-security-policy'].includes("script-src 'nonce-" + nonce + "'"));
+    assert.match(html, /Connecting to the job board/);
+    assert.doesNotMatch(html, /pune|user|cookie|localStorage/i);
+  }
+  check.resolve(granted);
+  await ready;
 });
 
 test('a closed browser leaves the startup queue and shutdown releases any remaining pages', async t => {

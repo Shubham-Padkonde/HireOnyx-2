@@ -181,8 +181,13 @@ exports.checkOne = async (req, res) => {
 exports.recruiterAll = async (req, res) => {
   const page = listPage(req);
   if (!page) return failure(res, invalidPage.status, invalidPage.error);
+  // A concurrent application can shift page boundaries. The reporting UI
+  // requests the same row ID available in the recruiter's full list so it
+  // can deduplicate without inferring identity from dates or candidate details.
+  const fields = req.query.dedupe === '1' ? 'a.id, a.job_id, a.status, a.applied_at'
+    : 'a.job_id, a.status, a.applied_at';
   const sql = req.query.summary === 'true'
-    ? 'SELECT a.job_id, a.status, a.applied_at FROM applications a JOIN approved_jobs j ON j.id = a.job_id'
+    ? 'SELECT ' + fields + ' FROM applications a JOIN approved_jobs j ON j.id = a.job_id'
     : `SELECT ${candidateFields} ${candidateTables}`;
   const { rows } = await pool.query(
     `${sql} WHERE j.recruiter_id = $1 ORDER BY a.applied_at DESC, a.id LIMIT $2 OFFSET $3`, [req.user.id, ...page.params]

@@ -10,6 +10,7 @@ const { rateLimit } = require('express-rate-limit');
 const { createLimits } = require('./src/middleware/limits');
 const { apiContract, methods } = require('./src/middleware/apiContract');
 const { browserRoutes, header: sessionHeader } = require('./src/middleware/browserSession');
+const { isDiscovery, startingPage } = require('./src/services/publicStartup');
 const { hostname, transport } = require('./src/services/mailer');
 
 function frontendOrigin(value, httpsOnly) {
@@ -39,8 +40,11 @@ function createApp({ frontend } = {}) {
   require('./src/services/stagingAdmin').stagingAdmin(); // Validate before serving traffic.
   require('./src/services/initialReviewer').initialReviewer();
   const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
+  let canonicalHost;
   if (process.env.FRONTEND_URL) {
-    origins.add(frontendOrigin(process.env.FRONTEND_URL, production || alias !== undefined).origin);
+    const canonical = frontendOrigin(process.env.FRONTEND_URL, production || alias !== undefined);
+    canonicalHost = canonical.host;
+    origins.add(canonical.origin);
   } else if (production || alias !== undefined) {
     throw new Error('Set FRONTEND_URL to the production HTTPS origin.');
   }
@@ -108,8 +112,12 @@ function createApp({ frontend } = {}) {
     function finish() {
       leave();
       if (res.destroyed || res.writableEnded) return;
-      if (app.locals.ready) next();
-      else unavailable();
+      if (app.locals.ready) return next();
+      if (canonicalHost && req.get('Host')?.toLowerCase() === canonicalHost && isDiscovery(req.path)) {
+        const { headers, html } = startingPage();
+        return res.status(503).set(headers).send(html);
+      }
+      return unavailable();
     }
     res.once('close', leave);
     waiting.add(finish);
@@ -175,7 +183,21 @@ function createApp({ frontend } = {}) {
 }
 
 async function start(app = createApp(), signals = process) {
-  const server = app.listen(process.env.PORT || 5000, process.env.REPLICA_MODE === 'shared' ? '127.0.0.1' : undefined);
+  async function closeServices() {
+    app.locals.ready = false;
+    try { await app.locals.closeServices?.(); }
+    catch { console.warn('Service cleanup incomplete.'); }
+  }
+  let server;
+  try {
+    server = app.listen(process.env.PORT || 5000, process.env.REPLICA_MODE === 'shared' ? '127.0.0.1' : undefined);
+    await once(server, 'listening');
+  } catch (error) {
+    // A rejected bind can leave no listener to emit close. Release Redis and
+    // tracing resources so a supervisor can replace the failed process.
+    await closeServices();
+    throw error;
+  }
   const pending = app.locals.startupPages = new Set();
   function finishStartup() {
     delete app.locals.startupPages;
@@ -206,16 +228,15 @@ async function start(app = createApp(), signals = process) {
     }, 25_000).unref();
   }
   try {
-    await once(server, 'listening');
     signals.on('SIGTERM', shutdown);
     server.once('close', () => {
       signals.off('SIGTERM', shutdown);
       clearTimeout(drainTimer);
-      void app.locals.closeServices?.().catch(() => console.warn('Telemetry flush incomplete.'));
       stopBackgroundWork();
-      app.locals.ready = false;
+      void closeServices();
     });
     if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').waitForRuntime();
+    if (stopping || !server.listening) return server;
     if (process.env.REPLICA_MODE === 'shared') {
       const client = app.locals.shared.client;
       if (!client.isReady) await once(client, 'ready', { signal: AbortSignal.timeout(8000) });

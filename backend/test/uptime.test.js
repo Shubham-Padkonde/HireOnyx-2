@@ -69,6 +69,18 @@ test('the public site may wake slowly or initially serve a loading page', async 
   assert.match(result.message, /attempt 6$/);
 });
 
+test('an unrouted alias tries the public page once but still requires the entire check', async () => {
+  const cold = () => new Response(null, { status: 502, headers: { 'x-render-routing': 'no-deploy' } });
+  const recovered = await simulate((url, time, n) => n === 1 ? cold() : served(url, time));
+  assert.equal(recovered.ok, true);
+  assert.deepEqual(recovered.urls, [health, publicLogin, health, login, publicHealth, publicLogin, totals]);
+  assert.match(recovered.message, /attempt 2$/);
+  const down = await simulate((url, time) => url === health ? cold() : served(url, time));
+  assert.equal(down.ok, false);
+  assert.deepEqual(down.urls, [health, publicLogin, ...Array(6).fill(health)]);
+  assert.equal(down.sleeps.length, 6);
+});
+
 test('health rejects stale, future, invalid and unready responses within the retry limit', async () => {
   for (const reply of [
     t => api(t - 61_000), t => api(t + 61_000), t => api(t, { timestamp: 'invalid' }),

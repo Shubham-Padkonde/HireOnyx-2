@@ -246,3 +246,22 @@ test.each([1, 2])('reports show the right unit for %d submissions', async count 
   const row = (await screen.findByRole('heading', {name: job.title})).closest('a');
   expect(row.querySelector('.hr-rank span').textContent).toBe(count === 1 ? 'application' : 'applications');
 });
+
+test('reports count all managed jobs and submissions once when both page boundaries shift', async () => {
+  const first = { ...job, company_verified: true, review_status: 'approved' };
+  const second = { ...first, id: 'job-2', title: 'Analyst' };
+  const app = { id: 'app-1', job_id: first.id, applied_at: '2026-12-23T00:00:00Z', status: 'reviewing' };
+  api.jobs.mine.mockResolvedValueOnce({ jobs: [first], pagination: { page: 1, has_more: true } })
+    .mockResolvedValueOnce({ jobs: [first, second], pagination: { page: 2, has_more: false } });
+  api.applications.summary.mockResolvedValueOnce({ applications: [app], pagination: { page: 1, has_more: true } })
+    .mockResolvedValueOnce({
+      applications: [{ ...app, status: 'selected' }, { ...app, id: 'app-2', job_id: second.id }],
+      pagination: { page: 2, has_more: false },
+    });
+  render(<MemoryRouter><Reports /></MemoryRouter>);
+  await screen.findByRole('heading', { name: second.title });
+  expect(screen.getByText('2 open')).toBeTruthy();
+  expect(screen.getByText('1 in review')).toBeTruthy();
+  expect([...document.querySelectorAll('.hr-rank strong')].map(node => node.textContent)).toEqual(['1', '1']);
+  expect(api.applications.recruiterAll).not.toHaveBeenCalled();
+});

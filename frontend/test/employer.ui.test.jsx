@@ -50,6 +50,7 @@ it('keeps later pages of employer links reachable even after the final native re
     .mockResolvedValueOnce({ ...result, employer_jobs:[{ ...external, posting:'322', title:'Coordinator' }] });
   render(<MemoryRouter><MatchingProvider><Jobs /></MatchingProvider></MemoryRouter>);
   await screen.findByRole('link', { name:/Analyst at Sample Studio/ });
+  expect(api.jobs.list.mock.lastCall[0]).not.toHaveProperty('directory');
   fireEvent.click(screen.getByRole('button', { name:'Next' }));
   await screen.findByRole('link', { name:/Coordinator at Sample Studio/ });
   expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ page:2, directory:'pages' });

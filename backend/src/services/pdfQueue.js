@@ -107,13 +107,26 @@ function pdfQueue(env) {
     if (!signal.aborted) await send(['EVAL', complete, '2', input, input + ':result', reply]);
   }
   async function work(signal) {
-    const beat = () => send(['SET', heartbeat, '1', 'EX', '12']).catch(() => {});
-    const timer = setInterval(beat, 4000);
+    // A writable connection does not prove we can consume the queue. Advertise
+    // only after a successful poll. Renew during bounded PDF processing, and
+    // let failures expire without deleting another worker's heartbeat.
+    let healthy = false;
+    const beat = () => send(['SET', heartbeat, '1', 'EX', '12']);
+    const timer = setInterval(() => {
+      if (healthy && !signal.aborted) void beat().catch(() => {});
+    }, 4000);
     try {
-      await beat();
       while (!signal.aborted) {
-        try { await processNext(signal); }
-        catch { await delay(500); }
+        try {
+          await processNext(signal);
+          if (!healthy && !signal.aborted) {
+            await beat();
+            healthy = true;
+          }
+        } catch {
+          healthy = false;
+          if (!signal.aborted) await delay(500);
+        }
       }
     } finally { clearInterval(timer); }
   }

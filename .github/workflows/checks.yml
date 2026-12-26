@@ -58,6 +58,7 @@ jobs:
           npm run check:backend --prefix quality
           npm audit --prefix quality --audit-level=high
           npm test --prefix quality
+          node --test quality/startup.test.mjs
           QA_DARK=1 npm test --prefix quality
           QA_EDGE=1 npm test --prefix quality
       - name: Refresh all three roles against the local HTTPS service and PostgreSQL

@@ -5,9 +5,9 @@ The default profile runs one API process with PostgreSQL, private object storage
 ## Upgrade one environment at a time
 
 1. Use the [pinned Node release](../.node-version) and locked dependencies. Rehearse on an isolated database with fictional applications and a test mailer. Confirm recovery, access controls and deployment ordering before merging to an auto-deployed branch.
-2. Run [schema.sql](../backend/src/db/schema.sql) as the database owner and [runtime-grants.sql](../backend/src/db/runtime-grants.sql) for the restricted role. Review any environment-specific role names. Withhold owner credentials from the API. The new preflight checks permissions on `write_receipts`. Keep this additive migration on rollback.
+2. For an existing saved-jobs deployment, confirm the database and recovery point, then run only [upgrade-write-receipts.sql](../backend/src/db/upgrade-write-receipts.sql) as owner with stop-on-error enabled. It checks the existing schema and restricted roles before committing. Resolve any role-name differences or failed checks before proceeding. For a new database use [schema.sql](../backend/src/db/schema.sql) and [runtime-grants.sql](../backend/src/db/runtime-grants.sql). Withhold owner credentials from the API. The new preflight checks permissions on `write_receipts`. Keep this additive migration on rollback.
 3. Follow [Argon2id migration](../backend/PASSWORD_SCREENING.md#argon2id-migration). Use `PASSWORD_WRITE_FORMAT=bcrypt-bridge` during the first rollout. Confirm all sign-in and recovery paths on both credential formats and keep a healthy dual-reader release. Enable the default Argon2id writes only after every bcrypt-only instance has drained. Legacy accounts upgrade on successful sign-in.
-4. Follow [launch checks](../LAUNCH.md) separately for invited staging and public traffic. Serve the API with pagination support before the new frontend. During a staged rollout, avoid running older clients that assume private lists are complete. Verify saved jobs, application receipts, review controls, downloads, withdrawal and the public domain. Confirm the release SHA at the intended origin.
+4. Follow [launch checks](../LAUNCH.md) separately for invited staging and public traffic. Deploy a pinned API revision with pagination and Idempotency-Key support before updating a separate frontend. Refresh older dashboard tabs that assume private lists are complete. The new board has a one-time read fallback for an older filter contract. Never retry a write without its key to work around a CORS error. Verify saved jobs, application receipts, review controls, downloads, withdrawal and the public domain. Compare the public health release SHA and invited health prefix with the intended Git commit. A merge leaves manually deployed services unchanged.
 5. Test optional infrastructure in isolation before enabling it. Check capacity, credentials, regional data handling, retention and the privacy notice first. Keep application session, queue and document keys separate. Never use a production database, queue or inbox in CI.
 
 ## Retry and visibility rules
@@ -18,6 +18,12 @@ The default profile runs one API process with PostgreSQL, private object storage
 - Interactive private lists use stable ordering, pages of 48 by default, and a maximum of 50. Changing data can move page boundaries. Refresh before acting on a stale row. Reports and selectors load the remaining pages for complete totals. Current approval and ownership are checked again when the user acts.
 - Only reversible bookmarks update optimistically. Approval, acceptance, submission, status changes and withdrawal wait for confirmation. A failed bookmark write restores the earlier state.
 - The public server encodes immutable JS and CSS of at least 1 KiB once on startup when Brotli saves bytes. It negotiates with the client, leaves range requests to static serving and excludes API data and documents.
+
+## Cold starts
+
+The public service can return a small 503 recovery page when a browser waits 12 seconds for startup checks. After a successful visit to hireonyx.vellnorth.com, supported browsers can also show it on a network error or gateway 502, 503 or 504. The worker handles only GET document navigations to the home page, jobs, locations and privacy. It stores no pages or API responses. A first visit can still see the host's startup screen or gateway error before the service can respond.
+
+The page tries up to eight credential-free health reads, then offers manual retry. A successful read reopens the requested page once, preserving its search. The page does not replay form submissions. The availability check still requires the alias redirect, fresh API health, login HTML and public database counts.
 
 ## Optional runtime settings
 
@@ -32,7 +38,7 @@ The default profile runs one API process with PostgreSQL, private object storage
 
 Only city counts are cached. Successful API changes to jobs, approvals and companies invalidate them. Updates made outside the API and changes during a cache outage can take up to the TTL to appear. Availability checks force a database read. Job details, matching inputs, private lists, access decisions and application eligibility use the current source of truth.
 
-The PDF queue holds up to eight waiting tickets. Each API process still bounds memory by admitting one upload at a time. Workers receive encrypted inputs with a 30-second expiry, and encrypted results expire after 10 seconds. The API waits for the result with a 21-second deadline and bounded Redis operations. It cleans up on cancellation. A worker cannot write an application. A missing heartbeat fails readiness. A crashed worker can lose an in-flight job, which fails closed. No automatic retry or downgrade to unisolated processing occurs.
+The PDF queue holds up to eight waiting tickets. Each API process still bounds memory by admitting one upload at a time. Workers receive encrypted inputs with a 30-second expiry, and encrypted results expire after 10 seconds. The API waits for the result with a 21-second deadline and bounded Redis operations. It cleans up on cancellation. A worker cannot write an application. Only a successful queue poll starts the heartbeat. If polling fails, it expires within 12 seconds unless another healthy worker refreshes it. A missing heartbeat fails readiness. A crashed worker can lose an in-flight job, which fails closed. No automatic retry or downgrade to unisolated processing occurs.
 
 ## Monitoring and recovery
 

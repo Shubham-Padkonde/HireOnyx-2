@@ -128,6 +128,7 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
     const encoded = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
     if (encoded.length < bytes.length) compressed.set(path, encoded);
   }
+  const startupWorker = readFileSync(join(__dirname, 'src/services/publicStartup.js'), 'utf8');
   const files = express.static(dist, {
     index: false, dotfiles: 'deny', redirect: false,
     setHeaders(res) {
@@ -155,6 +156,9 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     res.set('Content-Security-Policy', csp);
     res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.path === '/hireonyx-startup.js') {
+      return res.set('Cache-Control', 'no-store').type('js').send(startupWorker);
+    }
     if (compressed.has(req.path)) {
       res.vary('Accept-Encoding');
       if (!req.get('Range') && req.acceptsEncodings('br', 'identity') === 'br') {
