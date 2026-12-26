@@ -66,14 +66,19 @@ test('two replicas share a public cache, limits, session, job, PDF worker and wi
   await eventually(() => wrongKey.client.isReady);
   await queue.client.set(queue.prefix + 'ready', '1', { EX: 12 });
   const controller = new AbortController();
-  const work = queue.run('render', resume, controller.signal);
+  const work = assert.rejects(queue.run('render', resume, controller.signal), { code:'isolation' });
   const ticket = await eventually(() => queue.client.lIndex(queue.prefix + 'waiting', 0));
   const pending = await queue.client.get(queue.prefix + ticket);
   assert.doesNotMatch(Buffer.from(pending, 'base64').toString('latin1'), /%PDF|fictional applicant/);
   assert.ok(await queue.client.ttl(queue.prefix + ticket) > 0);
   assert.equal(await wrongKey.ready(), false);
+  const waiting = Array.from({ length:7 }, () => assert.rejects(
+    queue.run('render', resume, controller.signal), { code:'isolation' }));
+  await eventually(async () => await queue.client.lLen(queue.prefix + 'waiting') === 8);
+  await assert.rejects(queue.run('render', resume), { code:'busy' });
   controller.abort();
-  await assert.rejects(work, { code:'isolation' });
+  await Promise.all(waiting);
+  await work;
   assert.equal(await queue.client.exists(queue.prefix + ticket), 0);
   assert.equal(await queue.client.lLen(queue.prefix + 'waiting'), 0);
   await queue.client.del(queue.prefix + 'ready');
@@ -104,6 +109,10 @@ test('two replicas share a public cache, limits, session, job, PDF worker and wi
     [reviewer.profile.id, job.id]);
   const auth = person => ({ Authorization:'Bearer ' + person.token });
   assert.equal((await totals(1)).Pune, 0); // SQL-only fixture insert did not call the API invalidator.
+  await info.client.set(cacheKey, 'malformed', { EX:15 });
+  assert.equal((await totals(1)).Pune, 1);
+  await info.client.set(cacheKey, JSON.stringify({ Pune:99 }), { EX:15 });
+  assert.equal((await totals(1)).Pune, 1);
   assert.equal((await totals(1, { 'X-HireOnyx-Fresh':'1' })).Pune, 1);
   assert.equal((await totals(1, auth(candidate))).Pune, 1);
   await info.invalidate();
@@ -141,6 +150,20 @@ test('two replicas share a public cache, limits, session, job, PDF worker and wi
   const keys = await info.client.keys('*');
   assert.equal(keys.some(k => k.includes(candidate.profile.id) || k.includes('127.0.0.1')), false);
   assert.deepEqual(keys.filter(k => k.startsWith(queue.prefix)), [queue.prefix + 'ready']);
+  // A single instance with cache only continues serving fresh SQL during a
+  // cache outage. Shared quota mode must instead fail closed.
+  delete process.env.REPLICA_MODE;
+  delete process.env.PDF_QUEUE_URL;
+  delete process.env.PDF_QUEUE_KEY;
+  const single = createApp();
+  const local = single.listen(0, '127.0.0.1');
+  t.after(() => { local.close(); return single.locals.closeServices(); });
+  await once(local, 'listening');
+  await eventually(() => single.locals.shared.client.isReady);
+  single.locals.shared.close();
+  const fallback = await fetch('http://127.0.0.1:' + local.address().port + '/api/jobs/locations');
+  assert.equal(fallback.status, 200);
+  assert.equal((await fallback.json()).counts.Pune, 0);
   info.close();
   assert.equal((await api(0, '/health')).status, 503);
   assert.equal((await api(0, '/jobs')).status, 503);

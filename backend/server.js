@@ -6,7 +6,8 @@ if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
 const { requireAuth } = require('./src/middleware/auth.middleware');
 const { requireAdmin } = require('./src/middleware/admin.middleware');
 const { wakeOnTraffic } = require('./src/services/notifications');
-const { apiLimit, createLimits } = require('./src/middleware/limits');
+const { rateLimit } = require('express-rate-limit');
+const { createLimits } = require('./src/middleware/limits');
 const { apiContract, methods } = require('./src/middleware/apiContract');
 const { browserRoutes, header: sessionHeader } = require('./src/middleware/browserSession');
 const { hostname, transport } = require('./src/services/mailer');
@@ -116,8 +117,19 @@ function createApp({ frontend } = {}) {
   // Optional same-origin UI. Assets observe the same readiness gate but
   // loading fonts, scripts and images should not use the API request quota.
   if (frontend) app.use(frontend);
-  app.use('/api/health', require('./src/routes/health.routes'));
-  app.use(apiLimit);
+  // Enforce local admission before an inbound request can consume shared
+  // Redis capacity. Keep readiness probes independent of the user budget.
+  const localPolicy = {
+    windowMs: 60_000, legacyHeaders: false,
+    message: { success: false, error: 'Too many requests. Try again in a minute.' },
+  };
+  app.use('/api/health', rateLimit({ ...localPolicy, limit: 180, standardHeaders: 'draft-8' }),
+    require('./src/routes/health.routes'));
+  app.use(rateLimit({ ...localPolicy, limit: 240,
+    standardHeaders: process.env.REPLICA_MODE === 'shared' ? false : 'draft-8' }));
+  if (process.env.REPLICA_MODE === 'shared') {
+    app.use((req, res, next) => app.locals.quotas.apiLimit(req, res, next));
+  }
   app.use('/api', apiContract);
   const maintain = production
     ? require('./src/services/maintenance').maintenance(app, require('./src/db/pool'), process.env)

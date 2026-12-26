@@ -3,7 +3,6 @@ const { SharedQuota } = require('../services/shared');
 
 const account = req => req.user.id;
 const rules = {
-  apiLimit: [240],
   signupCodeLimit: [12],
   signupLimit: [12],
   loginLimit: [10, { skipSuccessfulRequests: true }],
@@ -17,7 +16,8 @@ const rules = {
 };
 
 function createLimits(shared) {
-  return Object.fromEntries(Object.entries(rules).map(([name, [limit, options]]) => [name, rateLimit({
+  const policies = shared ? { ...rules, apiLimit: [240] } : rules;
+  return Object.fromEntries(Object.entries(policies).map(([name, [limit, options]]) => [name, rateLimit({
     windowMs: 60_000, limit, standardHeaders: 'draft-8', legacyHeaders: false,
     ...(shared && { store: new SharedQuota(shared, name) }),
     message: { success: false, error: 'Too many requests. Try again in a minute.' },
