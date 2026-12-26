@@ -6,7 +6,7 @@ export function AuthLayout({ labelledBy, contentClassName = '', children }) {
     <section className="auth-entry" aria-labelledby={labelledBy}>
       <div className={`auth-entry-content ${contentClassName}`}>{children}</div>
       <div className="auth-photo">
-        <img alt="" loading="lazy" src="/images/team.webp" />
+        <img alt="" loading="lazy" width="1122" height="1402" src="/images/team.webp" />
       </div>
     </section>
   );

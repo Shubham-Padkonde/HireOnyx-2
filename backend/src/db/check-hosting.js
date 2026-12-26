@@ -59,6 +59,14 @@ async function checkRuntime(db = pool, env = process.env) {
       AND has_column_privilege(current_user, 'applications', 'job_revision', 'INSERT')
       AND has_column_privilege(current_user, 'job_reports', 'job_revision', 'INSERT')
       AND has_column_privilege(current_user, 'public_jobs', 'revision', 'SELECT')
+      AND has_table_privilege(current_user, 'write_receipts', 'SELECT')
+      AND has_table_privilege(current_user, 'write_receipts', 'DELETE')
+      AND has_column_privilege(current_user, 'write_receipts', 'fingerprint', 'INSERT')
+      AND has_column_privilege(current_user, 'write_receipts', 'request_key', 'INSERT')
+      AND has_column_privilege(current_user, 'write_receipts', 'result_id', 'INSERT')
+      AND NOT has_any_column_privilege(current_user, 'write_receipts', 'UPDATE')
+      AND NOT has_column_privilege(current_user, 'write_receipts', 'created_at', 'INSERT')
+      AND NOT has_table_privilege(current_user, 'write_receipts', 'TRUNCATE')
       AND has_table_privilege(current_user, 'saved_jobs', 'SELECT')
       AND has_column_privilege(current_user, 'saved_jobs', 'seeker_id', 'INSERT')
       AND has_column_privilege(current_user, 'saved_jobs', 'job_id', 'INSERT')
@@ -118,11 +126,13 @@ if (require.main === module) {
     if (process.env.NODE_ENV !== 'production') throw new Error();
     configureCheckEnvironment(process.env);
     const app = require('../../server').createApp();
-    console.log('Checking the runtime login and schema.');
-    await waitForRuntime();
-    console.log('Checking private storage with one temporary encrypted object.');
-    await checkBucket(app);
-    console.log('Checks passed. Provider delivery and existing file keys require separate verification.');
+    try {
+      console.log('Checking the runtime login and schema.');
+      await waitForRuntime();
+      console.log('Checking private storage with one temporary encrypted object.');
+      await checkBucket(app);
+      console.log('Checks passed. Provider delivery and existing file keys require separate verification.');
+    } finally { await app.locals.closeServices(); }
   })().catch(() => {
     console.error('Hosting check failed. Verify production settings, grants and bucket access in LAUNCH.md.');
     process.exitCode = 1;

@@ -68,6 +68,13 @@ function maintenance(app, db, env, { now = Date.now, inspect = checkOperations, 
     if (busy || now() < next) return;
     next = now() + 15 * 60_000;
     busy = true;
+    if (env.NODE_ENV === 'production') {
+      try {
+        await db.query(`DELETE FROM write_receipts WHERE request_key IN (
+          SELECT request_key FROM write_receipts WHERE created_at < now() - interval '24 hours'
+          ORDER BY created_at LIMIT 1000)`);
+      } catch { log.error('Submission receipt cleanup failed.'); }
+    }
     if (env.NODE_ENV === 'production' && env.STAGING_TEST_USERS === undefined) {
       try {
         await require('./signupCodes').expireSignupCodes(db);

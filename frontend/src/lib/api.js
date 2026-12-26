@@ -1,3 +1,4 @@
+import { pagePath } from './listPages';
 import { isRender, renderRequest } from './renderWake';
 import { tabHandle } from './sessionTab';
 
@@ -16,12 +17,13 @@ export const getToken = () => token;
 export const setToken = value => { if (value !== token) adminToken = null; token = value; };
 export const clearToken = () => { token = null; adminToken = null; };
 
-export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false, handle, publicListings = false } = {}) {
+export async function request(path, { method = 'GET', body, auth = true, signal, timeout, pdf = false, handle, idempotencyKey, publicListings = false } = {}) {
   const base = import.meta.env.VITE_BACKEND_URL?.replace(/\/$/, '');
   if (!base) throw new Error('The API address has not been configured.');
   const headers = { Accept: pdf ? 'application/pdf, application/json' : 'application/json' };
   const credential = auth ? getToken() : null;
   if (auth && !credential) throw new Error('Please sign in first.');
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   if (credential) headers.Authorization = 'Bearer ' + credential;
   const ending = path === '/api/auth/logout' || path === '/api/auth/password';
   const tab = ending ? tabHandle() : handle;
@@ -146,23 +148,37 @@ export const api = {
   },
   jobs: {
     locations: signal => request('/api/jobs/locations', { auth: false, signal, publicListings: true }),
-    list: (params = {}, signal) => {
+    list: async (params = {}, signal) => {
       const privateList = params.view !== undefined;
       const filters = new URLSearchParams(params);
       if (/\s/.test((params.search || '').trim())) filters.set('match', 'all');
-      return request((privateList ? '/api/jobs/shortlist?' : '/api/jobs?') + filters, { auth: privateList, signal, publicListings: !privateList });
+      const session = getToken();
+      const load = () => request((privateList ? '/api/jobs/shortlist?' : '/api/jobs?') + filters,
+        { auth: privateList, signal, publicListings: !privateList });
+      try {
+        return await load();
+      } catch (error) {
+        // During a rolling deployment an older API rejects this optional
+        // parameter. Retry the same listing GET once, preserving all filters.
+        if (filters.get('directory') !== 'pages' || error.status !== 400 ||
+            error.message !== 'Invalid job filters or page size.') throw error;
+        signal?.throwIfAborted();
+        if (getToken() !== session) throw new DOMException('Session changed', 'AbortError');
+        filters.delete('directory');
+        return load();
+      }
     },
     saved: (id, signal) => request('/api/jobs/' + idPath(id) + '/saved', { signal }),
     save: (id, enabled) => request('/api/jobs/' + idPath(id) + '/saved', { method: enabled ? 'POST' : 'DELETE' }),
     getOne: id => request('/api/jobs/' + idPath(id), { auth: false }),
-    mine: () => request('/api/jobs/mine'),
-    create: data => request('/api/jobs', { method: 'POST', body: data }),
+    mine: (page, signal) => request(pagePath('/api/jobs/mine', page), { signal }),
+    create: (data, idempotencyKey) => request('/api/jobs', { method: 'POST', body: data, idempotencyKey }),
     update: (id, body) => request('/api/jobs/' + idPath(id), { method: 'PATCH', body }),
-    applicants: id => request('/api/jobs/' + idPath(id) + '/applicants'),
+    applicants: (id, page, signal) => request(pagePath('/api/jobs/' + idPath(id) + '/applicants', page), { signal }),
   },
   applications: {
-    create: data => request('/api/applications', { method: 'POST', body: data }),
-    mine: () => request('/api/applications/mine'),
+    create: (data, idempotencyKey) => request('/api/applications', { method: 'POST', body: data, idempotencyKey }),
+    mine: (page, signal) => request(pagePath('/api/applications/mine', page), { signal }),
     check: async jobId => {
       const result = await request('/api/applications/check/' + idPath(jobId));
       const { application } = result;
@@ -172,8 +188,8 @@ export const api = {
       }
       return result;
     },
-    recruiterAll: () => request('/api/applications/recruiter'),
-    summary: () => request('/api/applications/recruiter?summary=true'),
+    recruiterAll: (page, signal) => request(pagePath('/api/applications/recruiter', page), { signal }),
+    summary: (page, signal) => request(pagePath('/api/applications/recruiter?summary=true&dedupe=1', page), { signal }),
     getOne: id => request('/api/applications/' + idPath(id)),
     resume: (id, signal) => request('/api/applications/' + idPath(id) + '/resume', { signal, pdf: true }),
     updateStatus: (id, status, expectedStatus) => request('/api/applications/' + idPath(id), {

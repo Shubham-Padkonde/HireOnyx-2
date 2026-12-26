@@ -1,3 +1,4 @@
+const { listPage, invalidPage } = require('../controllers/listPage');
 const router = require('express').Router();
 const pool = require('../db/pool');
 const { lockReviewer } = require('../middleware/admin.middleware');
@@ -5,13 +6,18 @@ const { failure, validateId, onlyFields, isText } = require('../controllers/revi
 
 router.param('id', validateId);
 router.get('/account-events', async (req, res) => {
+  const page = listPage(req);
+  if (!page) return failure(res, invalidPage.status, invalidPage.error);
   const { rows } = await pool.query(
-    'SELECT id, actor_id, user_id, action, reason, created_at FROM account_events ORDER BY id DESC LIMIT 200'
+    'SELECT id, actor_id, user_id, action, reason, created_at FROM account_events ORDER BY id DESC LIMIT $1 OFFSET $2', page.params
   );
   const { rows: accessEvents } = await pool.query(
-    'SELECT id, actor_id, action, created_at FROM admin_access_events ORDER BY id DESC LIMIT 200'
+    'SELECT id, actor_id, action, created_at FROM admin_access_events ORDER BY id DESC LIMIT $1 OFFSET $2', page.params
   );
-  res.json({ success: true, events: rows, accessEvents });
+  const events = page.result('events', rows);
+  const access = page.result('accessEvents', accessEvents);
+  res.json({ success: true, ...events, accessEvents: access.accessEvents,
+    accessPagination: access.pagination });
 });
 
 router.patch('/accounts/:id', async (req, res) => {

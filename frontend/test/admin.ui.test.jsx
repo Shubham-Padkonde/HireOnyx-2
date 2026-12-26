@@ -389,6 +389,26 @@ test('history orders identity and listing decisions by time and filters personal
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+test('combined history keeps different streams with equal IDs and suppresses only repeated page entries', async () => {
+  const first = { id: '1', action: 'job_approved', job_title: job.title, created_at: '2026-01-03' };
+  request.mockResolvedValueOnce({ combined: true, events: [first], pagination: { page: 1, has_more: true } })
+    .mockResolvedValueOnce({ combined: true, pagination: { page: 2, has_more: false }, events: [
+      first,
+      { id: '1', action: 'disabled', user_id: 'demo-user', actor_id: 'admin', created_at: '2026-01-02' },
+      { id: '1', action: 'locked', actor_id: 'admin', created_at: '2026-01-01' },
+    ] });
+  renderPage('/history');
+  fireEvent.click(await screen.findByRole('button', { name: 'Load more records' }));
+  await screen.findByText('Admin locked');
+  expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent))
+    .toEqual(['Job approved', 'Account disabled', 'Admin locked']);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'demo-user' } });
+  expect(screen.getByText('Account disabled')).toBeTruthy();
+  expect(screen.queryByText('Admin locked')).toBeNull();
+  expect(request.mock.calls.map(([url]) => url))
+    .toEqual(['/api/review/history?combined=true', '/api/review/history?combined=true&page=2']);
+});
+
 test('account filters match the same company as the search and cannot mix multiple employer reviews', async () => {
   const unrelated = { ...account.memberships[0], membership_id: 'other', company: 'Unrelated Studio', review_status: 'approved', company_verified: true };
   request.mockResolvedValue({ recruiters: [{ ...account, memberships: [...account.memberships, unrelated] }] });

@@ -1,3 +1,4 @@
+import { collectPages } from '../../lib/listPages';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -95,8 +96,10 @@ function Activity({ apps }) {
   );
 }
 
+const loadSummary = () => collectPages(api.applications.summary, 'applications');
+
 function Insights() {
-  const { data, loading, error, reload } = useResource(api.applications.summary);
+  const { data, loading, error, reload } = useResource(loadSummary);
   if (loading || error) return <LoadState error={error} reload={reload} label="application activity" />;
   if (!data.applications.length) {
     return <p className="hr-activity-empty">No applications yet. Activity appears here when a candidate applies to an approved job.</p>;

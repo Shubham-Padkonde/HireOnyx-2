@@ -99,7 +99,7 @@ async function requestSignupCode(app, email, role) {
   return { challengeId, expires_in: 600, resend_after: 60 };
 }
 
-// Check before spending CPU on bcrypt. The final write below rechecks the
+// Check before spending CPU on Argon2id. The final write below rechecks the
 // live row since a resend, another submission or expiry can race with hashing.
 async function checkCode(email, role, challengeId, code) {
   const mailbox = digest('mailbox', email);
@@ -110,7 +110,7 @@ async function checkCode(email, role, challengeId, code) {
   if (!row) return null;
   const proof = digest('proof', email, role, challengeId, code);
   const matched = timingSafeEqual(row.code_digest, proof);
-  // Claim the valid proof once, before bcrypt. Concurrent submissions recheck
+  // Claim the valid proof once, before Argon2id. Concurrent submissions recheck
   // attempts_left after locking. Exhausted guesses cannot leave a usable proof.
   const claim = await pool.query(
     `UPDATE signup_challenges SET

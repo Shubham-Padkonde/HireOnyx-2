@@ -1,14 +1,17 @@
+const { listPage, invalidPage } = require('./listPage');
 const pool = require('../db/pool');
 const { onlyFields, isText, failure } = require('./review.validation');
 
 exports.list = async (req, res) => {
+  const page = listPage(req);
+  if (!page) return failure(res, invalidPage.status, invalidPage.error);
   const { rows } = await pool.query(
     `SELECT membership_id, company, position, website, evidence, review_status,
             company_verified, review_reason, submitted_at, reviewed_at, revision, reverify_at
-       FROM recruitment_links WHERE recruiter_id=$1 ORDER BY submitted_at DESC, membership_id`,
-    [req.user.id]
+       FROM recruitment_links WHERE recruiter_id=$1 ORDER BY submitted_at DESC, membership_id LIMIT $2 OFFSET $3`,
+    [req.user.id, ...page.params]
   );
-  res.json({ success: true, email_verified: req.user.email_verified, memberships: rows });
+  res.json({ success: true, email_verified: req.user.email_verified, ...page.result('memberships', rows) });
 };
 
 // Displayed as evidence for human review. The API never fetches this address.

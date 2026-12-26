@@ -1,3 +1,5 @@
+import MoreRecords from '../../components/MoreRecords';
+import useListPages from '../../lib/useListPages';
 import { api } from '../../lib/api';
 import RecruiterLayout from '../../components/layout/RecruiterLayout';
 import CompanyAccess from './CompanyAccess';
@@ -9,6 +11,7 @@ import useResource from './useResource';
 export default function ActiveJobs({ compact = false, children }) {
   const listings = useResource(api.jobs.mine);
   const access = useResource(onboarding.load);
+  const { records: jobs, more } = useListPages(listings.data, 'jobs', api.jobs.mine);
 
   // A reviewer can change posting access without changing any listings.
   function refresh() {
@@ -23,8 +26,9 @@ export default function ActiveJobs({ compact = false, children }) {
         <LoadState label={compact ? 'your dashboard' : 'jobs'} error={listings.error} reload={refresh} />
       ) : (
         <>
-          <Listings jobs={listings.data.jobs} reload={refresh} compact={compact} />
-          {listings.data.jobs.length > 0 && children}
+          <MoreRecords more={more} label="jobs" buttonClass="hr-btn hr-small" />
+          <Listings jobs={jobs} reload={refresh} compact={compact} />
+          {jobs.length > 0 && children}
         </>
       )}
     </RecruiterLayout>

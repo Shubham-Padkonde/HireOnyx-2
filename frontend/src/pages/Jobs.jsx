@@ -7,6 +7,7 @@ import { matchJobs } from '../lib/aiMatchingApi';
 import { PAGE_SIZE } from '../lib/matching';
 import { MatchingContext } from '../components/ai/matchingContext';
 import JobFilters from '../components/jobs/JobFilters';
+import LoadingCards from '../components/jobs/LoadingCards';
 import JobCard from '../components/jobs/JobCard';
 import EmployerJobs from '../components/jobs/EmployerJobs';
 import ResumeUpload from '../components/ai/ResumeUpload';
@@ -24,20 +25,8 @@ function AppliedFilter({ label, group, onRemove }) {
   );
 }
 
-function LoadingCards() {
-  return (
-    <div className="summit-grid" aria-hidden="true">
-      {Array.from({ length: 6 }, (_, index) => (
-        <div className="summit-card summit-loading" key={index}>
-          <span /><span /><span /><span />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export default function Jobs() {
-  const { profile: userProfile } = useAuth();
+  const { profile: userProfile, savedWrites } = useAuth();
   const { skills: detectedSkills } = useContext(MatchingContext);
   const seeker = userProfile?.role === 'seeker';
   const candidate = seeker ? userProfile.id : null;
@@ -70,14 +59,17 @@ export default function Jobs() {
     const { signal } = controller;
     const timer = setTimeout(async () => {
       const options = { search: query, role, location, types, page, limit: PAGE_SIZE };
+      if (!savedOnly && page > 1) options.directory = 'pages';
       if (candidate) options.view = savedOnly ? 'saved' : 'all';
       if (minSalary) options.minSalary = minSalary;
       if (sort === 'salary') options.sort = sort;
       try {
+        if (candidate && savedWrites) await savedWrites.beforeRead(signal);
+        signal.throwIfAborted();
         const result = await api.jobs.list(options, signal);
         if (signal.aborted) return;
         // The last item on this page may have closed since the previous request.
-        const last = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+        const last = Math.max(1, Math.ceil(Math.max(result.total, savedOnly ? 0 : result.employer_total || 0) / PAGE_SIZE));
         if (page > last) {
           const correctedPage = new URLSearchParams(params);
           correctedPage.set('page', last);
@@ -93,14 +85,14 @@ export default function Jobs() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [key, candidate, savedOnly, query, role, location, types, minSalary, sort, page, params, setParams]);
+  }, [key, candidate, savedWrites, savedOnly, query, role, location, types, minSalary, sort, page, params, setParams]);
 
   const loading = response?.key !== key;
   const { jobs: paginated = [], total = 0, error } = loading ? {} : response;
-  const employerJobs = !loading && !savedOnly && page === 1 ? response.employer_jobs : null;
-  const employerOnly = !total && Boolean(employerJobs?.length);
+  const employerJobs = !loading && !savedOnly ? response.employer_jobs : null;
+  const employerOnly = !paginated.length && Boolean(employerJobs?.length);
   const combined = total + (savedOnly || loading ? 0 : response.employer_total || 0);
-  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const totalPages = Math.ceil(Math.max(total, savedOnly || loading ? 0 : response.employer_total || 0) / PAGE_SIZE);
   const visibleIds = paginated.map(job => job.id).join(',');
 
   useEffect(() => {
@@ -122,15 +114,21 @@ export default function Jobs() {
   const currentMatches = skills && matches?.skills === skills && matches.visibleIds === visibleIds
     ? matches : null;
 
-  function savedChanged(id, enabled) {
-    if (savedOnly) {
+  function savedChanged(id, enabled, phase) {
+    // Keep a pending removal visible (and focused) until the server confirms it.
+    if (savedOnly && phase === 'confirmed' && !enabled) {
       setAttempt(n => n + 1);
       return;
     }
-    setResponse(previous => previous?.key !== key ? previous : {
-      ...previous,
-      saved_total: previous.saved_total + (enabled ? 1 : -1),
-      jobs: previous.jobs.map(job => job.id === id ? { ...job, saved: enabled } : job),
+    setResponse(previous => {
+      if (previous?.key !== key) return previous;
+      const before = previous.jobs.find(job => job.id === id);
+      if (!before || before.saved === enabled) return previous;
+      return {
+        ...previous,
+        saved_total: Math.max(0, previous.saved_total + (enabled ? 1 : -1)),
+        jobs: previous.jobs.map(job => job.id === id ? { ...job, saved: enabled } : job),
+      };
     });
   }
   function update(next, term = search, number = 1, onlySaved = savedOnly) {
@@ -270,27 +268,23 @@ export default function Jobs() {
             </div>
           </div>
         ) : (
-          <>
-            <div className="summit-grid">
-              {paginated.map(job => (
-                <JobCard key={job.id} job={job} onSave={candidate ? savedChanged : null} compare={!!skills} matching={!currentMatches}
-                  match={currentMatches?.scores?.get(job.id)} />
-              ))}
-            </div>
-
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <nav aria-label="Job pages" className="flex items-center justify-center gap-3 text-body-sm text-text-secondary">
-                <button disabled={page === 1} onClick={() => setPage(page - 1)}
-                  className="px-4 py-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Previous</button>
-                <span aria-live="polite">Page {page} of {totalPages}</span>
-                <button disabled={page === totalPages} onClick={() => setPage(page + 1)}
-                  className="px-4 py-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Next</button>
-              </nav>
-            )}
-          </>
+          <div className="summit-grid">
+            {paginated.map(job => (
+              <JobCard key={job.id} job={job} onSave={candidate ? savedChanged : null} compare={!!skills} matching={!currentMatches}
+                match={currentMatches?.scores?.get(job.id)} />
+            ))}
+          </div>
         )}
         <EmployerJobs jobs={employerJobs} />
+        {totalPages > 1 && (
+          <nav aria-label="Job pages" className="flex items-center justify-center gap-3 text-body-sm text-text-secondary">
+            <button disabled={page === 1} onClick={() => setPage(page - 1)}
+              className="px-4 py-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Previous</button>
+            <span aria-live="polite">Page {page} of {totalPages}</span>
+            <button disabled={page === totalPages} onClick={() => setPage(page + 1)}
+              className="px-4 py-2 rounded-lg hover:bg-surface-container-low disabled:opacity-50">Next</button>
+          </nav>
+        )}
       </section>
     </div>
   );

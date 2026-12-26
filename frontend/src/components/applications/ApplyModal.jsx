@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { api } from '../../lib/api';
 import { MAX_COVER, fileError } from '../../lib/matching';
@@ -31,6 +31,7 @@ export default function ApplyModal({ job, applicant, onClose, onSuccess, onListi
   const [coverLetter, setCoverLetter] = useState('');
   const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(false);
+  const submission = useRef(null);
   const [error, setError] = useState('');
   const [checkBeforeRetry, setCheckBeforeRetry] = useState(false);
   const tooLong = coverLetter.length > MAX_COVER;
@@ -60,7 +61,11 @@ export default function ApplyModal({ job, applicant, onClose, onSuccess, onListi
       body.append('revision', String(job.revision));
       if (coverLetter.trim()) body.append('cover_letter', coverLetter.trim());
       body.append('resume', resume, 'resume.pdf');
-      const { application } = await api.applications.create(body);
+      const last = submission.current;
+      if (last?.file !== resume || last?.letter !== coverLetter || last?.revision !== job.revision || last?.job !== job.id) {
+        submission.current = { file: resume, letter: coverLetter, revision: job.revision, job: job.id, key: crypto.randomUUID() };
+      }
+      const { application } = await api.applications.create(body, submission.current.key);
       if (!application?.id) {
         setCheckBeforeRetry(true);
         setError(uncertain);

@@ -145,3 +145,12 @@ test('staging blocks other recipients before any request and never redirects the
     from: sender, to: [message.to], text: message.text, subject: message.subject,
   });
 });
+
+test('consecutive delivery errors open the breaker only for that application', async t => {
+  const client = production(t, async () => new Response(null, { status:503 }));
+  const app = {};
+  for (let i = 0; i < 5; i++) await assert.rejects(sendEmail(app, message), /delivery unavailable/);
+  assert.equal(client.mock.callCount(), 3);
+  await assert.rejects(sendEmail({}, message), /delivery unavailable/);
+  assert.equal(client.mock.callCount(), 4);
+});

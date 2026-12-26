@@ -1,5 +1,5 @@
-const bcrypt = require('bcryptjs');
-const { randomBytes } = require('node:crypto');
+const passwords = require('../services/passwordHashes');
+const { validPassword } = passwords;
 const pool = require('../db/pool');
 const { startSession, clearBrowserSession } = require('../middleware/auth.middleware');
 
@@ -10,19 +10,15 @@ const { accountLookup } = require('../services/stagingAccess');
 const { minimumLength, normalizeForScreening, loadPasswordScreening } = require('../services/passwordScreening');
 
 const isBlocked = loadPasswordScreening(process.env.PASSWORD_BLOCKLIST_FILE);
-const rounds = 12;
-const dummyHash = bcrypt.hashSync(randomBytes(32).toString('hex'), rounds);
 const fail = (res, status, error) => res.status(status).json({ success: false, error });
 const cleanEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const validEmail = value => isText(value, 254) && /^[\w.!#$%&'*+/=?^`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(value);
-const validPassword = value => typeof value === 'string' && !value.includes('\0') &&
-  value.trim().length > 0 && Buffer.byteLength(value) <= 72;
 const passwordPolicy = `Use at least ${minimumLength} characters excluding spaces at the start and end, and at most 72 UTF-8 bytes.`;
 
 // Apply only to new passwords. Compare the whole normalized value locally.
-// Never change the bytes given to bcrypt or transmit passwords to another service.
+// Never change the bytes given to Argon2id or transmit passwords to another service.
 function passwordError(value, email) {
-  if (!validPassword(value) || !value.isWellFormed() || [...value].length < minimumLength) return passwordPolicy;
+  if (!validPassword(value) || [...value].length < minimumLength) return passwordPolicy;
   const normalized = normalizeForScreening(value);
   if ([...normalized].length < minimumLength) return passwordPolicy;
   if (isBlocked(normalized)) {
@@ -38,7 +34,6 @@ function passwordError(value, email) {
 }
 
 exports.passwordError = passwordError;
-exports.rounds = rounds;
 
 function signupInput(req, res, fields) {
   if (process.env.STAGING_TEST_USERS !== undefined) {
@@ -89,7 +84,7 @@ exports.signup = async (req, res) => {
   if (!isUuid(challengeId) || typeof code !== 'string' || !/^\d{8}$/.test(code)) return invalid();
   const proof = await checkCode(email, role, challengeId, code);
   if (!proof) return invalid();
-  const hash = await bcrypt.hash(password, rounds);
+  const hash = await passwords.hashPassword(password);
   const result = await createVerifiedAccount(proof, email, hash, fullName, role);
   if (!result) return invalid();
   if (!result.profile) return fail(res, 409, 'This email already has an account. Sign in or reset your password.');
@@ -101,7 +96,7 @@ exports.login = async (req, res) => {
   const password = req.body?.password;
   const denied = () => fail(res, 401, 'Invalid email or password.');
   if (!onlyFields(req.body, ['email', 'password']) || !validEmail(email) || !validPassword(password)) return denied();
-  // Reserve before hashing, without holding a connection or row lock during bcrypt.
+  // Reserve before hashing, without holding a connection or row lock during verification.
   // Saturation never extends the window. Unknown and unavailable accounts use
   // the same generic denial and dummy comparison. Recovery remains available.
   const lookup = accountLookup(email);
@@ -115,14 +110,12 @@ exports.login = async (req, res) => {
        AND (login_attempts < 10 OR login_window_started_at <= statement_timestamp() - interval '5 minutes')
      RETURNING id, password_hash, session_version`, lookup.values
   );
-  // Accounts awaiting an initial password must not authenticate. Spend the
-  // same bcrypt work as a missing account for these non-password markers.
-  const pending = account?.password_hash.startsWith('!');
-  const valid = await bcrypt.compare(password, pending ? dummyHash : account?.password_hash || dummyHash);
-  if (!account || pending || !valid) return denied();
+  const result = await passwords.checkPassword(password, account?.password_hash, { login: true });
+  if (!account || !result.valid) return denied();
   // Reconfirm eligibility after hashing, including a concurrent password reset.
-  const { rows: [profile] } = await pool.query(
-    `UPDATE users u SET login_attempts=0, login_window_started_at=NULL
+  const finish = (expected, upgrade) => pool.query(
+    `UPDATE users u SET login_attempts=0, login_window_started_at=NULL,
+                       password_hash=COALESCE($6::text, u.password_hash)
        FROM profiles p
       WHERE u.id=$1 AND u.session_version=$2 AND lower(btrim(u.email))=$3
         AND u.disabled_at IS NULL AND u.password_hash=$4 AND p.id=u.id
@@ -130,8 +123,22 @@ exports.login = async (req, res) => {
       RETURNING u.id, u.email, p.full_name, p.role,
                 (u.verified_email = u.email) IS TRUE AS email_verified,
                 EXISTS (SELECT FROM reviewers WHERE user_id=u.id) AS is_reviewer`,
-    [account.id, account.session_version, email, account.password_hash, lookup.role ?? null]
+    [account.id, account.session_version, email, expected, lookup.role ?? null, upgrade ?? null]
   );
+  let { rows: [profile] } = await finish(account.password_hash, result.upgrade);
+  // If two tabs migrate the same legacy account, only one may write the new
+  // hash. The other must verify the winning value and repeat the full guard.
+  // A reset, logout or suspension still invalidates this attempt.
+  if (!profile && result.upgrade) {
+    const { rows: [current] } = await pool.query(
+      `SELECT password_hash FROM users WHERE id=$1 AND session_version=$2 AND disabled_at IS NULL`,
+      [account.id, account.session_version]
+    );
+    if (current?.password_hash.startsWith('$argon2id$') &&
+        (await passwords.checkPassword(password, current.password_hash)).valid) {
+      profile = (await finish(current.password_hash)).rows[0];
+    }
+  }
   if (!profile) return denied();
   return startSession(req, res, profile, account.session_version);
 };
@@ -151,14 +158,14 @@ exports.changePassword = async (req, res) => {
     [req.user.id, req.sessionVersion]
   );
   if (!account) return changed();
-  if (!await bcrypt.compare(currentPassword, account.password_hash)) {
+  if (!(await passwords.checkPassword(currentPassword, account.password_hash)).valid) {
     return fail(res, 403, 'Current password is incorrect.');
   }
   if (newPassword === currentPassword) return fail(res, 400, 'Choose a different password.');
 
   // Do the expensive work outside a transaction, then reject stale changes.
   // Incrementing the session version invalidates every login, including this one.
-  const hash = await bcrypt.hash(newPassword, rounds);
+  const hash = await passwords.hashPassword(newPassword, account.password_hash);
   const { rowCount } = await pool.query(
     `UPDATE users SET password_hash = $1, session_version = session_version + 1,
                       login_attempts = 0, login_window_started_at = NULL

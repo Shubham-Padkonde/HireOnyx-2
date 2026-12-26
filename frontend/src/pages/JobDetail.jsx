@@ -196,7 +196,7 @@ function Listing({ id, reload }) {
       );
     }
     if (checkState === 'checking') {
-      return <p role="status">Checking your application…</p>;
+      return <p role="status" className="hx-checking">Checking your application…</p>;
     }
     if (checkState === 'failed') {
       return (

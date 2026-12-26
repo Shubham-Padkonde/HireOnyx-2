@@ -245,6 +245,23 @@ describe('skill matching', () => {
 });
 
 describe('listing visibility and application status', () => {
+  it('only labels the application count as a total once all pages have loaded', async () => {
+    const application = { id: 'app-1', jobs: job, job_id: job.id, status: 'reviewing' };
+    const second = { ...job, id: 'job-2', title: 'Analyst' };
+    api.applications.mine.mockResolvedValueOnce({
+      applications: [application], pagination: { page: 1, has_more: true },
+    }).mockResolvedValueOnce({
+      applications: [{ ...application, id: 'app-2', jobs: second, job_id: second.id }],
+      pagination: { page: 2, has_more: false },
+    });
+    render(<MemoryRouter><MatchingProvider><SeekerDashboard /></MatchingProvider></MemoryRouter>);
+    await screen.findByText('Engineer');
+    expect(document.querySelector('.ap-counts').textContent).toContain('1 loaded');
+    fireEvent.click(screen.getByRole('button', { name: 'Load more applications' }));
+    await screen.findByText('Analyst');
+    expect(document.querySelector('.ap-counts').textContent).toContain('2 total');
+  });
+
   it('refreshes statuses on demand without resetting search or filters or submitting again', async () => {
     const application = { id: 'app-1', jobs: job, job_id: job.id, status: 'applied' };
     const pending = Promise.withResolvers();

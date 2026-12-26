@@ -1,3 +1,4 @@
+import { collectPages } from '../../lib/listPages';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { daysAgo, formatDateTime } from '../../lib/utils';
@@ -9,7 +10,7 @@ import RecruiterLayout from '../../components/layout/RecruiterLayout';
 import { Glyph, Heading, Metrics, EmptyList } from './Workspace';
 
 async function loadReport() {
-  const [{ jobs }, { applications }] = await Promise.all([api.jobs.mine(), api.applications.summary()]);
+  const [{ jobs }, { applications }] = await Promise.all([collectPages(api.jobs.mine, 'jobs'), collectPages(api.applications.summary, 'applications')]);
   return { jobs, apps: applications };
 }
 

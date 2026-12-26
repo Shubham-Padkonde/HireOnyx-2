@@ -1,6 +1,7 @@
 // Separate entry point for a public single-origin deployment. The API-only
 // service and invited builds never serve files from the frontend directory.
 const express = require('express');
+const { brotliCompressSync, constants } = require('node:zlib');
 const { readFileSync, readdirSync, statSync } = require('node:fs');
 const { join } = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -116,6 +117,18 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
   }
   const index = readFileSync(join(dist, 'index.html'), 'utf8');
   checkPublicFiles(dist, index, Boolean(env.REGISTRATION_REVIEWER_EMAIL?.trim() && env.INITIAL_REVIEWER_ID?.trim()));
+  // Encode the small, checked set of immutable scripts and styles once per
+  // release process. Never compress a credentialed response or an upload.
+  const compressed = new Map();
+  for (const name of readdirSync(join(dist, 'assets'))) {
+    const path = '/assets/' + name;
+    if (!asset.test(path) || !/\.(?:js|css)$/.test(name)) continue;
+    const bytes = readFileSync(join(dist, path));
+    if (bytes.length < 1024) continue;
+    const encoded = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
+    if (encoded.length < bytes.length) compressed.set(path, encoded);
+  }
+  const startupWorker = readFileSync(join(__dirname, 'src/services/publicStartup.js'), 'utf8');
   const files = express.static(dist, {
     index: false, dotfiles: 'deny', redirect: false,
     setHeaders(res) {
@@ -143,6 +156,17 @@ function publicFrontend(env, dist = join(__dirname, '../frontend/dist')) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     res.set('Content-Security-Policy', csp);
     res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.path === '/hireonyx-startup.js') {
+      return res.set('Cache-Control', 'no-store').type('js').send(startupWorker);
+    }
+    if (compressed.has(req.path)) {
+      res.vary('Accept-Encoding');
+      if (!req.get('Range') && req.acceptsEncodings('br', 'identity') === 'br') {
+        return res.set('Cache-Control', 'public, max-age=31536000, immutable')
+          .set('Content-Encoding', 'br').type(req.path.endsWith('.js') ? 'js' : 'css')
+          .send(compressed.get(req.path));
+      }
+    }
     if (asset.test(req.path) || file.test(req.path)) return files(req, res, next);
     if (!page.test(req.path) || /^\/(?:assets|images)(?:\/|$)/i.test(req.path) || !req.accepts('html')) return next();
     return res.type('html').send(index);
@@ -180,7 +204,7 @@ if (require.main === module) {
         await checkBucket(app);
         console.log('Service checks passed.');
       } finally {
-        await pool.end();
+        await Promise.all([pool.end(), app.locals.closeServices()]);
       }
     } else {
       // Keep external opportunities out of invited staging and reviewer setup.

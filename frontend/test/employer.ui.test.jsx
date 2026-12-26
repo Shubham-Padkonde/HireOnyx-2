@@ -39,3 +39,22 @@ it('keeps employer links out of saved jobs, PDF comparison and the application A
   expect(api.jobs.list.mock.lastCall[0].view).toBe('all');
   expect(api.applications.create).not.toHaveBeenCalled();
 });
+
+it('keeps later pages of employer links reachable even after the final native result', async () => {
+  const external = {
+    board:'sample', posting:'321', reviewed:'2026-12-23', title:'Analyst',
+    company:'Sample Studio', location:'Pune', detail:'Hybrid', summary:'Review data.',
+  };
+  const result = { jobs:[], total:0, open_total:0, saved_total:0, employer_total:11 };
+  api.jobs.list.mockResolvedValueOnce({ ...result, employer_jobs:[external] })
+    .mockResolvedValueOnce({ ...result, employer_jobs:[{ ...external, posting:'322', title:'Coordinator' }] });
+  render(<MemoryRouter><MatchingProvider><Jobs /></MatchingProvider></MemoryRouter>);
+  await screen.findByRole('link', { name:/Analyst at Sample Studio/ });
+  expect(api.jobs.list.mock.lastCall[0]).not.toHaveProperty('directory');
+  fireEvent.click(screen.getByRole('button', { name:'Next' }));
+  await screen.findByRole('link', { name:/Coordinator at Sample Studio/ });
+  expect(api.jobs.list.mock.lastCall[0]).toMatchObject({ page:2, directory:'pages' });
+  expect(screen.getByText('Page 2 of 2')).toBeTruthy();
+  expect(screen.getByRole('button', { name:'Next' }).disabled).toBe(true);
+  expect(screen.queryByText('No open roles yet')).toBeNull();
+});

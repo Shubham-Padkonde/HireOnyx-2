@@ -34,7 +34,7 @@
 -- Remove the corresponding TOTP seed from the server configuration as well.
 -- The account can still sign in as its original seeker/recruiter role. If
 -- compromised, also reset its password to a fresh unknown secret via a new
--- bcrypt hash and recheck past decisions in review_events. Removing a reviewer
+-- Argon2id hash and recheck past decisions in review_events. Removing a reviewer
 -- does not revoke their earlier company or listing decisions.
 
 BEGIN;
@@ -46,6 +46,11 @@ BEGIN
      OR has_column_privilege('hireonyx_runtime', 'saved_jobs', 'created_at', 'INSERT')
      OR has_table_privilege('hireonyx_runtime', 'saved_jobs', 'TRUNCATE') THEN
     RAISE EXCEPTION 'Check saved job runtime permissions';
+  END IF;
+  IF has_any_column_privilege('hireonyx_runtime', 'write_receipts', 'UPDATE')
+     OR has_column_privilege('hireonyx_runtime', 'write_receipts', 'created_at', 'INSERT')
+     OR has_table_privilege('hireonyx_runtime', 'write_receipts', 'TRUNCATE') THEN
+    RAISE EXCEPTION 'Check write receipt runtime permissions';
   END IF;
   IF has_schema_privilege('hireonyx_runtime', current_schema(), 'CREATE')
      OR has_any_column_privilege('hireonyx_runtime', 'reviewers', 'INSERT')
@@ -117,4 +122,6 @@ GRANT SELECT, INSERT (actor_id, action) ON admin_access_events TO hireonyx_runti
 GRANT SELECT, INSERT (application_id,kind,status,recipient_digest),
       UPDATE (event_id,status,recipient_digest,created_at,attempts,last_attempt_at,due_at,outcome)
   ON application_notices TO hireonyx_runtime;
+GRANT SELECT, DELETE, INSERT (request_key, fingerprint, result_id)
+  ON write_receipts TO hireonyx_runtime;
 COMMIT;

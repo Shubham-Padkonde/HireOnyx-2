@@ -1,7 +1,8 @@
+import { collectPages, pagePath } from '../../lib/listPages';
 import { request } from '../../lib/api';
 
 export const onboarding = {
-  load: () => request('/api/onboarding'),
+  load: () => collectPages(page => request(pagePath('/api/onboarding', page)), 'memberships'),
   submit: body => request('/api/onboarding', { method: 'POST', body }),
   resubmitJob: (id, body) => request('/api/jobs/' + encodeURIComponent(id) + '/resubmit', { method: 'POST', body }),
 };

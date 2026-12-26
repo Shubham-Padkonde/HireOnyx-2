@@ -167,6 +167,13 @@ test('single deployment serves public HTML and limited built assets, leaving API
   assert.equal((await get('/images/team.webp')).body, 'picture');
   assert.equal((await get('/font-licenses.txt')).body, 'license');
   assert.equal((await get('/component-licenses.txt')).body, 'components');
+  const worker = await get('/hireonyx-startup.js');
+  assert.equal(worker.status, 200);
+  assert.match(worker.headers['content-type'], /javascript/);
+  assert.equal(worker.headers['cache-control'], 'no-store');
+  assert.match(worker.body, /ServiceWorkerGlobalScope/);
+  assert.equal((await get('/hireonyx-startup.js', { host: 'alias.example.org' })).status, 421);
+  assert.equal((await get('/src/services/publicStartup.js')).status, 404);
   const theme = await get('/appearance.js');
   assert.equal(theme.body, '/* initial theme */');
   assert.equal(theme.headers['cache-control'], 'no-cache');
@@ -242,5 +249,41 @@ test('an unrelated public origin cannot receive bookmarks from either production
   const visit = await bookmarkServer(t, 'other.example.org');
   for (const host of [renderHost, jobsHost, brandedHost]) {
     assert.equal((await visit('/login', host)).status, 421);
+  }
+});
+
+test('Brotli negotiates immutable scripts and styles without changing API or HTML bytes', async t => {
+  const dist = fixture(t);
+  const js = '/* HireOnyx fixture */\n'.repeat(140);
+  const css = '.job { display: grid }\n'.repeat(140);
+  writeFileSync(join(dist, 'assets/index-Ab1_cd.js'), js);
+  writeFileSync(join(dist, 'assets/card-123.css'), css);
+  const app = require('express')();
+  app.use(publicFrontend(settings(), dist));
+  app.use((req,res) => res.json({ status:'ok' }));
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  async function visit(path, value) {
+    const req = request({ host:'127.0.0.1', port:server.address().port, path, agent:false,
+      headers:{ host:'public.example.org', 'accept-encoding':value } });
+    req.end();
+    const [res] = await once(req, 'response');
+    return { headers:res.headers, bytes:await require('node:stream/consumers').buffer(res) };
+  }
+  for (const [path, original] of [['/assets/index-Ab1_cd.js', js], ['/assets/card-123.css', css]]) {
+    const { headers, bytes } = await visit(path, 'gzip, br');
+    assert.equal(headers['content-encoding'], 'br');
+    assert.match(headers.vary, /Accept-Encoding/);
+    assert.match(headers['cache-control'], /immutable/);
+    assert.ok(bytes.length < original.length);
+    assert.equal(require('node:zlib').brotliDecompressSync(bytes).toString(), original);
+    const plain = await visit(path, 'br;q=0,identity');
+    assert.equal(plain.headers['content-encoding'], undefined);
+    assert.equal(plain.bytes.toString(), original);
+    assert.match(plain.headers.vary, /Accept-Encoding/);
+  }
+  for (const path of ['/api/health','/login','/images/team.webp']) {
+    assert.equal((await visit(path, 'br')).headers['content-encoding'], undefined);
   }
 });

@@ -1,0 +1,6 @@
+{
+  "passwords": "bcrypt-and-argon2id-v19-19456-2-1",
+  "database": 1,
+  "sessions": 1,
+  "runtime": 1
+}

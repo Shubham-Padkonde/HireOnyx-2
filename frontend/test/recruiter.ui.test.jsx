@@ -50,8 +50,36 @@ test('new postings include final pasted skills and go to review', async () => {
     await user.paste(text);
   }
   await user.click(screen.getByRole('button', { name: /Submit for review/ }));
-  expect(api.jobs.create).toHaveBeenCalledWith(expect.objectContaining({ company: job.company, skills_required: ['Figma', 'SVG'] }));
+  expect(api.jobs.create).toHaveBeenCalledWith(
+    expect.objectContaining({ company: job.company, skills_required: ['Figma', 'SVG'] }),
+    expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
+  );
   expect(api.jobs.create.mock.calls[0][0]).not.toHaveProperty('review_status');
+});
+
+test('retries a lost posting with the same idempotency key and rotates it after an edit', async () => {
+  const user = userEvent.setup();
+  api.jobs.create.mockRejectedValueOnce(new Error('Lost response'))
+    .mockRejectedValueOnce(new Error('Lost response')).mockResolvedValueOnce({ job });
+  request.mockResolvedValue({ email_verified: true, memberships: [
+    { company: job.company, membership_id: 'a', company_verified: true, review_status: 'approved' },
+  ] });
+  render(<MemoryRouter><PostJob /></MemoryRouter>);
+  const title = await screen.findByLabelText(/Role title/);
+  for (const [field, value] of [
+    [title, job.title], [screen.getByLabelText(/Location/), job.location],
+    [screen.getByLabelText(/Job description/), 'Design a new catalogue.'],
+    [screen.getByLabelText(/Requirements/), 'Portfolio.'],
+  ]) fireEvent.change(field, { target: { value } });
+  const submit = screen.getByRole('button', { name: /Submit for review/ });
+  await user.click(submit);
+  expect(api.jobs.create).toHaveBeenCalledTimes(1);
+  await user.click(submit);
+  const first = api.jobs.create.mock.calls[0][1];
+  expect(api.jobs.create.mock.calls[1][1]).toBe(first);
+  fireEvent.change(title, { target: { value: job.title + ' II' } });
+  await user.click(submit);
+  expect(api.jobs.create.mock.calls[2][1]).not.toBe(first);
 });
 
 test('pending roles are readable by the recruiter but have no applicant link or approval override', async () => {
@@ -217,4 +245,23 @@ test.each([1, 2])('reports show the right unit for %d submissions', async count 
   render(<MemoryRouter><Reports /></MemoryRouter>);
   const row = (await screen.findByRole('heading', {name: job.title})).closest('a');
   expect(row.querySelector('.hr-rank span').textContent).toBe(count === 1 ? 'application' : 'applications');
+});
+
+test('reports count all managed jobs and submissions once when both page boundaries shift', async () => {
+  const first = { ...job, company_verified: true, review_status: 'approved' };
+  const second = { ...first, id: 'job-2', title: 'Analyst' };
+  const app = { id: 'app-1', job_id: first.id, applied_at: '2026-12-23T00:00:00Z', status: 'reviewing' };
+  api.jobs.mine.mockResolvedValueOnce({ jobs: [first], pagination: { page: 1, has_more: true } })
+    .mockResolvedValueOnce({ jobs: [first, second], pagination: { page: 2, has_more: false } });
+  api.applications.summary.mockResolvedValueOnce({ applications: [app], pagination: { page: 1, has_more: true } })
+    .mockResolvedValueOnce({
+      applications: [{ ...app, status: 'selected' }, { ...app, id: 'app-2', job_id: second.id }],
+      pagination: { page: 2, has_more: false },
+    });
+  render(<MemoryRouter><Reports /></MemoryRouter>);
+  await screen.findByRole('heading', { name: second.title });
+  expect(screen.getByText('2 open')).toBeTruthy();
+  expect(screen.getByText('1 in review')).toBeTruthy();
+  expect([...document.querySelectorAll('.hr-rank strong')].map(node => node.textContent)).toEqual(['1', '1']);
+  expect(api.applications.recruiterAll).not.toHaveBeenCalled();
 });

@@ -138,3 +138,11 @@ test('application quota uses account identity, supplies a retry interval and omi
   account = randomUUID();
   assert.equal((await call('POST', '/')).status, 204);
 });
+
+test('readiness checks and normal routes enforce independent local request budgets', async t => {
+  const call = await listen(t);
+  for (let n = 0; n < 180; n++) assert.equal((await call('GET', '/api/health')).status, 200);
+  assert.equal((await call('GET', '/api/health')).status, 429);
+  for (let n = 0; n < 240; n++) assert.equal((await call('GET', '/api/unknown')).status, 404);
+  assert.equal((await call('GET', '/api/unknown')).status, 429);
+});

@@ -547,6 +547,16 @@ CREATE INDEX IF NOT EXISTS idx_jobs_active ON jobs(is_active);
 CREATE INDEX IF NOT EXISTS idx_applications_job ON applications(job_id);
 CREATE INDEX IF NOT EXISTS idx_applications_seeker ON applications(seeker_id);
 
+-- Short-lived deduplication receipts remain through withdrawal. No raw
+-- client key, cover letter or PDF is stored in this table.
+CREATE TABLE IF NOT EXISTS write_receipts (
+  request_key bytea PRIMARY KEY CHECK (octet_length(request_key) = 32),
+  fingerprint bytea NOT NULL CHECK (octet_length(fingerprint) = 32),
+  result_id uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_receipts_age ON write_receipts(created_at);
+
 -- Commit notification intent with the application, never with a remote mail
 -- request. Retain at most one receipt and the latest status per application.
 -- Withdrawal removes both. Do not copy contact details or applicant text here.

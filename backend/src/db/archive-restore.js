@@ -155,4 +155,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { settings, transfer, runArchive };
+module.exports = { settings, transfer, runArchive, inventory };

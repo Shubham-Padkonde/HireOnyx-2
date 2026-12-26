@@ -71,6 +71,7 @@ function createModelScorer({ env = process.env, request = fetch, reserve = reser
   // variables were accidentally copied into a preview.
   const enabled = env.STAGING_EMAIL_TO === undefined && env.STAGING_TEST_USERS === undefined &&
     Boolean(apiKey && model && Number.isInteger(limit) && limit > 0 && limit <= 1000);
+  const modelBreaker = require('./breaker').breaker({ cooldown: 30000 });
   const cache = new Map();
   const pending = new Map();
 
@@ -90,7 +91,7 @@ function createModelScorer({ env = process.env, request = fetch, reserve = reser
     // provider call. The account is part of this key, as it is for the cache.
     if (pending.has(key)) return pending.get(key);
     if (pending.size >= MAX_CONCURRENT) return null;
-    const work = requestScore(key, content);
+    const work = modelBreaker(() => require('./telemetry').traced('matching.score', () => requestScore(key, content))).catch(() => null);
     pending.set(key, work);
     try {
       return await work;
@@ -119,6 +120,7 @@ function createModelScorer({ env = process.env, request = fetch, reserve = reser
         }),
       });
       const value = await readScore(response);
+      if (value === null) throw new Error('Invalid model response.');
       if (value !== null) {
         if (cache.size >= MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
         cache.set(key, { score: value, expires: Date.now() + CACHE_TTL_MS });
@@ -127,7 +129,7 @@ function createModelScorer({ env = process.env, request = fetch, reserve = reser
     } catch {
       // Fail closed on a budget DB error, network failure or malformed output.
       // Don't log model text, user data or credentials.
-      return null;
+      throw new Error('Scorer unavailable.');
     }
   }
 

@@ -5,6 +5,7 @@ import { Search, MapPin } from 'lucide-react';
 import { api } from '../lib/api';
 import { cities, jobsUrl } from '../lib/places';
 import Footer from '../components/layout/Footer';
+import LoadingCards from '../components/jobs/LoadingCards';
 import JobCard from '../components/jobs/JobCard';
 import EmployerJobs from '../components/jobs/EmployerJobs';
 import PlaceLink from '../components/jobs/PlaceLink';
@@ -79,7 +80,7 @@ function Destinations() {
   );
 }
 
-function Openings({ candidate }) {
+function Openings({ candidate, savedWrites }) {
   const [result, setResult] = useState(null);
   const jobs = result?.jobs;
   const employerJobs = result?.employer_jobs;
@@ -87,11 +88,20 @@ function Openings({ candidate }) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    api.jobs.list({ limit: 6, ...(candidate ? { view: 'all' } : {}) }, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setResult(result); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    const { signal } = controller;
+    async function load() {
+      try {
+        if (candidate && savedWrites) await savedWrites.beforeRead(signal);
+        signal.throwIfAborted();
+        const data = await api.jobs.list({ limit: 6, ...(candidate ? { view: 'all' } : {}) }, signal);
+        if (!signal.aborted) setResult(data);
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      }
+    }
+    load();
     return () => controller.abort();
-  }, [attempt, candidate]);
+  }, [attempt, candidate, savedWrites]);
 
   return (
     <section id="home-openings" className="hx-open" aria-labelledby="latest-title" aria-busy={!result && !failed}>
@@ -102,11 +112,12 @@ function Openings({ candidate }) {
             <button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Try again</button>
           </p>
         ) : !jobs?.length && !employerJobs?.length && (
-          <p role="status">{jobs ? 'No open listings yet. New jobs appear after review.' : 'Loading jobs…'}</p>
+          <p role="status" className={jobs ? undefined : 'sr-only'}>{jobs ? 'No open listings yet. New jobs appear after review.' : 'Loading jobs…'}</p>
         )}
         {candidate && <Link to="/jobs?view=saved">Saved jobs</Link>}
         <Link to="/jobs">All jobs <span className="material-symbols-outlined" aria-hidden="true">arrow_forward</span></Link>
       </div>
+      {!result && !failed && <LoadingCards />}
       {!!jobs?.length && <div className="summit-grid">
         {jobs.map(job => <JobCard key={job.id} job={job} />)}
       </div>}
@@ -116,7 +127,7 @@ function Openings({ candidate }) {
 }
 
 export default function Home() {
-  const profile = useAuth()?.profile;
+  const { profile, savedWrites } = useAuth() || {};
   const candidate = profile?.role === 'seeker' ? profile.id : null;
   return (
     <>
@@ -133,7 +144,7 @@ export default function Home() {
         </div>
       </section>
       <div className="hx-edition hx-wrap">
-        <Openings key={candidate || 'guest'} candidate={candidate} />
+        <Openings key={candidate || 'guest'} candidate={candidate} savedWrites={savedWrites} />
         <Destinations />
       </div>
       <HiringGuide />

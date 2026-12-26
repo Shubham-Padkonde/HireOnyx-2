@@ -6,9 +6,11 @@ if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
 const { requireAuth } = require('./src/middleware/auth.middleware');
 const { requireAdmin } = require('./src/middleware/admin.middleware');
 const { wakeOnTraffic } = require('./src/services/notifications');
-const { apiLimit } = require('./src/middleware/limits');
+const { rateLimit } = require('express-rate-limit');
+const { createLimits } = require('./src/middleware/limits');
 const { apiContract, methods } = require('./src/middleware/apiContract');
 const { browserRoutes, header: sessionHeader } = require('./src/middleware/browserSession');
+const { isDiscovery, startingPage } = require('./src/services/publicStartup');
 const { hostname, transport } = require('./src/services/mailer');
 
 function frontendOrigin(value, httpsOnly) {
@@ -38,8 +40,11 @@ function createApp({ frontend } = {}) {
   require('./src/services/stagingAdmin').stagingAdmin(); // Validate before serving traffic.
   require('./src/services/initialReviewer').initialReviewer();
   const origins = new Set(production ? [] : ['http://localhost:5173', 'http://localhost:4173']);
+  let canonicalHost;
   if (process.env.FRONTEND_URL) {
-    origins.add(frontendOrigin(process.env.FRONTEND_URL, production || alias !== undefined).origin);
+    const canonical = frontendOrigin(process.env.FRONTEND_URL, production || alias !== undefined);
+    canonicalHost = canonical.host;
+    origins.add(canonical.origin);
   } else if (production || alias !== undefined) {
     throw new Error('Set FRONTEND_URL to the production HTTPS origin.');
   }
@@ -66,13 +71,18 @@ function createApp({ frontend } = {}) {
   app.disable('x-powered-by');
   app.disable('etag');
   app.use(helmet());
+  const { sharedState, locationCache } = require('./src/services/shared');
+  const telemetry = production || process.env.API_TELEMETRY === '1'
+    ? require('./src/services/telemetry').observe(process.env) : null;
+  if (telemetry) app.use('/api', telemetry.middleware);
+  app.locals.telemetry = telemetry;
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     const origin = req.get('Origin');
     if (origin && !origins.has(origin)) return res.status(403).json({ success: false, error: 'Origin not allowed.' });
     return next();
   });
-  const common = { origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session'] };
+  const common = { origin: [...origins], methods, allowedHeaders: ['Authorization', 'Content-Type', 'X-Admin-Session', 'Idempotency-Key'] };
   const browser = { ...common, methods: ['POST'], credentials: true, allowedHeaders: [...common.allowedHeaders, sessionHeader] };
   app.use(cors((req, done) => done(null, browserRoutes.test(req.path) && origins.has(req.get('origin')) ? browser : common)));
   // A listening port lets the host find us while PostgreSQL wakes. Nothing
@@ -102,8 +112,12 @@ function createApp({ frontend } = {}) {
     function finish() {
       leave();
       if (res.destroyed || res.writableEnded) return;
-      if (app.locals.ready) next();
-      else unavailable();
+      if (app.locals.ready) return next();
+      if (canonicalHost && req.get('Host')?.toLowerCase() === canonicalHost && isDiscovery(req.path)) {
+        const { headers, html } = startingPage();
+        return res.status(503).set(headers).send(html);
+      }
+      return unavailable();
     }
     res.once('close', leave);
     waiting.add(finish);
@@ -111,8 +125,19 @@ function createApp({ frontend } = {}) {
   // Optional same-origin UI. Assets observe the same readiness gate but
   // loading fonts, scripts and images should not use the API request quota.
   if (frontend) app.use(frontend);
-  app.use('/api/health', require('./src/routes/health.routes'));
-  app.use(apiLimit);
+  // Enforce local admission before an inbound request can consume shared
+  // Redis capacity. Keep readiness probes independent of the user budget.
+  const localPolicy = {
+    windowMs: 60_000, legacyHeaders: false,
+    message: { success: false, error: 'Too many requests. Try again in a minute.' },
+  };
+  app.use('/api/health', rateLimit({ ...localPolicy, limit: 180, standardHeaders: 'draft-8' }),
+    require('./src/routes/health.routes'));
+  app.use(rateLimit({ ...localPolicy, limit: 240,
+    standardHeaders: process.env.REPLICA_MODE === 'shared' ? false : 'draft-8' }));
+  if (process.env.REPLICA_MODE === 'shared') {
+    app.use((req, res, next) => app.locals.quotas.apiLimit(req, res, next));
+  }
   app.use('/api', apiContract);
   const maintain = production
     ? require('./src/services/maintenance').maintenance(app, require('./src/db/pool'), process.env)
@@ -124,6 +149,7 @@ function createApp({ frontend } = {}) {
     wakeOnTraffic(app);
     next();
   });
+  app.use('/api', (req, res, next) => app.locals.locationCache(req, res, next));
   app.use(express.json({ limit: '256kb', inflate: false }));
   app.use('/api/auth', require('./src/routes/auth.routes'), require('./src/routes/recovery.routes'));
   app.use('/api/ai', require('./src/routes/matching.routes'));
@@ -137,11 +163,41 @@ function createApp({ frontend } = {}) {
   app.use('/api/review', requireAuth, requireAdmin, require('./src/routes/accounts.routes'), require('./src/routes/review.routes'));
   app.use((req, res) => res.status(404).json({ success: false, error: 'Route not found.' }));
   app.use(require('./src/middleware/error.middleware'));
+  // Wait until all local configuration and routes have been validated
+  // before opening Redis connections that might keep a failed command alive.
+  app.locals.closeServices = async () => {
+    app.locals.shared?.close();
+    app.locals.pdfQueue?.close();
+    await telemetry?.close();
+  };
+  try {
+    const shared = app.locals.shared = sharedState(process.env);
+    app.locals.pdfQueue = require('./src/services/pdfQueue').pdfQueue(process.env);
+    if (process.env.REPLICA_MODE === 'shared') app.locals.quotas = createLimits(shared);
+    app.locals.locationCache = locationCache(shared, process.env.RENDER_GIT_COMMIT || 'local');
+  } catch (error) {
+    void app.locals.closeServices().catch(() => {});
+    throw error;
+  }
   return app;
 }
 
 async function start(app = createApp(), signals = process) {
-  const server = app.listen(process.env.PORT || 5000);
+  async function closeServices() {
+    app.locals.ready = false;
+    try { await app.locals.closeServices?.(); }
+    catch { console.warn('Service cleanup incomplete.'); }
+  }
+  let server;
+  try {
+    server = app.listen(process.env.PORT || 5000, process.env.REPLICA_MODE === 'shared' ? '127.0.0.1' : undefined);
+    await once(server, 'listening');
+  } catch (error) {
+    // A rejected bind can leave no listener to emit close. Release Redis and
+    // tracing resources so a supervisor can replace the failed process.
+    await closeServices();
+    throw error;
+  }
   const pending = app.locals.startupPages = new Set();
   function finishStartup() {
     delete app.locals.startupPages;
@@ -172,15 +228,20 @@ async function start(app = createApp(), signals = process) {
     }, 25_000).unref();
   }
   try {
-    await once(server, 'listening');
     signals.on('SIGTERM', shutdown);
     server.once('close', () => {
       signals.off('SIGTERM', shutdown);
       clearTimeout(drainTimer);
       stopBackgroundWork();
-      app.locals.ready = false;
+      void closeServices();
     });
     if (process.env.NODE_ENV === 'production') await require('./src/db/check-hosting').waitForRuntime();
+    if (stopping || !server.listening) return server;
+    if (process.env.REPLICA_MODE === 'shared') {
+      const client = app.locals.shared.client;
+      if (!client.isReady) await once(client, 'ready', { signal: AbortSignal.timeout(8000) });
+      await app.locals.shared.call(['PING']);
+    }
     if (stopping || !server.listening) return server;
     const { startNotifications } = require('./src/services/notifications');
     stopWorker = startNotifications(app);

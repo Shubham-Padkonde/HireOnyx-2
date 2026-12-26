@@ -109,6 +109,13 @@ integration('production check requires a verified reviewer and detects demo reco
     await assert.rejects(checkPublicData(client), /reviewer/);
     process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [id]: seed });
     await checkPublicData(client);
+    const fresh = await require('../src/services/passwordHashes').hashPassword(randomUUID());
+    await client.query('UPDATE users SET password_hash=$2 WHERE id=$1', [id, fresh.replace('v=19', 'v=16')]);
+    await assert.rejects(checkPublicData(client), /reviewer/);
+    await client.query('UPDATE users SET password_hash=$2 WHERE id=$1', [id, hash.replace('$12$', '$31$')]);
+    await assert.rejects(checkPublicData(client), /bcrypt costs/);
+    await client.query('UPDATE users SET password_hash=$2 WHERE id=$1', [id, fresh]);
+    await checkPublicData(client);
     process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [id]: seed, [randomUUID()]: seed });
     await assert.rejects(checkPublicData(client), /reviewer/);
     process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [id]: seed });

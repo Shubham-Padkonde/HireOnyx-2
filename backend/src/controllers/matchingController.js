@@ -1,5 +1,5 @@
 const pool = require('../db/pool');
-const { parseResume } = require('../services/resumeParserService');
+const { parseResume, parseResumeText } = require('../services/resumeParserService');
 const { matchCandidateToJobs, matchCandidateToJob, aiEnabled } = require('../services/aiMatchingService');
 const { isUuid, isText, onlyFields, failure } = require('./review.validation');
 
@@ -10,7 +10,9 @@ function validProfile(profile) {
 }
 
 async function parseResumeHandler(req, res, signal) {
-  const { rawText, skills } = await parseResume(req.file.buffer, signal);
+  const queue = req.app.locals.pdfQueue;
+  const { rawText, skills } = await require('../services/telemetry').traced('pdf.skills', async () =>
+    queue ? parseResumeText(await queue.run('skills', req.file.buffer, signal)) : parseResume(req.file.buffer, signal));
   if (!isText(rawText, 30_000, { multiline: true })) {
     return failure(res, 422, 'PDF contains unsupported control characters. Export a new copy.');
   }

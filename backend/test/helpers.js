@@ -7,11 +7,13 @@ const assert = require('node:assert/strict');
 
 // Never fall back to the application's database, .env or provider credentials.
 process.env.NODE_ENV = 'test';
+for (const name of ['REDIS_URL','REPLICA_MODE','API_TELEMETRY','OTEL_EXPORTER_OTLP_TRACES_ENDPOINT','PDF_QUEUE_KEY','PDF_QUEUE_URL']) delete process.env[name];
 process.env.JWT_SECRET = randomBytes(32).toString('hex');
 process.env.RESUME_ENCRYPTION_KEY = randomBytes(32).toString('hex');
 process.env.FRONTEND_URL = 'http://localhost:5173';
 delete process.env.OPENROUTER_API_KEY;
 delete process.env.PASSWORD_BLOCKLIST_FILE;
+delete process.env.PASSWORD_WRITE_FORMAT;
 delete process.env.APPLICATION_RETENTION_DAYS;
 delete process.env.APPLICATION_RETENTION_MODE;
 delete process.env.OPERATIONS_ALERT_TO;
@@ -86,9 +88,8 @@ async function request(path, { token, method = 'GET', body, headers = {} } = {})
 // Never deliver fixture email to a test's notification or recovery mailbox.
 async function signup(role = 'seeker', { verified = role === 'seeker' } = {}) {
   const { issueToken, tokenLifetimeSeconds } = require('../src/middleware/auth.middleware');
-  const { rounds } = require('../src/controllers/auth.controller');
   const password = randomBytes(20).toString('hex');
-  const hash = await require('bcryptjs').hash(password, rounds);
+  const hash = await require('bcryptjs').hash(password, 12); // legacy account fixture
   const { rows: [profile] } = await pool.query(
     `WITH account AS (
        INSERT INTO users (email, password_hash, verified_email)

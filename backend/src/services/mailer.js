@@ -136,6 +136,7 @@ async function sendResend(config, message, fetchImpl = fetch) {
   if (typeof data?.id !== 'string' || !data.id.trim() || data.error) throw new Error('Invalid mail response.');
 }
 
+const mailBreakers = new WeakMap();
 async function sendEmail(app, { to, accountId, subject, text, idempotencyKey }) {
   try {
     if (!isMailbox(to) || typeof subject !== 'string' || !subject.trim() || /[\r\n]/.test(subject) ||
@@ -156,7 +157,10 @@ async function sendEmail(app, { to, accountId, subject, text, idempotencyKey }) 
     }
     if (/@hireonyx\.test$/i.test(to)) throw new Error();
     if (!testing && config.name === 'resend') {
-      await sendResend(config, { to, subject, text, idempotencyKey });
+      if (config.stagingTo !== undefined && to !== config.stagingTo) throw new Error();
+      if (!mailBreakers.has(app)) mailBreakers.set(app, require('./breaker').breaker({ cooldown: 30000 }));
+      await mailBreakers.get(app)(() => require('./telemetry').traced('mail.send', () =>
+        sendResend(config, { to, subject, text, idempotencyKey })));
       return;
     }
     const client = testing ? app.locals.verificationMailer : nodemailer.createTransport(config.options);

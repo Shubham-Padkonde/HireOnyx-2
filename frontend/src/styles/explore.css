@@ -290,8 +290,10 @@
   margin-top: -6px;
   color: var(--c-text-muted);
   font-size: 14px;
+  line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
+/* Match the count line before delayed city totals arrive. */
 .hx-locations .hx-city { padding-bottom: 17px; }
 .hx-locations .hx-city:has(.hx-city-count) { padding-bottom: 2px; }
 .hx-caption span, .hx-search button span { transition: transform .18s ease-out; }

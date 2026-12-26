@@ -19,6 +19,9 @@ test('public privacy copy explains access, providers and deletion without invita
   const article = await openPrivacy(undefined);
   expect(article.textContent).not.toMatch(/demo|staging|fictional|test inbox|invited/i);
   expect(article.textContent).toContain('current company and job approval');
+  expect(article.textContent).toContain('coded fingerprint');
+  expect(article.textContent).toContain('Performance traces omit');
+  expect(article.textContent).toContain('private queue');
   expect(article.textContent).toContain('We encrypt that copy');
   expect(article.textContent).toContain('Withdraw application');
   expect(article.textContent).toContain('queues the private PDF for deletion');

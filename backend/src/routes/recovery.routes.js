@@ -1,17 +1,12 @@
 const router = require('express').Router();
-const { rateLimit } = require('express-rate-limit');
+const { forgotLimit, resetLimit } = require('../middleware/limits');
 const { onlyFields, failure } = require('../controllers/review.validation');
 const { passwordError } = require('../controllers/auth.controller');
 const { isMailbox, mailConfigured } = require('../services/mailer');
 const { requestReset, resetPassword } = require('../services/passwordRecovery');
 
 const emailOf = body => typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
-const limit = count => rateLimit({
-  windowMs: 60_000, limit: count, standardHeaders: 'draft-8', legacyHeaders: false,
-  message: { success: false, error: 'Too many requests. Try again in a minute.' },
-});
-
-router.post('/forgot-password', limit(12), (req, res) => {
+router.post('/forgot-password', forgotLimit, (req, res) => {
   const email = emailOf(req.body);
   if (!onlyFields(req.body, ['email']) || !isMailbox(email)) {
     return failure(res, 400, 'Enter a valid email address.');
@@ -24,7 +19,7 @@ router.post('/forgot-password', limit(12), (req, res) => {
   requestReset(req.app, email).catch(() => console.error('Password reset request could not be delivered.'));
 });
 
-router.post('/reset-password', limit(20), async (req, res) => {
+router.post('/reset-password', resetLimit, async (req, res) => {
   const email = emailOf(req.body);
   const { code, newPassword } = req.body || {};
   if (!onlyFields(req.body, ['email', 'code', 'newPassword']) || !isMailbox(email) ||
